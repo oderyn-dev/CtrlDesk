@@ -12,6 +12,7 @@ namespace WorkCalendar
         public PlannerAppointment[] Appointments { get; set; }
         public PlannerTask[] Tasks { get; set; }
         public MeetingRecord[] Meetings { get; set; }
+        public Dictionary<string,string> DeviceReceipts { get; set; }
         public DeletedPlannerItem[] DeletedItems { get; set; }
         // Colour picked for an appointment series or a task, by id. Kept beside the items so every edit keeps it.
         public Dictionary<string, string> Colors { get; set; }
@@ -75,6 +76,7 @@ namespace WorkCalendar
         public string Title { get; set; }
         public string DueDay { get; set; }
         public string PlannedDay { get; set; }
+        public string DeviceVersion { get; set; }
         internal PlannerTask Copy() { return (PlannerTask)MemberwiseClone(); }
         public bool WeekOnly { get; set; }
         public string DueTime { get; set; }
@@ -97,6 +99,7 @@ namespace WorkCalendar
             return new TodoEntry
             {
                 Id = Id, Title = Title, Due = due, DueTime = time, Description = Notes, Completed = Done, WeekOnly = WeekOnly,
+                DeviceVersion = DeviceVersion,
                 Planned = String.IsNullOrWhiteSpace(PlannedDay) ? (DateTime?)null : PlannerStore.ParseDay(PlannedDay),
                 Category = WorkClassification.ForTitle(Title, Category, true), Activity = WorkClassification.ActivityFor(Title, Activity)
             };
@@ -343,6 +346,8 @@ namespace WorkCalendar
         {
             if (!CanUndo) return;
             var restore = undo;
+            restore.DeviceReceipts = document.DeviceReceipts;
+            StampDeviceTasks(restore);
             WritePlanner(restore);
             undo = null;
             Publish(restore);
@@ -354,7 +359,9 @@ namespace WorkCalendar
             if (Problem != null) throw new PlannerInputException(Problem);
             if (next.Colors == null) next.Colors = document.Colors ?? new Dictionary<string, string>();
             if (next.Meetings == null) next.Meetings = Meetings;
+            if (next.DeviceReceipts == null) next.DeviceReceipts = document.DeviceReceipts;
             next.DeletedItems = Recent(next.DeletedItems ?? document.DeletedItems).ToArray();
+            StampDeviceTasks(next);
             WritePlanner(next);
             if (persisted != null) persisted();
             undo = document;

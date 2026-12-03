@@ -143,6 +143,11 @@ namespace WorkCalendar
             return action;
         }
 
+        internal static bool ActiveOccurrence(PlannerAppointment series, DateTime day)
+        {
+            return RecurringPlan.IsRepeating(series.Repeat) && ScheduledOn(series, day) && !(series.ExcludedDays ?? new string[0]).Contains(DayKey(day));
+        }
+
         internal void EditOccurrence(string id, DateTime occurrence, PlannerAppointment edit, RepeatScope scope)
         {
             var original = Appointment(id);
@@ -153,6 +158,12 @@ namespace WorkCalendar
             }
             var first = ParseDay(original.Day);
             bool recurring = RecurringPlan.IsRepeating(original.Repeat);
+            if ((id != original.Id && id != RecurringPlan.OccurrenceId(original.Id, occurrence)) ||
+                ((id != original.Id || (recurring && scope != RepeatScope.All)) && !ActiveOccurrence(original, occurrence)))
+            {
+                if (edit == null) return;
+                throw new PlannerInputException("이 회차가 변경됐습니다. 달력에서 다시 열어 주세요.");
+            }
             if (!recurring || scope == RepeatScope.Following && occurrence.Date == first) scope = RepeatScope.All;
             var saved = document.Appointments.Where(x => x.Id != original.Id).ToList();
             var enteredDay = edit == null ? occurrence.Date : ParseDay(edit.Day);
@@ -164,8 +175,6 @@ namespace WorkCalendar
                 ? RecurringPlan.LastOfMonth(day.AddMonths(months)) : day.AddDays(delta);
             var key = DayKey(occurrence);
             var previousDays = original.ExcludedDays ?? new string[0];
-            if (edit == null && scope != RepeatScope.All &&
-                (!ScheduledOn(original, occurrence) || previousDays.Contains(key))) return;
             if (scope == RepeatScope.One)
             {
                 var series = original.Copy();

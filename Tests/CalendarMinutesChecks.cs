@@ -78,7 +78,11 @@ internal static class CalendarMinutesChecks
         var remove=Search(db,"2028-02-21 신규").Single();
         db.EditOccurrence(remove.Id,remove.Start.Date,null,RepeatScope.One);
         var reloaded=new PlannerStore(path);Check(Search(reloaded,"2028-02 신규").Length==2 && Search(reloaded,"2028-02-21 신규").Length==0,"deleted one-time exception survives restart");
-        reloaded.EditOccurrence(remove.Id,new DateTime(2028,2,28),null,RepeatScope.Following);
+        var last = new DateTime(2028,2,28);
+        reloaded.EditOccurrence(remove.Id,last,null,RepeatScope.Following);
+        Check(Search(reloaded,"2028-02-28 신규").Length==1, "a stale occurrence identity cannot delete a different selected day");
+        var current = Search(reloaded,"2028-02-28 신규").Single();
+        reloaded.EditOccurrence(current.Id,last,null,RepeatScope.Following);
         Check(Search(reloaded,"2028-03 신규").Length==0 && Search(reloaded,"2028-02-14 신규").Length==1,"following deletion preserves the previous recurrence");
         var start=new DateTime(1900,1,1);
         var watch=Stopwatch.StartNew();int count=0;
@@ -123,6 +127,17 @@ internal static class CalendarMinutesChecks
             Check(desk.Title.Contains("회의록") && WindowProbe.All<TextBox>(desk).Count(v=>v.IsVisible)==3 && !WindowProbe.All<Button>(desk).Any(b=>b.IsVisible&&Equals(b.Content,"승인")),
                 "one calendar click opens the three-field minutes editor without the approval form");
             a.Text=Agenda;decisionField.Text=Decision;t.Text=ActionText;
+            var share = WindowProbe.All<Button>(desk).Single(b=>Equals(b.Content,"선택한 글 보내기"));
+            string sent = null;
+            desk.SendSelectedMinutes = value => sent = value;
+            decisionField.Focus();
+            decisionField.Select(Decision.IndexOf("R03",StringComparison.Ordinal),3);
+            WindowProbe.Idle();
+            Check(share.IsEnabled, "a selected meeting fragment enables sending to a paired device");
+            WindowProbe.Click(desk,"선택한 글 보내기");
+            Check(sent == "R03" && a.Text == Agenda && t.Text == ActionText, "sending opens a preview for just the selected text and keeps the draft intact");
+            a.Focus(); a.Select(a.Text.Length,0); WindowProbe.Idle();
+            Check(!share.IsEnabled, "an empty selection in the next field clears the previous share target");
             var key=desk.InputBindings.OfType<KeyBinding>().Single(b=>b.Key==Key.Enter&&b.Modifiers==ModifierKeys.Control);
             ((RoutedCommand)key.Command).Execute(null,desk);WindowProbe.Idle();
             var entry=grid.EntriesOn(Feb).Single(e=>e.Title==Title);var saved=new PlannerStore(path).Meeting(entry);

@@ -6,6 +6,7 @@ $cache = Join-Path $PSScriptRoot 'obj\ical-cache'
 [void][IO.Directory]::CreateDirectory($cache)
 $packages = @(
     @('Ical.Net','5.2.4','netstandard2.0','02DD43536B9862E7E5427432EC213636B00CBE9D34435154B1E61DBFF5A9DC7B'),
+    @('QRCoder','1.6.0','net40','D84BFFE9DECF1FA2B8755610407959F998209029C3B6B95A1B282CEB9983A36F'),
     @('NodaTime','3.2.2','netstandard2.0','E19001C39F8C16183093DFE78F5A4AC7A433A6A8559830F147F3DCD5980FE548'),
     @('Portable.System.DateTimeOnly','9.0.0','net462','ADE6FC4A67B94D22BEEB41771A0D3269176FC81B466566C32ED9687954483A1F'),
     @('System.Memory','4.6.0','net462','3A10042B350CE9E11A1FDF4370668CCF6A452C6FEAFCDE0A556AAA881614385A'),
@@ -37,7 +38,7 @@ foreach ($p in $packages) {
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dll,$true)
         }
     } finally { $zip.Dispose() }
-    if ($name -in 'Ical.Net','NodaTime','Portable.System.DateTimeOnly') { Write-Output ('/reference:' + $dll) }
+    if ($name -in 'Ical.Net','NodaTime','Portable.System.DateTimeOnly','QRCoder') { Write-Output ('/reference:' + $dll) }
     Write-Output ('/resource:' + $dll + ',CtrlDesk.Library.' + $name + '.dll')
 }
 Write-Output ('/resource:' + (Join-Path $PSScriptRoot 'ThirdPartyNotices.txt') + ',CtrlDesk.Licenses.txt')

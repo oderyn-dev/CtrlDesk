@@ -824,8 +824,8 @@ namespace WorkCalendar
             menu.Items.Add(new Separator());
             menu.Items.Add(Ui.MenuAction("일정 추가", delegate { BeginQuickEntry(day, "", text => saveQuickEvent(day, "일정: " + text)); }));
             menu.Items.Add(Ui.MenuAction("메모 쓰기", delegate { BeginQuickEntry(day, "", text => saveQuickEvent(day, "메모: " + text)); }));
-            if (items.Length == 1)
-                menu.Items.Add(Ui.MenuAction(EditLabel(items[0]), delegate { openEvent(items[0]); }));
+            if (items.Length == 1 && !items[0].IsBusyPlaceholder)
+                menu.Items.Add(EditAction(items[0]));
             else if (items.Length > 1)
                 menu.Items.Add(Ui.MenuAction("이 날짜 일정 보기", delegate { ShowDay(day, items); }));
             if (OpenMeetingOptions != null)
@@ -852,6 +852,9 @@ namespace WorkCalendar
             text.ToolTip = UnifiedSearch.Join(term.Length > 0 ? "절기 " + term : "", lunar.Length > 0 ? "음력 " + lunar.Replace(".", "월 ") + "일" : "");
             return text;
         }
+
+        private MenuItem EditAction(CalendarEntry entry)
+        { return Ui.MenuAction(EditLabel(entry), delegate { (EditEntry ?? openEvent)(entry); }); }
 
         private static string EditLabel(CalendarEntry entry)
         {
@@ -923,7 +926,7 @@ namespace WorkCalendar
             button.ToolTip = UnifiedSearch.Join(time, AppointmentTime.Dual(entry), activity, category, entry.Title, entry.Location, entry.ReviewMeetingId == null ? null : entry.Description, entry.Completed ? "완료" : "");
             AutomationProperties.SetName(button, (string)button.ToolTip);
             var menu = Ui.Menu();
-            menu.Items.Add(Ui.MenuAction(EditLabel(entry), delegate { if (EditEntry != null) EditEntry(entry); else openEvent(entry); }));
+            menu.Items.Add(EditAction(entry));
             if (!entry.IsTask && entry.ReviewMeetingId == null && OpenWorkspace != null && CalendarVisibility.Details(CalendarAudience.Work, entry))
                 menu.Items.Add(Ui.MenuAction("회의 자료·회신 열기", delegate { OpenWorkspace("회의·회신", entry.Start.Date, entry.Id); }));
             if (entry.SubscriptionKey != null && SetEventExclusion != null)

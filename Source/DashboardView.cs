@@ -494,7 +494,9 @@ namespace WorkCalendar
             else if (entry.IsTask)
                 editor.Task(entry.Id);
             else if (entry.IsLocal)
-                editor.Appointment(entry.Start.Date, entry.Id);
+            {
+                if (!editor.Appointment(entry.Start.Date,entry.Id)) calendar.ShowNotice("일정이 바뀌었습니다. 달력에서 다시 선택하세요.");
+            }
             else
                 RecordDetails.Show(null, entry, preferences, planner);
         }

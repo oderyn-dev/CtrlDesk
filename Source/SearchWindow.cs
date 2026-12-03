@@ -340,7 +340,9 @@ namespace WorkCalendar
             if (hit.Event != null)
             {
                 if (hit.Event.IsLocal)
-                    editor.Appointment(hit.Event.Start.Date, hit.Event.Id);
+                {
+                    if (!editor.Appointment(hit.Event.Start.Date,hit.Event.Id)) status.Text = "일정이 바뀌었습니다. 검색 결과를 다시 선택하세요.";
+                }
                 else
                     RecordDetails.Show(this, hit.Event, preferences);
                 return;

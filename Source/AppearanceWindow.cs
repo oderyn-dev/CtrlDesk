@@ -29,6 +29,7 @@ namespace WorkCalendar
         private readonly CloudLibrary services;
         private readonly PlannerStore planner;
         private readonly FolderArchive archive;
+        private readonly DeviceSyncService devices;
         private PortableBackupPanel portablePanel;
         private int selectedPage;
         private SubscriptionPanel calendarSharing;
@@ -37,10 +38,10 @@ namespace WorkCalendar
         private bool exiting;
 
         internal AppearanceWindow(DesktopPreferences preferences, Action showAccounts, Action showAi = null,
-            CloudLibrary services = null, PlannerStore planner = null, FolderArchive archive = null)
+            CloudLibrary services = null, PlannerStore planner = null, FolderArchive archive = null, DeviceSyncService devices = null)
         {
             this.preferences = preferences; google = showAccounts; ai = showAi;
-            this.services = services; this.planner = planner; this.archive = archive;
+            this.services = services; this.planner = planner; this.archive = archive; this.devices = devices;
             Title = "CtrlDesk 설정"; WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize;
             Background = Ui.Surface; FontFamily = Ui.Typeface;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true;
@@ -99,6 +100,7 @@ namespace WorkCalendar
             Activate();
         }
         internal void OpenWeather(){Open();OpenPage(3);}
+        internal void OpenDevices(){Open();OpenPage(2);}
         private bool SaveLocationChanges()
         {
             return (weatherForm == null || !weatherForm.Edited || weatherForm.ApplyChanges()) &&
@@ -331,6 +333,7 @@ namespace WorkCalendar
 
         private void ConnectionsPage()
         {
+            if (devices != null) Section("내 기기 연결").Children.Add(new DeviceSyncPanel(devices));
             var tools=Section("연결할 서비스");
             var calendar=Ui.Button("Google Calendar 연결",delegate {Dismiss();google();},Ui.Raised);
             calendar.Margin=new Thickness(0,8,0,5);tools.Children.Add(calendar);

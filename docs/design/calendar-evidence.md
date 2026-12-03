@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.18입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.18)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.19입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.19)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,20 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 선택한 회의 문장을 다른 기기에 보내기
+
+가상 회의록의 결정 사항에서 `R03 승인`만 선택해 **선택한 글 보내기**를 눌렀습니다. 둘째 기기를 골라 보낸 뒤 해당 기기에서 여섯 글자만 받았고, 안건과 후속 할 일의 초안은 그대로 남았습니다. 같은 PC의 Windows TLS 수신기와 Android 11 에뮬레이터를 연결해 PC에서 보낸 회의 메모를 복사하고 Android 공유 메뉴로 돌려보낸 메모가 Windows에 한 번 들어오는 것도 확인했습니다. 등록할 때 틀린 인증서, 연결 해제, 오프라인 중 추가한 작업의 재전송도 가상 데이터로 검사했습니다. [Windows 연결 절차와 프로토콜](device-sync.md) · [Android 실제 화면](../../android/README.md)
+
+TimeTree의 월간 위젯에서 날짜를 골라 들어가는 방식과 Notion Calendar의 모바일 위젯을 참고해 홈에서는 제목과 날짜를 읽고 한 번 눌러 날짜별 업무를 여는 구성을 택했습니다. 같은 업무 일정이 PC, 휴대폰과 태블릿에 이어지고 전체 회의록 중 보낼 문장은 사용자가 선택합니다. [TimeTree 홈 위젯 안내](https://support.timetreeapp.com/hc/en-us/articles/205260849-How-to-display-a-calendar-on-the-Android-home-screen-widget) · [Notion Calendar 앱 안내](https://www.notion.com/help/notion-calendar-apps) · [듀모니 공식 iPad 화면](https://apps.apple.com/kr/app/id6809821165?platform=ipad)
+
+## 반복 회의를 수정하기 전에 확인하는 날짜
+
+12월 11일 금요일 회의를 10일 목요일로 따로 옮긴 뒤, 18일 회의의 날짜 칸을 오른쪽 클릭해 **일정 수정**을 열었습니다. 1.8.18에서는 날짜 메뉴의 수정으로 회의록이 열렸고, 350 × 365 창에서는 적용 범위를 스크롤해야 했습니다. 1.8.19에서는 저장·삭제 앞에서 범위와 실제 날짜를 확인할 수 있습니다. 25일 회차를 제외한 예시에서 ‘이번 회차와 이후’는 12월 18일, 1월 1일, 1월 8일을 표시했습니다. 삭제 확인에도 같은 날짜가 나옵니다.
+
+![12월 25일이 제외되고 다음 해 1월 회차가 표시되는 좁은 편집창](native-1.8/repeat-scope-1.8.19.png)
+
+옛 회차 바로가기로 제외한 회의가 다시 생기는 경우를 막았습니다. 세 범위를 각각 수정·삭제·복구한 뒤, 따로 옮긴 회의의 회의록, 도면, 후속 할 일이 같은 회의에 남는지 확인했습니다. Microsoft의 반복 편집 선택과 Google의 원래 회차 날짜, Nextcloud의 반복 수정·예외 처리에서 범위와 예외를 대조했습니다. [Outlook 반복 일정 편집](https://support.microsoft.com/en-us/outlook/calendar/change-an-appointment-meeting-or-event-in-outlook) · [Google Calendar 반복과 예외](https://developers.google.com/workspace/calendar/api/guides/recurringevents) · [Nextcloud 반복 변경 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/store/calendarObjectInstance.js#L1553-L1582)
 
 ## 박닌에서 서울 본사와 30분 회의 잡기
 
@@ -246,6 +260,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 반복 일정 수정 범위 확인 | 수정·삭제 창에서 ‘이번 회차와 이후’를 골라도 적용을 시작할 날짜나 이미 따로 옮긴 회차를 확인하기 어렵습니다. | 선택한 범위의 시작일과 영향을 받는 회차 예시를 보여 주고, 이전 회차의 회의록과 첨부를 보존하는지 검증합니다. |
+| 출장 후 기기 재연결 | PC 주소나 무선망이 바뀌면 다시 연결할 주소를 찾아야 합니다. | 저장한 업무와 전송 대기 건수를 보면서 새 연결을 확인하고 기기별 메모가 섞이지 않는지 검증합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

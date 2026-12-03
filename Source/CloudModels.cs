@@ -81,6 +81,7 @@ namespace WorkCalendar
         internal string Description;
         internal DateTime? Due;
         internal DateTime? Planned;
+        internal string DeviceVersion;
         internal TimeSpan? DueTime;
         internal bool Completed;
         internal bool WeekOnly;

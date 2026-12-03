@@ -13,6 +13,7 @@ namespace WorkCalendar
     internal sealed partial class ProjectDesk
     {
         internal Func<string, string> MinutesDestination { get; set; }
+        internal Action<string> SendSelectedMinutes { get; set; }
 
         private void Minutes()
         {
@@ -57,6 +58,27 @@ namespace WorkCalendar
                 MeetingMinutesWorkbook.Write(path, entry, note);
                 status.Foreground = Ui.Accent; status.Text = Path.GetFileName(path) + " 저장 완료";
             }, status));
+            TextBox selectionOwner = null;
+            var share = Ui.Button("선택한 글 보내기", delegate {
+                if (selectionOwner == null || String.IsNullOrWhiteSpace(selectionOwner.SelectedText)) return;
+                var text = selectionOwner.SelectedText;
+                if (SendSelectedMinutes != null) SendSelectedMinutes(text);
+                else DeviceSyncPanel.Compose(this, DeviceSyncService.Current, text);
+            }, null, Ui.Dim);
+            share.ToolTip = "안건, 결정 사항 또는 할 일에서 보낼 문장을 선택하세요.";
+            ToolTipService.SetShowOnDisabled(share, true);
+            share.IsEnabled = false;
+            foreach (var field in new[] { agenda, decisions, actions })
+            {
+                var box = field;
+                Action updateSelection = delegate {
+                    selectionOwner = box;
+                    share.IsEnabled = !String.IsNullOrWhiteSpace(box.SelectedText);
+                };
+                box.GotKeyboardFocus += delegate { updateSelection(); };
+                box.SelectionChanged += delegate { if (box.IsKeyboardFocusWithin || selectionOwner == box) updateSelection(); };
+            }
+            buttons.Children.Add(share);
             buttons.Children.Add(Ui.Button("도면·회신", delegate {
                 if (MayLeave()) { section = "회의·회신"; Render(); }
             }, null, Ui.Dim));

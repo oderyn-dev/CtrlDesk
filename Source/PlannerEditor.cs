@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 
@@ -19,9 +20,12 @@ namespace WorkCalendar
             this.preferences = preferences;
         }
 
-        internal void Appointment(DateTime day, string id = null, DateTime? moveTo = null)
+        internal bool Appointment(DateTime day, string id = null, DateTime? moveTo = null)
         {
             var previous = id == null ? null : planner.Appointment(id);
+            var occurrence = previous == null ? day.Date : AppointmentTime.OccurrenceDay(id, PlannerStore.ParseDay(previous.Day));
+            if (id != null && (previous == null || (id != previous.Id && (id != RecurringPlan.OccurrenceId(previous.Id, occurrence) || !PlannerStore.ActiveOccurrence(previous, occurrence)))))
+                return false;
             Action checkCurrent = delegate
             {
                 if (previous != null && planner.Appointment(previous.Id) != previous)
@@ -29,7 +33,6 @@ namespace WorkCalendar
             };
             var form = new EditForm(preferences, previous == null ? "일정 추가" : "일정 수정", 540);
             var title = form.Text("제목", previous == null ? "" : previous.Title);
-            var occurrence = previous == null ? day.Date : AppointmentTime.OccurrenceDay(id, PlannerStore.ParseDay(previous.Day));
             var when = form.Date("날짜", moveTo ?? occurrence);
             var weekOnly = form.WeekChoice(when, previous != null && previous.WeekOnly);
             var untilDay = EditForm.Picker(previous != null && !String.IsNullOrEmpty(previous.EndDay)
@@ -93,10 +96,8 @@ namespace WorkCalendar
             repeats.Add("반복", repeat);
             repeats.Add("반복 종료  선택", until);
             form.Add("반복  선택", repeats);
-            var scope = EditForm.Combo();
-            foreach (var s in new[] { "이번 회차만", "이번 회차와 이후", "전체 회차" }) scope.Items.Add(s);
-            scope.SelectedIndex = 0;
-            if (previous != null && RecurringPlan.IsRepeating(previous.Repeat)) form.Add("수정·삭제 적용 범위", scope);
+            if (previous != null && RecurringPlan.IsRepeating(previous.Repeat))
+                form.AddScope(planner, previous, occurrence, repeats);
             var free = new CheckBox { Content = "참고 일정 · 시간을 점유하지 않음", IsChecked = previous != null && previous.ShowAsFree, Foreground = Ui.Dim };
             form.Add("시간 배치", free);
             var place = form.Text("장소  선택", previous == null ? "" : previous.Place);
@@ -118,13 +119,10 @@ namespace WorkCalendar
                     RepeatUntil = kind.Length > 0 && until.SelectedDate.HasValue ? PlannerStore.DayKey(until.SelectedDate.Value) : null
                 };
                 if (previous == null) planner.Save(updated);
-                else planner.EditOccurrence(id, occurrence, updated, (RepeatScope)scope.SelectedIndex);
-            }, previous == null ? (Action)null : delegate { checkCurrent(); planner.EditOccurrence(id, occurrence, null, (RepeatScope)scope.SelectedIndex); },
-                delegate {
-                    if (previous == null || !RecurringPlan.IsRepeating(previous.Repeat)) return "이 일정을 삭제할까요?";
-                    return scope.SelectedIndex == 0 ? "이번 회차만 삭제할까요?" :
-                        scope.SelectedIndex == 1 ? "이 회차와 이후 일정을 삭제할까요?" : "반복 일정 전체를 삭제할까요?";
-                });
+                else planner.EditOccurrence(id, occurrence, updated, form.Scope);
+            }, previous == null ? (Action)null : delegate { checkCurrent(); planner.EditOccurrence(id, occurrence, null, form.Scope); },
+                delegate { checkCurrent(); return form.DeletionQuestion(); });
+            return true;
         }
 
         internal void Task(string id = null)
@@ -170,6 +168,7 @@ namespace WorkCalendar
             private readonly StackPanel fields;
             private readonly TextBlock error;
             private readonly StackPanel actions;
+            private readonly StackPanel footer = new StackPanel();
             private readonly ComboBox categories = Combo("Tag");
             private readonly ComboBox activities = Combo("Tag");
             internal static ComboBox Combo(string valuePath = null)
@@ -200,13 +199,12 @@ namespace WorkCalendar
                 layout = new DockPanel { LastChildFill = true, Margin = new Thickness(17, 12, 17, 12) };
                 FormControls.StyleScrolling(window);
                 actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 0) };
-                var foot = new StackPanel();
                 error = Ui.Text("", 11, Ui.Accent);
                 error.TextWrapping = TextWrapping.Wrap;
-                foot.Children.Add(error);
-                foot.Children.Add(actions);
-                DockPanel.SetDock(foot, Dock.Bottom);
-                layout.Children.Add(foot);
+                footer.Children.Add(error);
+                footer.Children.Add(actions);
+                DockPanel.SetDock(footer, Dock.Bottom);
+                layout.Children.Add(footer);
                 fields = new StackPanel();
                 layout.Children.Add(new ScrollViewer
                 {
@@ -214,6 +212,54 @@ namespace WorkCalendar
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
                 });
                 window.Content = layout;
+            }
+
+            private ComboBox scopePicker;
+            private Func<RepeatScopePreview> preview;
+            internal RepeatScope Scope { get { return scopePicker == null ? RepeatScope.One : (RepeatScope)scopePicker.SelectedIndex; } }
+            internal string DeletionQuestion() { return preview == null ? "이 일정을 삭제할까요?" : preview().Question; }
+
+            internal void AddScope(PlannerStore planner, PlannerAppointment series, DateTime occurrence, FrameworkElement repeatFields)
+            {
+                scopePicker = Combo();
+                foreach (var option in new[] { "이번 회차만", "이번 회차와 이후", "전체 회차" }) scopePicker.Items.Add(option);
+                scopePicker.SelectedIndex = 0;
+                AutomationProperties.SetName(scopePicker, "수정·삭제 적용 범위");
+                scopePicker.ToolTip = "적용 범위 선택 (Alt+R)";
+                var section = new StackPanel { Margin = new Thickness(0,6,0,0) };
+                var row = new DockPanel();
+                var caption = Ui.Text("적용 범위",12,Ui.Dim,true);
+                caption.Margin = new Thickness(0,0,12,0); DockPanel.SetDock(caption,Dock.Left);
+                row.Children.Add(caption); row.Children.Add(scopePicker); section.Children.Add(row);
+                var dates = Ui.Text("",13,Ui.Ink,true);
+                dates.Margin = new Thickness(0,4,0,0); dates.TextWrapping = TextWrapping.Wrap;
+                dates.ToolTip = "저장하거나 삭제할 기존 회차의 날짜";
+                AutomationProperties.SetName(dates,"적용할 회차"); section.Children.Add(dates);
+                var detail = Ui.Text("",11,Ui.Dim); detail.TextWrapping = TextWrapping.Wrap;
+                AutomationProperties.SetName(detail,"회차 예외와 시간대"); section.Children.Add(detail);
+                footer.Children.Insert(0,new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0,1,0,0), Child = section });
+                preview = () => RepeatScopePreview.For(series,occurrence,Scope,planner.DisplayZone);
+                Action refresh = delegate {
+                    bool current = planner.Appointment(series.Id) == series;
+                    scopePicker.IsEnabled = current; repeatFields.IsEnabled = current && Scope != RepeatScope.One;
+                    if (!current)
+                    {
+                        dates.Text = "이 회차가 변경됐습니다. 달력에서 다시 열어 주세요.";
+                        detail.Visibility = Visibility.Collapsed; return;
+                    }
+                    var selected = preview();
+                    dates.Text = selected.Dates; detail.Text = selected.Detail;
+                    detail.Visibility = selected.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+                };
+                scopePicker.SelectionChanged += delegate { refresh(); };
+                EventHandler changed = delegate { refresh(); };
+                planner.Changed += changed;
+                window.Closed += delegate { planner.Changed -= changed; };
+                window.PreviewKeyDown += delegate(object sender,KeyEventArgs e) {
+                    if (e.Key == Key.System && e.SystemKey == Key.R && Keyboard.Modifiers == ModifierKeys.Alt && scopePicker.IsEnabled)
+                    { e.Handled = true; scopePicker.Focus(); scopePicker.IsDropDownOpen = true; }
+                };
+                refresh();
             }
 
             internal void AddRow(UIElement row) { fields.Children.Add(row); }
@@ -298,6 +344,7 @@ namespace WorkCalendar
             {
                 var saveButton = Ui.Button("저장", delegate { Apply(save); }, Ui.Accent, Ui.AccentInk);
                 saveButton.IsDefault = true;
+                if (scopePicker != null) saveButton.SetBinding(UIElement.IsEnabledProperty,new Binding("IsEnabled") { Source = scopePicker });
                 actions.Children.Add(saveButton);
                 var cancel = Ui.Button("닫기", delegate { window.Close(); }, Ui.Raised, Ui.Ink);
                 cancel.Margin = new Thickness(7, 0, 0, 0);
@@ -306,18 +353,26 @@ namespace WorkCalendar
                 {
                     var drop = Ui.Button("삭제", delegate
                     {
-                        var question = deletionQuestion == null ? "이 할 일을 삭제할까요?" : deletionQuestion();
+                        string question;
+                        try { question = deletionQuestion == null ? "이 할 일을 삭제할까요?" : deletionQuestion(); }
+                        catch (PlannerInputException e) { error.Text = e.Message; return; }
                         if (MessageBox.Show(window, question + "\n\n삭제 후 30일 동안 상단 되돌리기에서 복구할 수 있습니다.", window.Title,
-                            MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
+                            MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes)
                             Apply(delete);
                     }, null, Ui.Dim);
                     drop.Margin = new Thickness(7, 0, 0, 0);
+                    if (scopePicker != null) drop.SetBinding(UIElement.IsEnabledProperty,new Binding("IsEnabled") { Source = scopePicker });
                     actions.Children.Add(drop);
                 }
                 window.Loaded += delegate { Keyboard.Focus(focus); focus.SelectAll(); };
                 window.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
                 {
-                    if (e.Key == Key.Escape) { e.Handled = true; window.Close(); }
+                    if (e.Key == Key.Escape && !e.Handled)
+                    {
+                        e.Handled = true;
+                        if (scopePicker != null && scopePicker.IsDropDownOpen) scopePicker.IsDropDownOpen = false;
+                        else window.Close();
+                    }
                 };
                 window.Show();
             }

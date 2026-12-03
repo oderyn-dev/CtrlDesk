@@ -18,6 +18,16 @@ CtrlDesk는 장비 전장 설계자를 위한 Windows x64 바탕화면 달력입
 
 프로그램은 `%LOCALAPPDATA%\Programs\CtrlDesk`에 설치됩니다. **Windows 설정 → 앱 → 설치된 앱 → CtrlDesk**에서 제거할 수 있습니다. 일정·설정은 `%LOCALAPPDATA%\WorkCalendar`에, 보관 자료는 기존 이력 폴더에 남습니다.
 
+## 휴대폰·태블릿·Mac과 연결하기
+
+**[Android 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.19/CtrlDesk-Android.apk)** · **[Mac 프리뷰](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.19/CtrlDesk-macOS-preview.zip)** · [iPhone·iPad 및 Mac 위젯 안내](apple/README.md) · [Android 달력·위젯 화면](android/README.md)
+
+1. PC와 사용할 기기를 같은 사설 네트워크에 연결하세요. Windows의 **⚙ 설정 → 서비스 연결 → 내 기기 연결 → 기기 연결 켜기 → 새 기기 등록**을 누릅니다.
+2. 기기에서 QR을 열거나 CtrlDesk의 **PC 연결**에 등록 링크를 붙여넣고 연결을 확인합니다. Android 홈 화면에 **CtrlDesk 업무 달력** 위젯을 추가하면 날짜를 눌러 그날의 일정과 할 일을 열 수 있습니다.
+3. PC 회의를 눌러 회의록을 엽니다. 안건·결정 사항·할 일에서 보낼 문장을 선택한 뒤 **선택한 글 보내기 → 받을 기기 → 보내기**를 누르세요. 기기의 **받은 메모**에서 내용을 복사할 수 있습니다. 휴대기기에서 PC로 보낸 문장은 Windows 트레이의 **받은 텍스트**에서 엽니다.
+
+Windows가 켜져 있어야 변경 사항이 양쪽에 반영됩니다. 연결이 끊긴 동안에는 마지막으로 받아 둔 달력을 보고 새 일정과 할 일을 입력할 수 있습니다. 사용자에게 전송한 메모는 보낸 때부터 24시간 동안 받을 수 있습니다. PC의 방화벽에서 네트워크 접근을 물으면 연결에 쓸 개인 네트워크를 선택하세요. [동기화 범위와 연결 해제](docs/design/device-sync.md)
+
 ## 바탕화면에서 사용하기
 
 1. 바탕화면의 **CtrlDesk** 바로가기를 열면 달력과 오른쪽 **내 할 일**이 Windows 바탕화면에 붙습니다. 다른 프로그램을 쓰는 동안에는 그 창 뒤에 있습니다.

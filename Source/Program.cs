@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CtrlDesk")]
 [assembly: AssemblyDescription("일정과 할 일, 날짜별 이력을 모은 Windows 바탕화면 달력")]
 [assembly: AssemblyProduct("CtrlDesk")]
-[assembly: AssemblyVersion("1.8.18.0")]
-[assembly: AssemblyFileVersion("1.8.18.0")]
+[assembly: AssemblyVersion("1.8.19.0")]
+[assembly: AssemblyFileVersion("1.8.19.0")]
 #if CTRLDESK_RELEASE
 [assembly: AssemblyMetadata("CtrlDesk.Channel", "Release")]
 #endif
@@ -180,7 +180,8 @@ namespace WorkCalendar
             using (var search = new SearchWindow(cloud, planner, editor, preferences))
             using (var ai = new AiAssistant(Path.Combine(DataDirectory, "ai-connection.dat")))
             using (var weather=new WeatherForecasts(Path.Combine(DataDirectory,"weather")))
-            using (var appearance = new AppearanceWindow(preferences, accounts.Open, ai.OpenSettings, cloud, planner, archive))
+            using (var devices = new DeviceSyncService(planner, cloud, dispatcher, Path.Combine(DataDirectory,"device-sync.dat")))
+            using (var appearance = new AppearanceWindow(preferences, accounts.Open, ai.OpenSettings, cloud, planner, archive, devices))
             using (var dashboard = new DashboardView(cloud, planner, preferences, editor, archive, exchange,
                 search.Open, appearance.Open, showCalculator, ai: ai, openFeeder: openCalculator, weather:weather, weatherSettings:appearance.OpenWeather))
             using (var desktop = new DesktopSurface(dashboard, preferences))
@@ -194,6 +195,7 @@ namespace WorkCalendar
                 app.MainWindow = search;
                 search.ArchiveRoot = archive.Root;
                 search.OpenHit = dashboard.OpenHit;
+                DeviceSyncService.Current = devices;
                 search.LocalEvents = dashboard.SearchLocalEvents;
                 Action revealCalendar = desktop.Reveal;
                 tray.ContextMenuStrip = menu;
@@ -223,6 +225,14 @@ namespace WorkCalendar
                 menu.Items.Add("화면 설정", null, delegate { appearance.Open(); });
                 menu.Items.Add("전장 계산기", null, delegate { showCalculator(); });
                 menu.Items.Add("AI 비서", null, delegate { ai.OpenAssistant(); });
+                var handoffInbox = menu.Items.Add("받은 텍스트", null, delegate { appearance.OpenDevices(); });
+                Action updateHandoffs = delegate {
+                    var count = devices.Inbox().Length;
+                    handoffInbox.Visible = count > 0;
+                    handoffInbox.Text = "받은 텍스트 (" + count + ")";
+                };
+                devices.Changed += delegate { updateHandoffs(); };
+                updateHandoffs();
                 menu.Items.Add(reminders.Menu());
                 menu.Items.Add(searchItem, null, delegate { search.Open(null); });
                 menu.Items.Add(updateItem);

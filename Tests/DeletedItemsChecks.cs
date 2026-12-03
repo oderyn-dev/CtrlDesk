@@ -56,38 +56,11 @@ internal static class DeletedItemsChecks
         WindowProbe.Idle();
     }
 
-    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
-    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
-    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr h, out int pid);
-    [DllImport("user32.dll")] private static extern IntPtr GetWindow(IntPtr h, uint cmd);
-    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
-
-    // Answer only the confirmation owned by this offscreen synthetic editor.
     private static void DeleteInEditor(Window window, bool yes)
     {
-        WindowProbe.Isolate(window);
-        var owner = new WindowInteropHelper(window).Handle;
-        var title = window.Title; var process = Process.GetCurrentProcess().Id;
-        var answer = Task.Run(delegate {
-            var watch = Stopwatch.StartNew();
-            while (watch.ElapsedMilliseconds < 8000)
-            {
-                var popup = IntPtr.Zero;
-                while ((popup = FindWindowEx(IntPtr.Zero, popup, "#32770", title)) != IntPtr.Zero)
-                {
-                    int pid;
-                    GetWindowThreadProcessId(popup, out pid);
-                    if (pid == process && GetWindow(popup, 4) == owner)
-                        return PostMessage(popup, 0x111, (IntPtr)(yes ? 6 : 7), IntPtr.Zero);
-                }
-                Thread.Sleep(15);
-            }
-            Console.Error.WriteLine("Timed out waiting for the synthetic editor confirmation.");
-            Environment.Exit(1);
-            return false;
-        });
-        WindowProbe.Click(window, "삭제");
-        Check(answer.Result, yes ? "confirmed deletion in the Windows editor" : "canceled deletion in the Windows editor");
+        bool cancelDefault;
+        Check(WindowProbe.ClickDelete(window,yes,out cancelDefault).Length > 0,
+            yes ? "confirmed deletion in the Windows editor" : "canceled deletion in the Windows editor");
     }
 
     private sealed class Offline : HttpMessageHandler
