@@ -86,6 +86,21 @@ final class DeskApi {
     }
 
     JSONObject call(String method, String path, String token, JSONObject input) throws Exception {
+        return request(method, path, token, input, false);
+    }
+
+    void verifyDevice(String token) throws Exception {
+        request("GET", "/v1/device", token, null, true);
+    }
+
+    static boolean confirmsDevice(int status, Object version) {
+        return status == 200
+                && (version instanceof Integer || version instanceof Long)
+                && ((Number) version).longValue() == 1;
+    }
+
+    private JSONObject request(String method, String path, String token, JSONObject input, boolean deviceProbe)
+            throws Exception {
         HttpsURLConnection link =
                 (HttpsURLConnection) pc.url(path).openConnection(java.net.Proxy.NO_PROXY);
         try {
@@ -118,7 +133,10 @@ final class DeskApi {
                         throw new IOException("Response too large");
                     out.write(block, 0, count);
                 }
-                return new JSONObject(out.toString("UTF-8"));
+                JSONObject response = new JSONObject(out.toString("UTF-8"));
+                if (deviceProbe && !confirmsDevice(status, response.opt("version")))
+                    throw new org.json.JSONException("Unexpected device probe response");
+                return response;
             }
         } finally {
             link.disconnect();

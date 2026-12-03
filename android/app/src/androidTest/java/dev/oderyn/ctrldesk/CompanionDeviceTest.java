@@ -197,7 +197,28 @@ public final class CompanionDeviceTest {
             assertFalse(a.events.stream().anyMatch(e -> e.title.contains("SECRET")));
             assertTrue(store.memos().stream().anyMatch(m -> m.text.contains("ECO")));
             DeskStore.Session auth = store.session();
-            store.bind(new PairEndpoint(pc.host, 1, pc.pin, ""), auth.token);
+            String flow = InstrumentationRegistry.getArguments().getString("roam", "");
+            PairEndpoint moved = null;
+            if (!flow.isEmpty()) {
+                String moveUrl = exchange(flow, "move");
+                moved = PairEndpoint.parse(moveUrl);
+                assertTrue(moved.reconnect);
+                assertEquals(auth.pc.pin, moved.pin);
+                assertNotEquals(auth.pc.address(), moved.address());
+                assertEquals("10.0.2.2", moved.host);
+                final String mismatched = moveUrl.replace(moved.pin, zeros());
+                org.junit.Assert.assertThrows(
+                        IllegalArgumentException.class,
+                        () -> store.prepareAddress(PairEndpoint.parse(mismatched)));
+                DeskStore.AddressChange old = store.prepareAddress(moved);
+                DeskStore.AddressChange later = store.prepareAddress(moved);
+                assertFalse(store.applyAddress(old));
+                store.cancelAddress(later);
+                assertFalse(store.applyAddress(later));
+                assertEquals(auth.pc.address(), store.session().pc.address());
+                assertEquals(1, store.memos().size());
+                store.draft("닫았다 여는 합성 회의 초안");
+            } else store.bind(new PairEndpoint(pc.host, 1, pc.pin, ""), auth.token);
             String unique = UUID.randomUUID().toString().substring(0, 8),
                     title = "안드로이드 시험 " + unique;
             LocalDate day = LocalDate.now();
@@ -213,7 +234,20 @@ public final class CompanionDeviceTest {
             assertTrue(
                     store.view(month).on(day).stream()
                             .anyMatch(e -> e.title.equals(title) && e.pending));
-            store.bind(pc, auth.token);
+            if (moved != null) {
+                PairEndpoint unavailable =
+                        PairEndpoint.parse(
+                                "ctrldesk://reconnect?host=10.0.2.2&port=1&pin=" + pc.pin);
+                assertFalse(reconnect(unavailable, month).isEmpty());
+                assertEquals(auth.pc.address(), store.session().pc.address());
+                assertEquals(5, store.pendingCount());
+                assertEquals("", reconnect(moved, month));
+                assertEquals(auth.key, store.session().key);
+                assertEquals(auth.token, store.session().token);
+                assertNotEquals(auth.route, store.session().route);
+                assertEquals(moved.address(), store.session().pc.address());
+                assertEquals("닫았다 여는 합성 회의 초안", store.draft());
+            } else store.bind(pc, auth.token);
             sync(month);
             sync(month);
             Agenda finalAgenda = store.view(month);
@@ -232,10 +266,45 @@ public final class CompanionDeviceTest {
                                             t.id.equals(a.tasks.get(0).id)
                                                     && t.done != a.tasks.get(0).done));
             assertTrue(store.memos().isEmpty());
+            if (moved != null) {
+                assertEquals("revoked", exchange(flow, "revoke"));
+                store.sendMemo("철회 후 기기에 보관한 합성 글");
+                DeskStore.Session before = store.session();
+                assertTrue(reconnect(moved, month).contains("등록"));
+                assertEquals(before.pc.address(), store.session().pc.address());
+                assertEquals(auth.key, store.session().key);
+                assertEquals(auth.token, store.session().token);
+                assertEquals(1, store.pendingCount());
+                assertEquals("닫았다 여는 합성 회의 초안", store.draft());
+            }
         } finally {
             store.unlink();
             SyncJob.schedule(context);
         }
+    }
+
+    private String exchange(String flow, String stage) throws Exception {
+        assertTrue(flow.matches("[a-f0-9]{32}"));
+        java.nio.file.Path root = context.getFilesDir().toPath();
+        Files.write(root.resolve("qa-" + flow + "-" + stage), new byte[] {1});
+        java.nio.file.Path reply = root.resolve("qa-" + flow + "-" + stage + ".reply");
+        for (int i = 0; i < 170 && !Files.isRegularFile(reply); i++) Thread.sleep(200);
+        return new String(Files.readAllBytes(reply), StandardCharsets.UTF_8);
+    }
+
+    private String reconnect(PairEndpoint endpoint, YearMonth month) throws Exception {
+        CountDownLatch finished = new CountDownLatch(1);
+        AtomicReference<String> result = new AtomicReference<>();
+        SyncEngine.reconnect(
+                context,
+                store.prepareAddress(endpoint),
+                month,
+                value -> {
+                    result.set(value);
+                    finished.countDown();
+                });
+        assertTrue("Address verification completed", finished.await(22, TimeUnit.SECONDS));
+        return result.get();
     }
 
     private void emptyFixtureOnly() {

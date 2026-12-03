@@ -57,6 +57,9 @@ public final class DeskActivity extends Activity {
     private LocalDate day = LocalDate.now();
     private boolean notes, active, connecting;
     private String draft = "";
+    private DeskStore.AddressChange verifying;
+    private AlertDialog addressDialog;
+    private AlertDialog memoDialog;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Runnable poll =
             new Runnable() {
@@ -79,6 +82,11 @@ public final class DeskActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         store = DeskStore.get(this);
+        try {
+            draft = store.draft();
+        } catch (Exception ex) {
+            message("메모 초안을 읽을 수 없어요.");
+        }
         if (saved != null) {
             try {
                 day = LocalDate.parse(saved.getString("day", ""));
@@ -130,6 +138,23 @@ public final class DeskActivity extends Activity {
         super.onStop();
     }
 
+    @Override
+    protected void onDestroy() {
+        cancelVerification();
+        super.onDestroy();
+    }
+
+    private void saveDraft(String value) {
+        if (draft.equals(value)) return;
+        try {
+            store.draft(value);
+            draft = value;
+        } catch (Exception ex) {
+            draft = value;
+            message("이 기기에 초안을 저장할 수 없어요.");
+        }
+    }
+
     private void acceptIntent(Intent intent) {
         if (intent == null) return;
         Uri uri = intent.getData();
@@ -141,11 +166,24 @@ public final class DeskActivity extends Activity {
         intent.setData(null);
         intent.removeExtra(Intent.EXTRA_TEXT);
         if (shared != null) {
+            if (shared.length() <= 2048
+                    && shared.toString()
+                            .trim()
+                            .toLowerCase(Locale.ROOT)
+                            .startsWith("ctrldesk://")) {
+                try {
+                    handleLink(PairEndpoint.parse(shared.toString()));
+                } catch (Exception e) {
+                    message("PC 연결 링크를 확인하세요.");
+                }
+                return;
+            }
             if (shared.length() > 4000) {
                 message("공유할 텍스트는 4,000자까지 선택하세요.");
                 return;
             }
-            draft = shared.toString();
+            if (memoDialog != null) memoDialog.dismiss();
+            saveDraft(shared.toString());
             notes = true;
             render(false);
             compose();
@@ -154,7 +192,7 @@ public final class DeskActivity extends Activity {
         if (uri == null) return;
         if ("ctrldesk".equalsIgnoreCase(uri.getScheme())) {
             try {
-                confirmPair(PairEndpoint.parse(uri.toString()));
+                handleLink(PairEndpoint.parse(uri.toString()));
             } catch (Exception e) {
                 message("PC 연결 링크를 확인하세요.");
             }
@@ -337,6 +375,8 @@ public final class DeskActivity extends Activity {
     private void menu(View anchor) {
         PopupMenu menu = new PopupMenu(this, anchor);
         List<String> items = new ArrayList<>();
+        items.add("명함첩");
+        if (store.paired()) items.add("PC 주소 변경");
         items.add(store.paired() ? "PC 다시 인증" : "PC 연결");
         if (store.paired()) items.add("지금 동기화");
         items.add("홈 화면 위젯 추가");
@@ -346,7 +386,9 @@ public final class DeskActivity extends Activity {
         menu.setOnMenuItemClickListener(
                 item -> {
                     String s = item.getTitle().toString();
-                    if (s.contains("인증") || s.equals("PC 연결")) linkInput();
+                    if (s.equals("명함첩")) startActivity(new Intent(this,CardBookActivity.class));
+                      else if (s.equals("PC 주소 변경")) linkInput(true);
+                    else if (s.contains("인증") || s.equals("PC 연결")) linkInput();
                     else if (s.equals("지금 동기화")) {
                         sync();
                         message("동기화를 요청했어요.");
@@ -383,6 +425,7 @@ public final class DeskActivity extends Activity {
                         (d, w) -> {
                             store.unlink();
                             draft = "";
+                            cancelVerification();
                             SyncJob.schedule(this);
                             change();
                         })
@@ -390,16 +433,23 @@ public final class DeskActivity extends Activity {
     }
 
     private void linkInput() {
+        linkInput(false);
+    }
+
+    private void linkInput(boolean changingAddress) {
         EditText field = new EditText(this);
         field.setSingleLine();
-        field.setHint("ctrldesk://pair?…");
+        field.setHint(changingAddress ? "ctrldesk://reconnect?…" : "ctrldesk://pair?…");
         field.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         field.setInputType(
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         AlertDialog dialog =
                 new AlertDialog.Builder(this)
-                        .setTitle("PC 연결 링크")
-                        .setMessage("같은 네트워크에서 Windows CtrlDesk의 기기 연결 링크를 붙여넣으세요.")
+                        .setTitle(changingAddress ? "PC 주소 변경" : "PC 연결 링크")
+                        .setMessage(
+                                changingAddress
+                                        ? "집이나 사무실의 같은 네트워크에서 Windows CtrlDesk의 주소 변경 링크를 붙여넣으세요."
+                                        : "같은 네트워크에서 Windows CtrlDesk의 기기 연결 링크를 붙여넣으세요.")
                         .setView(field)
                         .setNegativeButton("취소", null)
                         .setPositiveButton("확인", null)
@@ -413,14 +463,95 @@ public final class DeskActivity extends Activity {
                                                 PairEndpoint pc =
                                                         PairEndpoint.parse(
                                                                 field.getText().toString());
+                                                if (changingAddress && !pc.reconnect) {
+                                                    field.setError("Windows의 주소 변경 링크를 붙여넣으세요.");
+                                                    return;
+                                                }
                                                 field.setText("");
                                                 dialog.dismiss();
-                                                confirmPair(pc);
+                                                handleLink(pc);
                                             } catch (Exception e) {
                                                 field.setError("CtrlDesk에서 발급한 연결 링크를 입력하세요.");
                                             }
                                         }));
         dialog.show();
+    }
+
+    private void handleLink(PairEndpoint pc) {
+        cancelVerification();
+        if (addressDialog != null) {
+            addressDialog.dismiss();
+            addressDialog = null;
+        }
+        if (pc.reconnect) confirmAddress(pc);
+        else confirmPair(pc);
+    }
+
+    private void cancelVerification() {
+        if (verifying != null) {
+            store.cancelAddress(verifying);
+            verifying = null;
+        }
+    }
+
+    private void confirmAddress(PairEndpoint pc) {
+        if (!store.paired()) {
+            message("먼저 이 PC에서 기기 연결 링크를 발급해 등록하세요.");
+            return;
+        }
+        if (!store.pin().equals(pc.pin)) {
+            message("기존에 등록한 PC와 인증서 지문이 다릅니다.");
+            return;
+        }
+        String current;
+        try {
+            current = store.session().pc.address();
+        } catch (Exception e) {
+            message("기존 PC 연결을 확인할 수 없어요.");
+            return;
+        }
+        addressDialog =
+                new AlertDialog.Builder(this)
+                        .setTitle("PC 주소를 바꿀까요?")
+                        .setMessage(
+                                "현재  "
+                                        + current
+                                        + "\n새 주소  "
+                                        + pc.address()
+                                        + "\n\n등록한 PC인지 먼저 확인한 뒤 전송 대기를 이어갑니다.")
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("주소 확인", (d, w) -> verifyAddress(pc))
+                        .show();
+    }
+
+    private void verifyAddress(PairEndpoint pc) {
+        try {
+            final DeskStore.AddressChange change = store.prepareAddress(pc);
+            verifying = change;
+            AlertDialog progress =
+                    new AlertDialog.Builder(this)
+                            .setTitle("등록한 PC 확인 중")
+                            .setMessage(pc.address())
+                            .setNegativeButton("취소", (d, w) -> cancelVerification())
+                            .create();
+            progress.setOnCancelListener(d -> cancelVerification());
+            addressDialog = progress;
+            progress.show();
+            SyncEngine.reconnect(
+                    this,
+                    change,
+                    YearMonth.from(day),
+                    error -> {
+                        if (!alive() || verifying != change) return;
+                        verifying = null;
+                        progress.dismiss();
+                        addressDialog = null;
+                        render(true);
+                        message(error.isEmpty() ? "PC 주소를 변경했어요." : error);
+                    });
+        } catch (Exception e) {
+            message("기기 등록과 새 주소를 다시 확인하세요.");
+        }
     }
 
     private void confirmPair(PairEndpoint pc) {
@@ -430,14 +561,18 @@ public final class DeskActivity extends Activity {
             return;
         }
         new AlertDialog.Builder(this)
-                .setTitle("이 PC에 연결할까요?")
+                .setTitle(store.paired() ? "이 기기를 다시 등록할까요?" : "이 PC에 연결할까요?")
                 .setMessage(
                         pc.host
                                 + " · "
                                 + pc.port
                                 + "\n인증서 "
                                 + pc.pin.substring(0, 16)
-                                + "…\n\n직접 사용 중인 PC에서 표시한 링크인지 확인하세요.")
+                                + (store.paired()
+                                        ? "…\n\n"
+                                              + "다시 등록하면 새 수신함을 사용합니다. IP만 바뀌었다면 Windows의 주소 변경 링크를"
+                                              + " 여세요."
+                                        : "…\n\n직접 사용 중인 PC에서 표시한 링크인지 확인하세요."))
                 .setNegativeButton("취소", null)
                 .setPositiveButton(
                         "연결",
@@ -684,12 +819,16 @@ public final class DeskActivity extends Activity {
                         .setTitle(e.title)
                         .setMessage(range)
                         .setNegativeButton("닫기", null);
+        if ("meeting".equals(e.kind)) {
+            String pc = store.paired() ? store.pin() : "demo:" + e.day;
+            dialog.setNeutralButton("녹음·회의록", (d, w) -> startActivity(MeetingRecorderActivity.open(this, e, pc)));
+        }
         if (store.paired())
             dialog.setPositiveButton(
                     "PC에 메모 보내기",
                     (d, w) -> {
                         notes = true;
-                        draft = e.title + "\n" + range + "\n";
+                        saveDraft(e.title + "\n" + range + "\n");
                         render(false);
                         compose();
                     });
@@ -780,7 +919,7 @@ public final class DeskActivity extends Activity {
         pad(title, 0, 2, 0, 5);
         body.addView(title);
         grow(title, text("받은 메모", 27, INK, true));
-        button(title, "PC에 보내기", true, this::compose);
+        button(title, draft.isEmpty() ? "PC에 보내기" : "초안 이어 쓰기", true, this::compose);
         status(a);
         line(body);
         try {
@@ -820,7 +959,19 @@ public final class DeskActivity extends Activity {
         input.setGravity(Gravity.TOP | Gravity.START);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         input.setHint("PC로 보낼 텍스트");
+        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4000)});
         input.setText(draft);
+        input.addTextChangedListener(
+                new android.text.TextWatcher() {
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
+
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+                    public void afterTextChanged(android.text.Editable s) {
+                        saveDraft(s.toString());
+                    }
+                });
         input.setSelection(input.length());
         input.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
         LinearLayout block = column();
@@ -830,17 +981,24 @@ public final class DeskActivity extends Activity {
                 new AlertDialog.Builder(this)
                         .setTitle("PC에 메모 보내기")
                         .setView(block)
-                        .setNegativeButton("닫기", (dialog, w) -> draft = input.getText().toString())
+                        .setNegativeButton(
+                                "닫기", (dialog, w) -> saveDraft(input.getText().toString()))
                         .setPositiveButton("보내기", null)
                         .create();
-        d.setOnCancelListener(dialog -> draft = input.getText().toString());
+        memoDialog = d;
+        d.setOnDismissListener(
+                dialog -> {
+                    if (memoDialog == d) memoDialog = null;
+                    if (alive()) render(true);
+                });
+        d.setOnCancelListener(dialog -> saveDraft(input.getText().toString()));
         d.setOnShowListener(
                 ignore ->
                         d.getButton(AlertDialog.BUTTON_POSITIVE)
                                 .setOnClickListener(
                                         v -> {
                                             try {
-                                                store.sendMemo(input.getText().toString());
+                                                store.sendDraft(input.getText().toString());
                                                 draft = "";
                                                 d.dismiss();
                                                 change();

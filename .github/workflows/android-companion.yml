@@ -56,7 +56,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -accel-check
           "$ANDROID_HOME/emulator/emulator" -avd CtrlDeskQA -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -feature -Vulkan -memory 1536 -cores 2 -partition-size 1536 > "$RUNNER_TEMP/ctrldesk-emulator.log" 2>&1 &
           emulator_pid=$!
-          python qa/fixture.py --link-file "$RUNNER_TEMP/qa-pair.txt" &
+          python qa/fixture.py --link-file "$RUNNER_TEMP/qa-pair.txt" --control-dir "$RUNNER_TEMP/qa-roaming" &
           fixture_pid=$!
           cleanup() {
             code=$?
@@ -74,7 +74,7 @@ jobs:
           done
           timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1
           adb -s emulator-5554 shell input keyevent 82
-          python qa/run_checks.py --serial emulator-5554 --link-file "$RUNNER_TEMP/qa-pair.txt"
+          python qa/run_checks.py --serial emulator-5554 --link-file "$RUNNER_TEMP/qa-pair.txt" --control-dir "$RUNNER_TEMP/qa-roaming"
           test "$(cat "$RUNNER_TEMP/qa-pair.received")" = 1
       - uses: actions/upload-artifact@v4
         with:

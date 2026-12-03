@@ -41,7 +41,48 @@ public class PairEndpointTest {
     }
 
     @Test
+    public void relocationRequiresExactlyAPrivateIpv4APortAndAnExistingFingerprint()
+            throws Exception {
+        String base = "ctrldesk://reconnect?host=10.0.2.2&port=4210&pin=" + PIN;
+        for (String good :
+                new String[] {"10.0.2.2", "172.16.0.1", "172.31.255.254", "192.168.1.8"}) {
+            PairEndpoint pc = PairEndpoint.parse(base.replace("10.0.2.2", good));
+            assertTrue(pc.reconnect);
+            assertEquals("", pc.code);
+            assertEquals(good, pc.host);
+        }
+        for (String bad :
+                new String[] {
+                    "127.0.0.1",
+                    "8.8.8.8",
+                    "172.32.0.1",
+                    "172.15.2.2",
+                    "169.254.1.1",
+                    "10.0.2.333",
+                    "10.00.2.2",
+                    "localhost",
+                    "192.168.1.1.attacker.test",
+                    "[::1]"
+                })
+            assertThrows(Exception.class, () -> PairEndpoint.parse(base.replace("10.0.2.2", bad)));
+        for (String extra :
+                new String[] {"&code=one_time_code_value", "&port=88", "#x", "&extra=1"})
+            assertThrows(Exception.class, () -> PairEndpoint.parse(base + extra));
+    }
+
+    @Test
     public void taskIdsStayInOnePathComponent() throws Exception {
         assertEquals("/v1/tasks/a%2Fb%20%2B%3F", DeskApi.taskPath("a/b +?"));
+    }
+
+    @org.junit.Test
+    public void onlyA200WithIntegerProtocolOneConfirmsAnAddress() {
+        org.junit.Assert.assertTrue(DeskApi.confirmsDevice(200, 1));
+        org.junit.Assert.assertTrue(DeskApi.confirmsDevice(200, 1L));
+        org.junit.Assert.assertFalse(DeskApi.confirmsDevice(202, 1));
+        org.junit.Assert.assertFalse(DeskApi.confirmsDevice(200, "1"));
+        org.junit.Assert.assertFalse(DeskApi.confirmsDevice(200, 1.1));
+        org.junit.Assert.assertFalse(DeskApi.confirmsDevice(200, 2));
+        org.junit.Assert.assertFalse(DeskApi.confirmsDevice(200, null));
     }
 }

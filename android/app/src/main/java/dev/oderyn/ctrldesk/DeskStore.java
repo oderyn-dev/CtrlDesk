@@ -20,14 +20,40 @@ final class DeskStore extends SQLiteOpenHelper {
     static final long DAY = 86_400_000L;
 
     static final class Session {
-        final String key, token;
+        final String key, route, token;
         final PairEndpoint pc;
 
-        Session(String key, PairEndpoint pc, String token) {
+        Session(String key, String route, PairEndpoint pc, String token) {
+            this.route = route;
             this.key = key;
             this.pc = pc;
             this.token = token;
         }
+    }
+
+    static final class AddressChange {
+        final Session previous;
+        final PairEndpoint next;
+
+        AddressChange(Session previous, PairEndpoint next) {
+            this.previous = previous;
+            this.next = next;
+        }
+    }
+
+    private AddressChange pendingChange;
+    private long connectionGeneration;
+
+    synchronized long beginRegistration() {
+        pendingChange = null;
+        return ++connectionGeneration;
+    }
+
+    synchronized boolean bindIfCurrent(long generation, PairEndpoint pc, String token)
+            throws Exception {
+        if (generation != connectionGeneration) return false;
+        bind(pc, token);
+        return true;
     }
 
     static final class Op {
@@ -110,7 +136,8 @@ final class DeskStore extends SQLiteOpenHelper {
     }
 
     synchronized boolean same(String session) {
-        return !session.isEmpty() && session.equals(cfg("session"));
+        String route = cfg("route");
+        return !session.isEmpty() && session.equals(route.isEmpty() ? cfg("session") : route);
     }
 
     synchronized String pin() {
@@ -128,8 +155,10 @@ final class DeskStore extends SQLiteOpenHelper {
     synchronized Session session() throws Exception {
         if (!paired()) return null;
         JSONObject s = new JSONObject(Vault.read(cfg("credentials")));
+        String identity = cfg("session"), route = cfg("route");
         return new Session(
-                cfg("session"),
+                identity,
+                route.isEmpty() ? identity : route,
                 new PairEndpoint(s.getString("host"), s.getInt("port"), cfg("pin"), ""),
                 s.getString("token"));
     }
@@ -142,13 +171,7 @@ final class DeskStore extends SQLiteOpenHelper {
         if (paired() && !pin().equals(pc.pin))
             throw new IllegalStateException("먼저 기존 PC 연결을 해제하세요.");
         Session old = session();
-        String wrapped =
-                Vault.seal(
-                        new JSONObject()
-                                .put("host", pc.host)
-                                .put("port", pc.port)
-                                .put("token", token)
-                                .toString());
+        String wrapped = credentials(pc, token);
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -157,7 +180,11 @@ final class DeskStore extends SQLiteOpenHelper {
                 db.delete("pending", "kind='remove'", null);
                 db.execSQL("UPDATE pending SET state='issue' WHERE kind='send'");
             }
-            config("session", UUID.randomUUID().toString());
+            connectionGeneration++;
+            String identity = UUID.randomUUID().toString();
+            config("session", identity);
+            config("route", identity);
+            pendingChange = null;
             config("pin", pc.pin);
             config("credentials", wrapped);
             config("demo", "0");
@@ -168,7 +195,73 @@ final class DeskStore extends SQLiteOpenHelper {
         }
     }
 
+    private String credentials(PairEndpoint pc, String token) throws Exception {
+        return Vault.seal(
+                new JSONObject()
+                        .put("host", pc.host)
+                        .put("port", pc.port)
+                        .put("token", token)
+                        .toString());
+    }
+
+    synchronized AddressChange prepareAddress(PairEndpoint next) throws Exception {
+        if (!next.reconnect || !paired()) throw new IllegalArgumentException("먼저 이 PC에 기기를 등록하세요.");
+        if (!pin().equals(next.pin))
+            throw new IllegalArgumentException("기존에 등록한 PC와 인증서 지문이 다릅니다.");
+        connectionGeneration++;
+        pendingChange = new AddressChange(session(), next);
+        return pendingChange;
+    }
+
+    synchronized boolean isCurrent(AddressChange change) {
+        return change != null && change == pendingChange && same(change.previous.route);
+    }
+
+    synchronized void cancelAddress(AddressChange change) {
+        if (pendingChange == change) pendingChange = null;
+    }
+
+    synchronized boolean applyAddress(AddressChange change) throws Exception {
+        if (!isCurrent(change)) return false;
+        String wrapped = credentials(change.next, change.previous.token);
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            config("credentials", wrapped);
+            config("route", UUID.randomUUID().toString());
+            config("status", "");
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+        pendingChange = null;
+        return true;
+    }
+
+    synchronized String draft() throws Exception {
+        String saved = cfg("draft");
+        return saved.isEmpty() ? "" : Vault.read(saved);
+    }
+
+    synchronized void draft(String text) throws Exception {
+        config("draft", text.isEmpty() ? "" : Vault.seal(text));
+    }
+
+    synchronized void sendDraft(String text) throws Exception {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            sendMemo(text);
+            draft("");
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     synchronized void unlink() {
+        connectionGeneration++;
+        pendingChange = null;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {

@@ -1,18 +1,30 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
+    <queries>
+        <intent><action android:name="android.speech.RecognitionService"/></intent>
+    </queries>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <application android:label="@string/app_name" android:icon="@drawable/ic_calendar"
         android:theme="@style/DeskTheme" android:usesCleartextTraffic="false" android:allowBackup="false"
         android:fullBackupContent="false" android:dataExtractionRules="@xml/no_transfer">
+        <activity android:name=".MeetingRecorderActivity" android:exported="false"/>
         <activity android:name=".DeskActivity" android:exported="true" android:launchMode="singleTop">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/><data android:scheme="ctrldesk" android:host="pair"/>
+                <data android:scheme="ctrldesk" android:host="reconnect"/>
             </intent-filter>
             <intent-filter><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
         </activity>
+        <activity android:name=".CardBookActivity" android:configChanges="orientation|screenSize|keyboardHidden" android:exported="false" android:enableOnBackInvokedCallback="false"/>
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.cardphotos"
+            android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/card_photos"/>
+        </provider>
         <receiver android:name=".CalendarWidget" android:exported="false" android:label="@string/widget_name">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/calendar_widget"/>

@@ -39,11 +39,63 @@ final class SyncEngine {
         void finish(String error);
     }
 
+    private static final ExecutorService verifier = Executors.newFixedThreadPool(2);
+
+    static void reconnect(
+            Context ctx, DeskStore.AddressChange change, YearMonth month, PairResult callback) {
+        Context c = ctx.getApplicationContext();
+        DeskStore store = DeskStore.get(c);
+        verifier.execute(
+                () -> {
+                    String message = "";
+                    try {
+                        if (!store.isCurrent(change)) return;
+                        // The certificate pin comes from the stored pairing. The link may only
+                        // supply an address.
+                        PairEndpoint target =
+                                new PairEndpoint(
+                                        change.next.host,
+                                        change.next.port,
+                                        change.previous.pc.pin,
+                                        "");
+                        new DeskApi(target).verifyDevice(change.previous.token);
+                    } catch (Exception e) {
+                        if (e instanceof DeskApi.Rejected
+                                && (((DeskApi.Rejected) e).status == 401
+                                        || ((DeskApi.Rejected) e).status == 403)) {
+                            message = "PC에서 이 기기의 등록을 확인할 수 없어요. 기존 연결과 전송 대기는 보관했어요.";
+                        } else if (e instanceof DeskApi.Rejected
+                                && ((DeskApi.Rejected) e).status == 404) {
+                            message = "Windows CtrlDesk를 1.8.20 이상으로 업데이트하세요.";
+                        } else message = failure(e, false);
+                    }
+                    final String checked = message;
+                    main.post(
+                            () -> {
+                                // Apply the result on the same event queue that handles Cancel and
+                                // Back.
+                                if (!store.isCurrent(change)) return;
+                                String error = checked;
+                                if (error.isEmpty()) {
+                                    try {
+                                        if (!store.applyAddress(change)) return;
+                                        request(c, month, null);
+                                    } catch (Exception e) {
+                                        error = "새 PC 주소를 이 기기에 저장할 수 없어요.";
+                                    }
+                                }
+                                if (!error.isEmpty()) store.cancelAddress(change);
+                                callback.finish(error);
+                            });
+                });
+    }
+
     static void pair(Context ctx, PairEndpoint pc, YearMonth month, PairResult callback) {
         Context c = ctx.getApplicationContext();
+        DeskStore store = DeskStore.get(c);
+        long generation = store.beginRegistration();
         worker.execute(
                 () -> {
-                    DeskStore store = DeskStore.get(c);
                     String error = "";
                     try {
                         if (store.paired() && !store.pin().equals(pc.pin)) {
@@ -58,11 +110,12 @@ final class SyncEngine {
                                                     "name",
                                                     device.substring(
                                                             0, Math.min(48, device.length())));
-                            store.bind(
-                                    pc,
-                                    api.call("POST", "/v1/pair", null, body).getString("token"));
-                            SyncJob.schedule(c);
-                            request(c, month, null);
+                            String token =
+                                    api.call("POST", "/v1/pair", null, body).getString("token");
+                            if (store.bindIfCurrent(generation, pc, token)) {
+                                SyncJob.schedule(c);
+                                request(c, month, null);
+                            } else error = "다른 연결 요청이 먼저 적용되었어요.";
                         }
                     } catch (Exception problem) {
                         error = failure(problem, true);
@@ -117,7 +170,7 @@ final class SyncEngine {
             DeskApi api = new DeskApi(session.pc);
             boolean delayed = false;
             for (DeskStore.Op op : s.operations()) {
-                if (!s.same(session.key)) return;
+                if (!s.same(session.route)) return;
                 if (op.type.equals("entry") && !op.state.equals("issue")) {
                     months.add(YearMonth.from(LocalDate.parse(op.body.getString("day"))));
                 }
@@ -132,19 +185,19 @@ final class SyncEngine {
             months.add(YearMonth.now());
             months.addAll(CalendarWidget.months(c));
             for (YearMonth month : months) {
-                if (!s.same(session.key)) return;
+                if (!s.same(session.route)) return;
                 s.storeMonth(
-                        session.key,
+                        session.route,
                         month,
                         api.agenda(Agenda.first(month), Agenda.last(month), session.token));
             }
-            if (!s.same(session.key)) return;
+            if (!s.same(session.route)) return;
             s.storeMemos(
-                    session.key,
+                    session.route,
                     api.call("GET", "/v1/handoffs", session.token, null).getJSONArray("items"));
-            s.notice(session.key, delayed ? "전송이 지연되고 있어요. PC에서 받은 메모를 정리하거나 잠시 후 확인하세요." : "");
+            s.notice(session.route, delayed ? "전송이 지연되고 있어요. PC에서 받은 메모를 정리하거나 잠시 후 확인하세요." : "");
         } catch (Exception e) {
-            if (session != null) s.notice(session.key, failure(e, false));
+            if (session != null) s.notice(session.route, failure(e, false));
         }
     }
 
@@ -166,7 +219,7 @@ final class SyncEngine {
                 break;
             case "send":
                 if (System.currentTimeMillis() - op.created >= DeskStore.DAY) {
-                    s.mark(session.key, op.id, "issue");
+                    s.mark(session.route, op.id, "issue");
                     return;
                 }
                 path = "/v1/handoffs";
@@ -177,22 +230,22 @@ final class SyncEngine {
                 body = null;
                 break;
             default:
-                s.mark(session.key, op.id, "issue");
+                s.mark(session.route, op.id, "issue");
                 return;
         }
         try {
             if (!api.call(method, path, session.token, body).getBoolean("ok"))
                 throw new java.io.IOException("Not acknowledged");
             if (op.type.equals("entry") || op.type.equals("toggle"))
-                s.mark(session.key, op.id, "sent");
-            else s.drop(session.key, op.id);
+                s.mark(session.route, op.id, "sent");
+            else s.drop(session.route, op.id);
         } catch (DeskApi.Rejected e) {
-            if (e.status == 404 && op.type.equals("remove")) s.drop(session.key, op.id);
+            if (e.status == 404 && op.type.equals("remove")) s.drop(session.route, op.id);
             else if (e.status == 400
                     || e.status == 404
                     || e.status == 409
                     || e.status == 413
-                    || e.status == 422) s.mark(session.key, op.id, "issue");
+                    || e.status == 422) s.mark(session.route, op.id, "issue");
             else throw e;
         }
     }
