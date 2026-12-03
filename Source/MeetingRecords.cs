@@ -27,6 +27,9 @@ namespace WorkCalendar
         public string Day { get; set; }
         public string Owner { get; set; }
         public string Project { get; set; }
+        public string Agenda { get; set; }
+        public string Decisions { get; set; }
+        public string NextActions { get; set; }
         public string[] ActionIds { get; set; }
         public string CheckDay { get; set; }
         public string Question { get; set; }
@@ -66,6 +69,30 @@ namespace WorkCalendar
         {
             var found = Meetings.FirstOrDefault(m => m.EventId == entry.Id);
             return (found ?? new MeetingRecord { EventId = entry.Id, Day = DayKey(entry.Start), Title = entry.Title }).ForEditing();
+        }
+
+        internal MeetingRecord SaveMinutes(CalendarEntry entry, MeetingRecord original, string agenda, string decisions, string nextActions)
+        {
+            var note = Meeting(entry);
+            var updated = note.Copy();
+            updated.Agenda = MinutesField(original.Agenda, note.Agenda, agenda);
+            updated.Decisions = MinutesField(original.Decisions, note.Decisions, decisions);
+            updated.NextActions = MinutesField(original.NextActions, note.NextActions, nextActions);
+            if (updated.Agenda == note.Agenda && updated.Decisions == note.Decisions && updated.NextActions == note.NextActions)
+                return note;
+            updated.Title = entry.Title;
+            updated.Day = DayKey(entry.Start);
+            Commit(new PlannerDocument { Appointments = document.Appointments, Tasks = document.Tasks,
+                Meetings = Meetings.Where(m => m.EventId != entry.Id).Concat(new[] { updated }).ToArray() });
+            return updated.ForEditing();
+        }
+
+        private static string MinutesField(string original, string current, string entered)
+        {
+            var text = String.IsNullOrWhiteSpace(entered) ? null : entered.Replace("\r\n", "\n").Replace('\r', '\n');
+            if (text == original || text == current) return current;
+            if (current != original) throw new PlannerInputException("같은 회의록 항목이 다른 창에서 바뀌었습니다. 작성한 내용을 복사한 뒤 다시 열어 주세요.");
+            return text;
         }
 
         internal void SaveMeeting(MeetingRecord meeting)
@@ -170,49 +197,5 @@ namespace WorkCalendar
             Commit(new PlannerDocument { Appointments = saved.ToArray(), Tasks = document.Tasks, Meetings = links, Colors = colors });
         }
 
-        internal static CalendarEntry[] WorkConflicts(IEnumerable<CalendarEntry> calendar, string worker, DateTime start, DateTime end, string except = null)
-        {
-            return calendar.Where(e => !e.ShowAsFree && !e.WeekOnly && e.Id != except && !String.IsNullOrWhiteSpace(e.Worker) &&
-                String.Equals(e.Worker.Trim(), worker.Trim(), StringComparison.CurrentCultureIgnoreCase) && e.Start < end && e.End > start)
-                .OrderBy(e => e.Start).ToArray();
-        }
-
-        private void CheckNewAssignments(PlannerDocument next)
-        {
-            var changes=next.Appointments.Where(a=>!String.IsNullOrWhiteSpace(a.Worker) && !a.ShowAsFree && !a.WeekOnly &&
-                !document.Appointments.Contains(a)).ToArray();
-            if(changes.Length==0)return;
-            var assigned=next.Appointments.Where(a=>!String.IsNullOrWhiteSpace(a.Worker)).SelectMany(a=>Expand(a,DateTime.Today)).ToArray();
-            foreach(var change in changes)
-                foreach(var e in Expand(change,DateTime.Today))
-                {
-                    var hit=WorkConflicts(assigned,e.Worker,e.Start,e.End,e.Id).FirstOrDefault();
-                    if(hit!=null)throw new PlannerInputException(e.Worker+" · "+(e.Start>hit.Start?e.Start:hit.Start).ToString("M.d HH:mm")+"–"+
-                        (e.End<hit.End?e.End:hit.End).ToString("HH:mm")+" 중복 · "+hit.Title);
-                }
-        }
-
-        internal DateTime? NextCrewSlot(string worker, DateTime start, TimeSpan duration)
-        {
-            if (duration <= TimeSpan.Zero) return null;
-            var day = start.Date;
-            for (var t = start; t + duration <= day.AddHours(18); t = t.AddMinutes(15))
-                if (t >= day.AddHours(8) && (t + duration <= day.AddHours(12) || t >= day.AddHours(13)) &&
-                    WorkConflicts(Events, worker, t, t + duration).Length == 0) return t;
-            return null;
-        }
-
-        internal void AssignCrew(string worker, string job, DateTime day, string from, string to)
-        {
-            if (String.IsNullOrWhiteSpace(worker) || String.IsNullOrWhiteSpace(job)) throw new PlannerInputException("담당자와 작업명을 입력하세요.");
-            var a = ParseOptionalTime(from); var b = ParseOptionalTime(to);
-            if (!a.HasValue || !b.HasValue || a >= b) throw new PlannerInputException("종료 시각은 시작 시각보다 늦어야 합니다.");
-            var start = day.Date + a.Value; var end = day.Date + b.Value;
-            var hit = WorkConflicts(Events, worker, start, end).FirstOrDefault();
-            if (hit != null) throw new PlannerInputException(worker.Trim() + " · " + (start > hit.Start ? start : hit.Start).ToString("HH:mm") + "–" +
-                (end < hit.End ? end : hit.End).ToString("HH:mm") + " 중복 · " + hit.Title);
-            Save(new PlannerAppointment { Worker = worker.Trim(), Title = job.Trim(), Day = DayKey(day), StartsAt = from.Trim(), EndsAt = to.Trim(),
-                Category = WorkCategory.Schedule, Activity = DesignActivity.SiteCrew });
-        }
     }
 }

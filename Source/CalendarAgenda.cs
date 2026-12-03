@@ -33,7 +33,7 @@ namespace WorkCalendar
             var layout = (DockPanel)Child;
             var bar = new WrapPanel { Margin = new Thickness(0,0,0,6) };
             bar.Children.Add(Ui.Text("CtrlDesk", 15, Ui.Ink, true));
-            foreach (var label in new[] { "업무 달력", "업무 진척", "회의·회신", "현장 인원", "자료 이력" })
+            foreach (var label in new[] { "업무 달력", "업무 진척", "회의록", "자료 이력" })
             {
                 var name = label;
                 bar.Children.Add(Ui.Button(name, delegate
@@ -106,6 +106,7 @@ namespace WorkCalendar
             var mode = rangeSettings.DetailView;
             var first = mode == "일" ? SelectedDay.Date : Monday(SelectedDay);
             int days = mode == "일" ? 1 : 7;
+            LoadPeriod(first, first.AddDays(days - 1));
             var panel = new StackPanel();
             monthTitle.Text = mode == "일" ? first.ToString("M월 d일 ddd") : first.ToString("M.d") + " – " + first.AddDays(days-1).ToString("M.d");
             rangeButton.Content = mode + " 보기 ▾";
@@ -141,8 +142,8 @@ namespace WorkCalendar
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             var entries = events.Where(e => !e.WeekOnly && e.Start < monday.AddDays(7) && (e.End > monday || e.Start >= monday)).ToArray();
             var timed = entries.Where(e => !e.AllDay).ToArray();
-            var lo = Math.Min(8, timed.Select(e => e.Start < monday || e.Start.Date != LastDay(e) ? 0 : e.Start.Hour).DefaultIfEmpty(8).Min());
-            var hi = Math.Max(18, timed.Select(e => e.Start.Date != LastDay(e) || e.End.TimeOfDay == TimeSpan.Zero && e.End > e.Start ? 24 : Math.Min(24,e.End.Hour+1)).DefaultIfEmpty(18).Max());
+            var lo = Math.Min(8, timed.Select(e => e.Start < monday || e.Start.Date != e.LastDay ? 0 : e.Start.Hour).DefaultIfEmpty(8).Min());
+            var hi = Math.Max(18, timed.Select(e => e.Start.Date != e.LastDay || e.End.TimeOfDay == TimeSpan.Zero && e.End > e.Start ? 24 : Math.Min(24,e.End.Hour+1)).DefaultIfEmpty(18).Max());
             const int slot = 42;
             Place(grid,Ui.Text("종일",11,Ui.Dim),1,0);
             for (int h = lo; h < hi; h++)

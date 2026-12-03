@@ -60,6 +60,25 @@ namespace WorkCalendar
         private string folderFeedbackDetail;
         private string notice;
         private CalendarEntry[] events = new CalendarEntry[0];
+        internal Func<DateTime, DateTime, CalendarEntry[]> ReadRange;
+        internal DateTime VisibleFirst { get; private set; }
+        internal DateTime VisibleLast { get; private set; }
+        private bool rangeLoaded;
+
+        internal void RefreshEvents()
+        {
+            rangeLoaded = false;
+            Render();
+        }
+
+        private void LoadPeriod(DateTime first, DateTime last)
+        {
+            if (rangeLoaded && first == VisibleFirst && last == VisibleLast) return;
+            VisibleFirst = first;
+            VisibleLast = last;
+            if (ReadRange != null) events = ReadRange(first, last);
+            rangeLoaded = true;
+        }
         private DateTime today = DateTime.Today;
         private DateTime month;
         private int rowCapacity = 3;
@@ -503,6 +522,7 @@ namespace WorkCalendar
             dates.Rows = rolling ? 1 + rangeSettings.WeeksBefore + rangeSettings.WeeksAfter :
                 (preceding + DateTime.DaysInMonth(month.Year, month.Month) + 6) / 7;
             var last = first.AddDays(7 * dates.Rows - 1);
+            LoadPeriod(first, last);
             var title = (rolling ? first : month).ToString("yyyy년 M월", CultureInfo.InvariantCulture);
             if (rolling && FirstOfMonth(first) != FirstOfMonth(last))
                 title += " – " + last.ToString(first.Year == last.Year ? "M월" : "yyyy년 M월", CultureInfo.InvariantCulture);
@@ -530,7 +550,7 @@ namespace WorkCalendar
             for (var index = 0; index < dates.Rows * 7; index++)
             {
                 var day = first.AddDays(index);
-                var items = CellEntriesOn(day);
+                var items = EntriesOn(day);
                 var stored = rangeSettings.Audience == CalendarAudience.Life ? new string[0] : archive.NamesOn(day,false);
                 folders.Add(day, stored);
                 var cell = MakeCell(day, items, stored);
@@ -593,29 +613,13 @@ namespace WorkCalendar
         internal CalendarEntry[] EntriesOn(DateTime day)
         {
             // Entries spanning several days come first so their bars line up from one date to the next.
-            return events.Where(item => item.OccursOn(day)).OrderBy(item => LastDay(item) == item.Start.Date)
+            return events.Where(item => item.OccursOn(day)).OrderBy(item => item.LastDay == item.Start.Date)
                 .ThenBy(item => !item.AllDay).ThenBy(item => item.Start).ToArray();
         }
 
         private bool SameRow(CalendarEntry entry, DateTime other, int row)
         {
-            return Array.IndexOf(CellEntriesOn(other), entry) == row;
-        }
-
-        private CalendarEntry[] CellEntriesOn(DateTime day)
-        {
-            var items = EntriesOn(day);
-            var crew = items.Where(e => !String.IsNullOrWhiteSpace(e.Worker)).ToArray();
-            if (crew.Length < 2) return items;
-            var summary = new CalendarEntry { IsCrewSummary=true, Start=day, End=day.AddDays(1), AllDay=true,
-                Title="현장 작업 "+crew.Select(e=>e.Worker.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count()+"명",
-                Description=String.Join("\n",crew.Select(e=>e.TimeOn(day)+"  "+e.Worker+" · "+e.Title)) };
-            return items.Where(e => String.IsNullOrWhiteSpace(e.Worker) || e == crew[0]).Select(e=>e == crew[0] ? summary : e).ToArray();
-        }
-
-        private static DateTime LastDay(CalendarEntry entry)
-        {
-            return entry.End > entry.Start ? entry.End.AddTicks(-1).Date : entry.Start.Date;
+            return Array.IndexOf(EntriesOn(other), entry) == row;
         }
 
         private Border MakeCell(DateTime day, CalendarEntry[] items, string[] stored)
@@ -816,13 +820,6 @@ namespace WorkCalendar
                 busy.TextTrimming=TextTrimming.CharacterEllipsis;busy.ToolTip="개인 일정 · 바쁨";
                 var tile=Ui.Button("",null,null,Ui.Dim);tile.Content=busy;tile.Focusable=false;tile.IsHitTestVisible=false;return tile;
             }
-            if (entry.IsCrewSummary)
-            {
-                var crew = Ui.Button(entry.Title,delegate { if (OpenWorkspace != null) OpenWorkspace("현장 인원",day,null); },null,Ui.Accent);
-                crew.ToolTip=entry.Description; crew.HorizontalContentAlignment=HorizontalAlignment.Left; crew.MinHeight=height;
-                AutomationProperties.SetName(crew,entry.Title+" · 인원 배치 열기");
-                return crew;
-            }
             var memo = entry.IsLocal && entry.Category == WorkCategory.Note && renameMemo != null;
             var button = Ui.Button("", delegate { if (!memo) openEvent(entry); }, Ui.CalendarEvent, Ui.Ink);
             if (memo) button.MouseDoubleClick += delegate(object sender, MouseButtonEventArgs e)
@@ -834,7 +831,7 @@ namespace WorkCalendar
             button.MaxHeight = wrap ? height * 2 : height;
             button.Margin = new Thickness(0, 0, 0, 2);
             // A multi-day entry runs into the cell edges, so the dates read as one bar; the title shows on its first day and each Monday.
-            var last = LastDay(entry);
+            var last = entry.LastDay;
             // Join to the neighbouring date only when the entry sits on the same row there, so a bar never reads as another entry's.
             var continued = slot >= 0 && last > entry.Start.Date && day > entry.Start.Date && day.DayOfWeek != DayOfWeek.Monday &&
                 SameRow(entry, day.AddDays(-1), slot);
@@ -851,7 +848,7 @@ namespace WorkCalendar
             var chosen = entry.IsLocal ? Ui.EntryColor(entry.Color) : null;
             var accent = chosen ?? Ui.ActivityAccent(entry.Activity, entry.IsLocal ? Ui.CategoryAccent(entry.Category) : Ui.CloudAccent);
             var shade = (Color)((SolidColorBrush)accent).Color;
-            var emphasized = chosen != null || LastDay(entry) > entry.Start.Date || entry.IsTask || entry.ReviewMeetingId != null;
+            var emphasized = chosen != null || entry.LastDay > entry.Start.Date || entry.IsTask || entry.ReviewMeetingId != null;
             button.Background = emphasized ? new SolidColorBrush(Color.FromArgb((byte)(chosen != null ? 86 : 52), shade.R, shade.G, shade.B)) : Brushes.Transparent;
             var stripe = new Border
             {

@@ -30,7 +30,6 @@ namespace WorkCalendar
         private static readonly Regex Customer = new Regex(@"고객|발주처|삼성|\b(?:customer|client|samsung)\b", MatchOptions);
         private static readonly Regex Discussion = new Regex(@"회의(?!록|실)|미팅|협의|정례회|킥오프|\b(?:meeting|kick[ -]?off)\b", MatchOptions);
         private static readonly Regex Drawing = new Regex(@"도면|회로도|배선도|결선도|단선도|전장\s*설계|(?:회로|배선|제어반|판넬|패널)\s*설계|\b(?:eplan|schematics?|wiring diagram)\b", MatchOptions);
-        private static readonly Regex Crew = new Regex(@"(?:인원|인력|작업자|공수)\s*(?:투입|배치|배정|관리|조율|계획|확인|편성|현황)|(?:투입|상주|출입|작업|지원|현장)\s*(?:인원|인력|작업자)|현장.{0,24}(?:투입|인솔|출입|\d+\s*명)|(?:\d+\s*명|배선팀|전장팀).{0,16}(?:투입|배치|현장)|manpower|site crew", MatchOptions);
 
         internal static WorkLine Parse(string line, bool dated)
         {
@@ -83,10 +82,10 @@ namespace WorkCalendar
 
         internal static DesignActivity ActivityFor(string title, DesignActivity selected)
         {
+            if (selected == DesignActivity.SiteCrew) return DesignActivity.General; // Older planner files stored this value.
             if (selected != DesignActivity.Automatic) return selected;
             var text = (title ?? "").Normalize(NormalizationForm.FormKC);
             if (Customer.IsMatch(text) && Discussion.IsMatch(text)) return DesignActivity.CustomerMeeting;
-            if (Crew.IsMatch(text)) return DesignActivity.SiteCrew;
             if (Drawing.IsMatch(text)) return DesignActivity.Drawing;
             return DesignActivity.General;
         }
@@ -97,7 +96,6 @@ namespace WorkCalendar
             {
                 case DesignActivity.CustomerMeeting: return "고객사 회의";
                 case DesignActivity.Drawing: return "도면 설계";
-                case DesignActivity.SiteCrew: return "현장 인원";
                 case DesignActivity.Approval: return "승인";
                 case DesignActivity.Purchase: return "발주";
                 case DesignActivity.PanelBuild: return "제작";

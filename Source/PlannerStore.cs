@@ -98,13 +98,30 @@ namespace WorkCalendar
 
         internal event EventHandler Changed;
         internal string Problem { get; private set; }
-        internal CalendarEntry[] Events { get; private set; }
+        private CalendarEntry[] templates = new CalendarEntry[0];
+        private CalendarEntry[] nearby;
+        private DateTime nearbyDay;
+        internal int Revision { get; private set; }
+
+        // The undated search also covers nearby repeats and every saved one-off appointment.
+        internal CalendarEntry[] Events
+        {
+            get
+            {
+                var day = DateTime.Today;
+                if (nearby == null || nearbyDay != day)
+                {
+                    nearby = ReadEvents(day.AddDays(-120), day.AddDays(400), true);
+                    nearbyDay = day;
+                }
+                return nearby;
+            }
+        }
         internal TodoEntry[] Tasks { get; private set; }
 
         internal PlannerStore(string path)
         {
             this.path = path;
-            Events = new CalendarEntry[0];
             Tasks = new TodoEntry[0];
             if (!File.Exists(path)) return;
             try
@@ -331,7 +348,6 @@ namespace WorkCalendar
             if (Problem != null) throw new PlannerInputException(Problem);
             if (next.Colors == null) next.Colors = document.Colors ?? new Dictionary<string, string>();
             if (next.Meetings == null) next.Meetings = Meetings;
-            CheckNewAssignments(next);
             LocalFile.Write(path, next);
             if (persisted != null) persisted();
             undo = document;
@@ -350,36 +366,92 @@ namespace WorkCalendar
 
         private void Publish(PlannerDocument next)
         {
-            var events = next.Appointments.SelectMany(item => Expand(item, DateTime.Today)).OrderBy(item => item.Start).ToArray();
+            var colors = next.Colors ?? new Dictionary<string, string>();
+            var entries = next.Appointments.Select(a => a.ToEntry()).ToArray();
             var tasks = next.Tasks.Reverse().Select(item => item.ToEntry()).OrderBy(item => item.Completed)
                 .ThenBy(item => item.Due ?? DateTime.MaxValue).ThenBy(item => item.DueTime).ToArray();
-            var colors = next.Colors ?? new Dictionary<string, string>();
             string color;
-            foreach (var item in events) if (colors.TryGetValue(RecurringPlan.SeriesId(item.Id), out color)) item.Color = color;
+            foreach (var item in entries) if (colors.TryGetValue(item.Id, out color)) item.Color = color;
             foreach (var item in tasks) if (colors.TryGetValue(item.Id, out color)) item.Color = color;
             document = next;
-            Events = events;
+            templates = entries;
+            nearby = null;
             Tasks = tasks;
+            Revision++;
+        }
+
+        // Both bounds are local calendar dates and are inclusive.
+        internal CalendarEntry[] EventsBetween(DateTime first, DateTime last)
+        {
+            return ReadEvents(first.Date, last.Date, false);
+        }
+
+        private CalendarEntry[] ReadEvents(DateTime first, DateTime last, bool allSingles)
+        {
+            var result = new List<CalendarEntry>();
+            if (last < first) return result.ToArray();
+            for (int i = 0; i < templates.Length; i++)
+            {
+                var appointment = document.Appointments[i];
+                var entry = templates[i];
+                if (entry.WeekOnly || !RecurringPlan.IsRepeating(appointment.Repeat))
+                {
+                    if (allSingles || entry.InPeriod(first, last)) result.Add(entry);
+                }
+                else result.AddRange(Occurrences(appointment, entry, first, last));
+            }
+            return result.OrderBy(e => e.Start).ToArray();
+        }
+
+        internal IEnumerable<CalendarEntry> SearchFrom(DateTime first, DateTime last)
+        {
+            var listed = new HashSet<string>();
+            var series = new HashSet<string>();
+            foreach (var entry in EventsBetween(first, last).Concat(Events))
+            {
+                if (!listed.Add(entry.Id)) continue;
+                series.Add(RecurringPlan.SeriesId(entry.Id));
+                yield return entry;
+            }
+            // A series completed years ago (or starting years ahead) remains discoverable by title.
+            for (int i = 0; i < templates.Length; i++)
+            {
+                var item = document.Appointments[i];
+                if (series.Contains(item.Id) || !RecurringPlan.IsRepeating(item.Repeat)) continue;
+                var entry = Occurrences(item, templates[i], templates[i].Start.Date, new DateTime(9998, 12, 31)).FirstOrDefault();
+                if (entry != null) yield return entry;
+            }
         }
 
         internal static IEnumerable<CalendarEntry> Expand(PlannerAppointment item, DateTime today)
         {
             var entry = item.ToEntry();
-            if (!RecurringPlan.IsRepeating(item.Repeat) || item.WeekOnly) return new[] { entry };
-            var first = ParseDay(item.Day);
-            DateTime? until = null;
+            if (entry.WeekOnly || !RecurringPlan.IsRepeating(item.Repeat)) return new[] { entry };
+            return Occurrences(item, entry, today.Date.AddDays(-120), today.Date.AddDays(400));
+        }
+
+        private static IEnumerable<CalendarEntry> Occurrences(PlannerAppointment item, CalendarEntry entry, DateTime first, DateTime last)
+        {
+            var start = entry.Start.Date;
+            int carryDays = (entry.LastDay - start).Days;
+            var earliest = (first - start).Days > carryDays ? first.AddDays(-carryDays) : start;
             DateTime parsed;
-            if (!String.IsNullOrEmpty(item.RepeatUntil) && DateTime.TryParseExact(item.RepeatUntil, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed))
-                until = parsed;
-            var label = RecurringPlan.Label(item.Repeat);
-            var excluded = new HashSet<string>(item.ExcludedDays ?? new string[0]);
-            return RecurringPlan.Days(first, item.Repeat, until, today.AddDays(-120), today.AddDays(400)).Where(d => !excluded.Contains(DayKey(d))).Select(day => new CalendarEntry
+            DateTime? until = DateTime.TryParseExact(item.RepeatUntil, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out parsed)
+                ? (DateTime?)parsed : null;
+            var excluded = item.ExcludedDays != null && item.ExcludedDays.Length > 0 ? new HashSet<string>(item.ExcludedDays) : null;
+            var description = (String.IsNullOrEmpty(entry.Description) ? "" : entry.Description + "\n") + "반복 · " + RecurringPlan.Label(item.Repeat);
+            foreach (var date in RecurringPlan.Days(start, item.Repeat, until, earliest, last))
             {
-                Id = RecurringPlan.OccurrenceId(item.Id, day), Title = entry.Title, Calendar = entry.Calendar,
-                Start = entry.Start + (day - first), End = entry.End + (day - first), AllDay = entry.AllDay, IsLocal = true,
-                WeekOnly = false, Location = entry.Location, Description = String.IsNullOrEmpty(entry.Description) ? "반복 · " + label : entry.Description + "\n반복 · " + label,
-                Category = entry.Category, Activity = entry.Activity, Worker = entry.Worker, ShowAsFree = entry.ShowAsFree
-            }).ToArray();
+                if (excluded != null && excluded.Contains(DayKey(date))) continue;
+                var shift = date - start;
+                yield return new CalendarEntry
+                {
+                    Id = RecurringPlan.OccurrenceId(item.Id, date), Title = entry.Title, Calendar = entry.Calendar,
+                    Start = entry.Start + shift, End = shift <= DateTime.MaxValue - entry.End ? entry.End + shift : DateTime.MaxValue,
+                    AllDay = entry.AllDay, IsLocal = true, Location = entry.Location, Description = description, Color = entry.Color,
+                    Category = entry.Category, Activity = entry.Activity, Worker = entry.Worker, ShowAsFree = entry.ShowAsFree
+                };
+            }
         }
 
         private static string RequiredTitle(string title)

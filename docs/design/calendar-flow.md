@@ -6,7 +6,7 @@
 
 12월 3일 목요일에 달력을 열면 **앞뒤 2주**는 11월 16일부터 12월 20일까지다. 지난 2주, 이번 주, 다음 2주를 합쳐 다섯 줄이다. 현재 버전에도 이 보기와 월초 경계가 있다. 시안은 헤더의 ‘오늘’ 바로 옆에 보기 이름을 붙이고, 왼쪽에 좁은 `49W`, 주 전체에 옅은 바탕, 오늘 숫자에 채운 표식, 선택한 날에 테두리를 둔다. 11월 30일 월요일 다음 칸에 **‘12월 1일’과 세로선**이 와야 월이 바뀌어도 화요일 열을 계속 눈으로 따라갈 수 있다. 월간을 선택하면 그 선택을 기억한다. Fantastical Windows는 표시할 주 수와 시작할 주를 각각 조정하며, Google Calendar는 사용자가 고른 보기를 다음번에도 사용한다. ([CtrlDesk 보기 범위](../../Source/CalendarView.cs) · [기존 월 경계](../../Source/CalendarView.cs) · [Fantastical 설정](https://flexibits.com/fantastical-windows/help/settings) · [Google Calendar 보기](https://support.google.com/calendar/answer/6110849?co=GENIE.Platform%3DDesktop&hl=ko))
 
-오른쪽은 **다음 주 회의 두 건 → 내 할 일 입력 → 미완료 목록** 순서다. `12.8 화 09:30 고객 도면 회의`를 평소에 그대로 읽고, 자세히 볼 때만 눌러 그 날짜로 간다. 세 번째 회의부터는 ‘더 보기’에 둔다. 날짜를 선택했을 때 같은 자리에서 그날 일정과 도면 파일명을 읽고 ‘내 할 일과 회의’로 돌아온다. 날짜 칸에서는 `현장 작업 3명` 한 줄을 누를 때만 그날의 인원 배정을 열도록 제안한다. 기존의 인원 충돌 확인은 배정 화면에서 이어 쓸 수 있다. 한국·베트남 시계와 500,000 VND 환산은 우측 하단, Google 검색과 전장 계산기는 기존 진입 위치를 사용한다. ([CtrlDesk 인원 배정](../../Source/ProjectDesk.cs) · [네이버웍스의 구성원별 일간·주간 일정](https://help.worksmobile.com/ko/use-guides/calendar/check-event/view-other-peoples-calendars/))
+오른쪽에는 다음 주 회의 두 건, 내 할 일 입력, 미완료 목록을 차례로 둔다. 다음 주 회의 제목을 누르면 회의록이 바로 열린다. 안건·결정 사항·할 일을 적고 Excel로 저장할 수 있다. 날짜를 선택하면 그날 일정과 도면 파일명이 보인다. 한국·베트남 시계와 500,000 VND 환산은 우측 하단에 둔다. [Windows 회의록 화면](calendar-evidence.md)
 
 ## 회의는 한 줄로 적고 할 일에는 작업일을 붙인다
 

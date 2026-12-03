@@ -48,7 +48,7 @@ $executable = Join-Path $output 'CtrlDesk.exe'
 $manifest = Join-Path $PSScriptRoot 'app.manifest'
 $icon = Join-Path $PSScriptRoot 'Source\Calendar.ico'
 $compilerArguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/warnaserror+', '/codepage:65001', '/utf8output',
-    "/win32manifest:$manifest", "/win32icon:$icon", "/resource:$icon,WorkCalendar.Calendar.ico", "/out:$executable") + $referenceArguments + $sourceFiles
+    "/win32manifest:$manifest", "/win32icon:$icon", "/resource:$icon,WorkCalendar.Calendar.ico", ("/resource:" + (Join-Path $PSScriptRoot 'Source\MeetingMinutes.xlsx') + ',WorkCalendar.MeetingMinutes.xlsx'), "/out:$executable") + $referenceArguments + $sourceFiles
 
 if ($Distribution) { $compilerArguments += '/define:CTRLDESK_RELEASE' }
 & $compiler $compilerArguments

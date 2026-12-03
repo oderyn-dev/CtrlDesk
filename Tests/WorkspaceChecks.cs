@@ -80,15 +80,10 @@ internal static class WorkspaceChecks
         Check(db.Events.Count(e=>e.Title=="전체 회신")==3,"all scope updates the selected series only");
         db.EditOccurrence(moved.Id,occ,null,RepeatScope.One);
         db.Undo();Check(db.Events.Any(e=>e.Id==moved.Id),"undo restores a removed meeting");
-        db.AssignCrew("현장 A","설치",day,"09:00","12:00");
-        bool denied=false;
-        try{db.AssignCrew("현장 A","다른 작업",day,"10:00","11:00");}catch(PlannerInputException e){denied=e.Message.Contains("10:00–11:00");}
-        Check(denied && db.NextCrewSlot("현장 A",day.AddHours(10),TimeSpan.FromHours(1))==day.AddHours(13),"actual overlapping interval and next slot after lunch");
-        db.AssignCrew("현장 B","별도 작업",day,"10:00","11:00");
-        var change=db.Appointment(db.Events.Single(e=>e.Worker=="현장 B").Id).Copy();change.Worker="현장 A";
-        denied=false;try{db.Save(change);}catch(PlannerInputException){denied=true;}
-        Check(denied && new PlannerStore(path).Events.Count(e=>e.Worker=="현장 B")==1,"editor cannot bypass crew overlap and a failed save is atomic");
-        change.ShowAsFree=true;db.Save(change);Check(db.Events.Any(e=>e.Worker=="현장 A" && e.ShowAsFree),"free appointments do not block site work");
+        var oldJob = new PlannerAppointment { Id="old-job", Title="이전 현장 일정", Day=PlannerStore.DayKey(day), Worker="현장 A", Activity=DesignActivity.SiteCrew };
+        db.Save(oldJob);
+        var ordinary = new PlannerStore(path).Events.Single(e => e.Id == oldJob.Id);
+        Check(ordinary.Title == oldJob.Title && ordinary.Activity == DesignActivity.General, "old field schedules reopen as ordinary events");
     }
 
     private sealed class Reply : HttpMessageHandler

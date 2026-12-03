@@ -224,6 +224,7 @@ namespace WorkCalendar
                 categories.SelectedIndex = Math.Max(0, Array.IndexOf(choices, current));
                 foreach (DesignActivity value in Enum.GetValues(typeof(DesignActivity)))
                 {
+                    if (value == DesignActivity.SiteCrew) continue;
                     var label = value == DesignActivity.Automatic ? "제목에서 인식" :
                         value == DesignActivity.General ? "일반" : WorkClassification.ActivityLabel(value);
                     activities.Items.Add(new ComboBoxItem { Content = label, Tag = value });

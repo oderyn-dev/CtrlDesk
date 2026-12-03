@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.7입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.7)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.8입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.8)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -34,6 +34,20 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
 
+## 회의 제목에서 회의록 작성
+
+달력과 오른쪽 일정 목록에서 회의 제목을 한 번 누르면 **안건·결정 사항·할 일**을 적을 수 있습니다. **Ctrl+Enter**로 저장하고 **Excel로 저장**을 누르면 날짜·시간·장소를 채운 편집 가능한 통합 문서가 만들어집니다. 반복 회의는 회차마다 새 회의록으로 시작합니다. 고객 답장이나 도면 검토 이력은 필요한 회의에서 **도면·회신**으로 엽니다. 회의에서 바로 안건과 후속 조치를 적는 흐름은 Teams의 회의 메모를 참고했습니다. [Microsoft Teams의 회의 메모](https://support.microsoft.com/en-us/teams/meetings/take-meeting-notes-in-microsoft-teams)
+
+![회의를 한 번 눌러 작성한 실제 Windows 회의록](native-1.8/minutes-1.8.8.png)
+
+가상 회의에서 한글·베트남어와 여러 줄을 입력한 뒤 Microsoft Excel에서 내보낸 파일을 다시 열었습니다. 날짜는 정렬할 수 있는 날짜 셀로 남았고, 등호로 시작하는 회의 내용도 입력한 문자 그대로 열렸습니다. 날짜·시간·장소와 세 항목이 A4 한 장에 인쇄됐습니다. 현장 인원 메뉴와 배정 기능은 제거했고, 예전에 저장한 일정의 제목과 시간은 일반 일정으로 열립니다. [회의록과 일정 회귀 검사](../../Tests/CalendarMinutesChecks.cs)
+
+## 먼 달의 반복 회의와 월말 보고
+
+2025년에 시작한 월요일 회의와 말일 보고로 2026년 4월과 윤년인 2028년 2월을 열었습니다. 1.8.7은 검사한 네 날짜에서 모두 비었고, 1.8.8은 4월 6일·30일과 2월 7일·29일에 각 일정을 한 번씩 표시했습니다. 달력은 화면에 보이는 기간에 필요한 회차를 펼칩니다. 앞날에 시작해 자정을 넘긴 일정도 포함됩니다. 회차 하나를 옮기거나 취소한 뒤 달력과 날짜 검색에 같은 결과가 나오는지 확인했습니다. [FullCalendar의 범위별 반복 전개](https://github.com/fullcalendar/fullcalendar/blob/ca76fbf6c3e27f8e5671432dbbadec19ce768d3f/packages/core/src/structs/recurring-event.ts#L60-L113) · [Google Calendar의 반복 일정 편집](https://support.google.com/calendar/answer/37115?hl=en)
+
+![먼 달로 이동해 확인한 윤년 달력](native-1.8/recurrence-1.8.8.png)
+
 ## 고객이 “검토 중”이라고 답한 뒤
 
 1.8.6 설치본에 가상 단자대 회의, 담당자, 12월 9일 확인일을 등록했습니다. 고객 답장에 “검토 중”을 저장하자 **업무 진척**에 회신 대기 0건이 표시됐고 그 행에서 다음 확인일이 사라졌습니다. 1.8.7에서 같은 답장을 저장하면 **답장 수신 · 판정 대기**가 보이고 확인일에 달력 표시가 남습니다. 그 표시로 회의를 열었다가 돌아오면 확인하던 날짜로 복귀합니다.
@@ -59,7 +73,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 오래된 회의와 다음 해 반복 일정 조회 | 2025~2028년에 걸친 월요일 회의가 조회 시점 앞 120일·뒤 400일 범위를 벗어나면 사라졌습니다. | 2026년 4월과 2028년 2월로 직접 이동해도 해당 월요일이 각각 한 번씩 보입니다. |
 | 업무용 AI의 구독 달력 선택 | 가족 달력에서 가져온 일정의 제목만으로는 업무·생활 구분이 모호할 수 있습니다. | 구독 달력별 허용 범위가 업무 검색, 일정 첨부, 바쁜 시간 표시에서 일관되게 적용됩니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

@@ -116,15 +116,7 @@ internal static class FieldLifeChecks
         Check(reopened.Meeting(meeting).ActionIds.Length == 2 && reopened.Task(action.Id).Done && reopened.Meeting(meeting).Answer.Contains("도착"), "project, answer and task status survive reopening");
         WindowProbe.Snap(desk, root, "업무 진척");
 
-        store.AssignCrew("가상 린", "센서 배선 확인", day, "10:00", "12:00");
-        string conflict = "";
-        try { store.AssignCrew("가상 린", "시운전 검사", day, "11:00", "13:00"); }
-        catch (PlannerInputException e) { conflict = e.Message; }
-        Check(conflict.Contains("11:00–12:00") && conflict.Contains("센서 배선"), "same worker conflict identifies the actual overlapping hour and job");
-        store.AssignCrew("가상 린", "인수인계", day, "12:00", "13:00");
-        store.AssignCrew("가상 준", "패널 점검", day, "11:00", "13:00");
-        Check(store.Events.Count(e => !String.IsNullOrEmpty(e.Worker)) == 3, "adjacent shifts and simultaneous work by another person are allowed");
-        desk.Open("현장 인원", day); WindowProbe.Snap(desk, root, "현장 인원");
+        Check(!has("현장 인원"), "project navigation offers no staffing screen");
         desk.Open("자료 이력", day); WindowProbe.Snap(desk, root, "자료 이력"); desk.Close();
 
         store.Save(new PlannerAppointment { Day = "2026-12-07", Title = "가상 본사 화상회의", StartsAt = "18:30", EndsAt = "19:30", Category = WorkCategory.Meeting });

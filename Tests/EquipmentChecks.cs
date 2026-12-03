@@ -330,7 +330,7 @@ internal static class EquipmentChecks
                 Click(cal,"선택한 날짜에 일정 추가");Idle();Enter(edit(PlannerStore.DayKey(anchor)+" 일정 입력"),"10:15 결선도 회의");Idle();
                 Check(prefs.Size.DetailView=="일"&&planner.Events.Any(e=>e.Title=="결선도 회의"),"quick add works from alternate views");
                 var back=prefs.Size.Copy();back.DetailView=null;prefs.Apply(back);Idle();
-                Click(cal,"현장 인원");Idle();var project=app.Windows.OfType<ProjectDesk>().Single();Check(Has(project,"현장 인원 배치"),"field team opens from desktop header");
+                Click(cal,"회의록");Idle();var project=app.Windows.OfType<ProjectDesk>().Single();Check(Has(project,"회의록")&&!Has(cal,"현장 인원"),"minutes opens from the simplified desktop header");
                 Click(project,"자료 이력");Idle();Check(Has(project,"날짜별 자료 이력"),"selected date opens material archive");
                 Check(!Has(project,"마감 역산"),"workspace has no deadline backplanning tab");project.Close();
                 settings.Open();Idle();Check(Has(settings,"표시할 기간")&&Has(settings,"공휴일"),"new grouped calendar settings");

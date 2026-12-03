@@ -27,7 +27,7 @@ namespace WorkCalendar
         internal static bool CanConflict(CalendarEntry entry)
         {
             return entry != null && !entry.AllDay && !entry.IsTask && !entry.WeekOnly && !entry.ShowAsFree &&
-                !entry.IsCrewSummary && String.IsNullOrWhiteSpace(entry.Worker) &&
+                String.IsNullOrWhiteSpace(entry.Worker) &&
                 !(entry.IsLocal && entry.Category == WorkCategory.Note);
         }
 

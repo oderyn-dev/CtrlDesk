@@ -18,7 +18,6 @@ namespace WorkCalendar
         internal bool WeekOnly;
         internal bool IsLocal;
         internal bool IsTask;
-        internal bool IsCrewSummary { get; set; }
         internal bool IsBusyPlaceholder { get; set; }
         internal string ReviewMeetingId { get; set; }
         internal string Worker;
@@ -28,6 +27,14 @@ namespace WorkCalendar
         internal DesignActivity Activity;
         internal string Color;
         internal string CategoryLabel { get { return IsLocal ? WorkClassification.Label(Category) : ""; } }
+
+        internal DateTime LastDay { get { return End > Start ? End.AddTicks(-1).Date : Start.Date; } }
+
+        internal bool InPeriod(DateTime first, DateTime last)
+        {
+            if (WeekOnly) return CalendarView.Monday(Start) <= last && CalendarView.Monday(Start).AddDays(6) >= first;
+            return Start.Date <= last && LastDay >= first;
+        }
 
         internal bool OccursOn(DateTime day)
         {

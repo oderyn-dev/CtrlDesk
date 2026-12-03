@@ -21,6 +21,7 @@ namespace WorkCalendar
         private readonly PlannerEditor editor;
         internal string ArchiveRoot;
         internal Action<UnifiedHit> OpenHit;
+        internal Func<string, CalendarEntry[]> LocalEvents;
         private readonly DesktopPreferences preferences;
         private readonly DispatcherTimer searchTimer;
         private readonly TextBox query;
@@ -244,9 +245,10 @@ namespace WorkCalendar
             var request = new CancellationTokenSource();
             activeSearch = request;
             var view=preferences.Size.Audience;
-            var events=planner.Events.Concat(cloud.Events).Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
-            var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
             var phrase = query.Text;
+            var local = LocalEvents != null ? LocalEvents(phrase) : UnifiedSearch.LocalEvents(planner, phrase, DateTime.Today, DateTime.Today);
+            var events = local.Concat(cloud.Events).Where(e => CalendarVisibility.Includes(view, e.Activity)).ToArray();
+            var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
             var source = filter;
             var meetings=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetingsFor(cloud.Events);
             Task.Run(() => UnifiedSearch.Find(events, tasks, source, phrase, request.Token, meetings,view==CalendarAudience.Life?null:ArchiveRoot), request.Token).ContinueWith(task =>

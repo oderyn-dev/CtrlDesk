@@ -51,7 +51,10 @@ namespace WorkCalendar
         private readonly StackPanel doneRows = new StackPanel();
         private readonly Expander completed = new Expander();
         private readonly TextBlock taskStatus;
-        private CalendarEntry[] lastLocal, lastGoogle;
+        private int localRevision = -1;
+        private CalendarEntry[] lastGoogle;
+        private CalendarEntry[] gridAppointments = new CalendarEntry[0];
+        private CalendarEntry[] followUps = new CalendarEntry[0];
         private TodoEntry[] lastTasks, observedTasks;
         private CalendarAudience currentAudience;
         private int transparency = -1;
@@ -83,6 +86,7 @@ namespace WorkCalendar
 
             calendar = new CalendarView(cloud.SetVisibleMonth, day => editor.Appointment(day),
                 (date,text)=>planner.AddQuickAppointment(date,text,DefaultActivity), OpenEvent, search, showAppearance, showCalculator, preferences, archive, planner.RenameMemo, ai, planner.SetColor);
+            calendar.ReadRange = GridEntries;
             calendar.AttachWorkspace(OpenWorkspace, EditEntry, MoveEntry, delegate {
                 try { planner.Undo(); calendar.ShowNotice("최근 변경을 되돌렸습니다."); }
                 catch (IOException) { calendar.ShowNotice("되돌리기를 저장하지 못했습니다."); }
@@ -188,11 +192,36 @@ namespace WorkCalendar
             calendar.UpdateToday();
             exchangeCard.Tick(DateTime.UtcNow);
             if(weatherCard!=null) weatherCard.Tick(DateTimeOffset.UtcNow);
-            if (agendaEntries != null) { agenda.Refresh(agendaEntries, DateTime.Today); nextMeetings.Refresh(agendaEntries, DateTime.Today); }
+            if (agendaDay != DateTime.Today) RefreshAgenda();
             if (riskDate!=DateTime.Today) {RefreshRisk();if(lastTasks!=null) RenderTasks();}
         }
 
-        private CalendarEntry[] agendaEntries;
+        private DateTime agendaDay;
+
+        private void RefreshAgenda()
+        {
+            agendaDay = DateTime.Today;
+            var first = CalendarView.Monday(agendaDay);
+            var last = first.AddDays(13);
+            var entries = planner.EventsBetween(first, last).Concat(cloud.Events.Where(e => e.InPeriod(first, last)))
+                .Where(e => CalendarVisibility.Includes(preferences.Size.Audience, e.Activity)).ToArray();
+            agenda.Refresh(entries, agendaDay);
+            nextMeetings.Refresh(entries, agendaDay);
+        }
+
+        private CalendarEntry[] GridEntries(DateTime first, DateTime last)
+        {
+            var view = preferences.Size.Audience;
+            gridAppointments = planner.EventsBetween(first, last).Concat(cloud.Events.Where(e => e.InPeriod(first, last))).ToArray();
+            var datedTasks = planner.Tasks.Where(t => CalendarVisibility.Includes(view, t.Activity)).SelectMany(t => t.CalendarDates());
+            return CalendarVisibility.Grid(gridAppointments, view).Concat(datedTasks.Concat(followUps).Where(e => e.InPeriod(first, last))).ToArray();
+        }
+
+        internal CalendarEntry[] SearchLocalEvents(string query)
+        {
+            return UnifiedSearch.LocalEvents(planner, query, calendar.VisibleFirst, calendar.VisibleLast);
+        }
+
         private DateTime riskDate;
         private void RefreshRisk()
         {
@@ -214,9 +243,7 @@ namespace WorkCalendar
             if (entry.ReviewMeetingId != null)
                 OpenWorkspace("회의·회신", entry.Start.Date, entry.ReviewMeetingId);
             else if (IsMeeting(entry))
-                OpenWorkspace("회의·회신",entry.Start.Date,entry.Id);
-            else if (!entry.IsTask && entry.Activity == DesignActivity.SiteCrew && !String.IsNullOrEmpty(entry.Worker))
-                OpenWorkspace("현장 인원",entry.Start.Date,entry.Id);
+                OpenWorkspace("회의록", entry.Start.Date, entry.Id);
             else EditEntry(entry);
         }
 
@@ -228,8 +255,8 @@ namespace WorkCalendar
 
         private void SelectAgenda(CalendarEntry entry)
         {
-            if (entry.WeekOnly) { OpenEvent(entry); return; }
             calendar.SetDate(entry.Start.Date, true);
+            if (entry.WeekOnly || IsMeeting(entry)) { OpenEvent(entry); return; }
             ShowDayDetails(entry.Start.Date);
         }
 
@@ -273,7 +300,7 @@ namespace WorkCalendar
 
         private string[] ConflictTimesOn(DateTime day)
         {
-            return CalendarVisibility.Overlaps(planner.Events.Concat(cloud.Events), day, preferences.Size.Audience);
+            return CalendarVisibility.Overlaps(gridAppointments, day, preferences.Size.Audience);
         }
 
         private void ShowDayDetails(DateTime day)
@@ -355,7 +382,7 @@ namespace WorkCalendar
 
         internal void OpenHit(UnifiedHit hit)
         {
-            if(hit.Meeting!=null) { var m=hit.Meeting; OpenWorkspace("회의·회신",PlannerStore.ParseDay(m.Day),m.EventId); return; }
+            if(hit.Meeting!=null) { var m=hit.Meeting; OpenWorkspace("회의록",PlannerStore.ParseDay(m.Day),m.EventId); return; }
             if(hit.FilePath!=null) { try {ProjectDesk.RevealPath(hit.FilePath);} catch(Exception e){calendar.ShowNotice(e.Message);} return; }
             if(hit.Event!=null){calendar.SetDate(hit.Event.Start.Date,true); OpenEvent(hit.Event);}
             else if(hit.Task!=null) editor.Task(hit.Task.Id);
@@ -369,7 +396,7 @@ namespace WorkCalendar
             if(String.IsNullOrWhiteSpace(query)){ShowOverview();return;}
             var request = new CancellationTokenSource(); findRequest=request;
             var view=preferences.Size.Audience;
-            var events=planner.Events.Concat(cloud.Events).Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
+            var events=SearchLocalEvents(query).Concat(cloud.Events).Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
             var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
             var records=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetingsFor(cloud.Events);
             var rail=new DockPanel();var head=new DockPanel();
@@ -418,18 +445,13 @@ namespace WorkCalendar
             if (pending.Length > 3)
                 waiting.Children.Add(Ui.Button("업무 진척에서 전체 보기", delegate { OpenWorkspace("업무 진척", DateTime.Today, null); }, null, Ui.Accent));
             var tasksChanged = !ReferenceEquals(observedTasks, planner.Tasks);
-            if (tasksChanged || !ReferenceEquals(lastLocal, planner.Events) || !ReferenceEquals(lastGoogle, cloud.Events))
+            if (tasksChanged || localRevision != planner.Revision || !ReferenceEquals(lastGoogle, cloud.Events))
             {
-                lastLocal = planner.Events;
+                localRevision = planner.Revision;
                 lastGoogle = cloud.Events;
-                var view=preferences.Size.Audience;
-                var all=lastLocal.Concat(lastGoogle).ToArray();
-                var datedTasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).SelectMany(t=>t.CalendarDates());
-                agendaEntries=all.Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
-                var checks = pending.Select(MeetingReview.CheckEntry).Where(e => e != null);
-                calendar.SetEvents(CalendarVisibility.Grid(all,view).Concat(datedTasks).Concat(checks).ToArray());
-                agenda.Refresh(agendaEntries, DateTime.Today);
-                nextMeetings.Refresh(agendaEntries, DateTime.Today);
+                followUps = pending.Select(MeetingReview.CheckEntry).Where(e => e != null).ToArray();
+                calendar.RefreshEvents();
+                RefreshAgenda();
             }
             if (detailDate.HasValue) ShowDayDetails(detailDate.Value);
             if (!tasksChanged) return;

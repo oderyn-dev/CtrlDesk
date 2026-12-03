@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks','PortableChecks','MeetingReviewChecks')] [string[]]$Suite = @('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks','PortableChecks','MeetingReviewChecks'))
+param([ValidateSet('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks','PortableChecks','MeetingReviewChecks','CalendarMinutesChecks')] [string[]]$Suite = @('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks','PortableChecks','MeetingReviewChecks','CalendarMinutesChecks'))
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -20,6 +20,7 @@ $references = $frameworkAssemblies | ForEach-Object { '/reference:' + (Join-Path
 $references = @($references) + @(& (Join-Path $project 'CalendarDependencies.ps1') -Framework $framework)
 $sources = Get-ChildItem -File -LiteralPath (Join-Path $project 'Source') -Filter '*.cs' |
     Sort-Object Name | Select-Object -ExpandProperty FullName
+$references += '/resource:' + (Join-Path $project 'Source\MeetingMinutes.xlsx') + ',WorkCalendar.MeetingMinutes.xlsx'
 $windowProbe = Join-Path $PSScriptRoot 'WindowProbe.cs'
 $manifest = Join-Path $project 'app.manifest'
 

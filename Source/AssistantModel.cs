@@ -133,7 +133,11 @@ namespace WorkCalendar
             if (planner == null || scope == AssistantScope.None) return "";
             var text = new StringBuilder();
             var monday = WeekStart(today);
-            var events = planner.Events.Concat(others ?? new CalendarEntry[0]).Where(e => e != null && !e.IsTask && !CalendarVisibility.Personal(e.Activity)).ToArray();
+            var weekScope = scope & (AssistantScope.ThisWeek | AssistantScope.NextWeek);
+            var first = weekScope == AssistantScope.NextWeek ? monday.AddDays(7) : monday;
+            var last = (weekScope & AssistantScope.NextWeek) != 0 ? monday.AddDays(13) : monday.AddDays(6);
+            var events = weekScope == 0 ? new CalendarEntry[0] : planner.EventsBetween(first, last).Concat(others ?? new CalendarEntry[0])
+                .Where(e => e != null && !e.IsTask && !CalendarVisibility.Personal(e.Activity)).ToArray();
             if ((scope & AssistantScope.ThisWeek) != 0) Week(text, events, "이번 주 일정", monday);
             if ((scope & AssistantScope.NextWeek) != 0) Week(text, events, "다음 주 일정", monday.AddDays(7));
             if ((scope & AssistantScope.OpenTasks) != 0)

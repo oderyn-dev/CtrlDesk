@@ -85,8 +85,12 @@ namespace WorkCalendar
                 var history = MeetingReview.History(current);
                 var known = new HashSet<string>(history.Select(h => h.Id), StringComparer.Ordinal);
                 var additional = MeetingReview.History(m).Where(h => known.Add(h.Id)).ToArray();
+                var merged = current.Copy();
+                if (String.IsNullOrEmpty(merged.Agenda) && !String.IsNullOrEmpty(m.Agenda)) { merged.Agenda = m.Agenda; updated = true; }
+                if (String.IsNullOrEmpty(merged.Decisions) && !String.IsNullOrEmpty(m.Decisions)) { merged.Decisions = m.Decisions; updated = true; }
+                if (String.IsNullOrEmpty(merged.NextActions) && !String.IsNullOrEmpty(m.NextActions)) { merged.NextActions = m.NextActions; updated = true; }
                 if (!updated && additional.Length == 0 && actions.Length == (current.ActionIds ?? new string[0]).Length) continue;
-                var merged = current.Copy(); merged.Files = files.ToArray(); merged.ActionIds = actions;
+                merged.Files = files.ToArray(); merged.ActionIds = actions;
                 if (additional.Length > 0)
                     merged.ReviewHistory = history.Concat(additional).OrderBy(h => h.RecordedUtc, StringComparer.Ordinal).ToArray();
                 meetings[at] = merged; changed++;

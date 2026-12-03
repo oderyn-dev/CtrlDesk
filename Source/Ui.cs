@@ -67,7 +67,6 @@ namespace WorkCalendar
             {
                 case DesignActivity.CustomerMeeting: return MeetingAccent;
                 case DesignActivity.Drawing: return FolderAccent;
-                case DesignActivity.SiteCrew: return NextWeekAccent;
                 case DesignActivity.Approval: return CloudAccent;
                 case DesignActivity.Purchase: return NextWeekAccent;
                 case DesignActivity.PanelBuild: return Sunday;

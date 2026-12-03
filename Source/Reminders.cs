@@ -20,7 +20,7 @@ namespace WorkCalendar
     internal static class Reminders
     {
         internal static readonly int[] Leads = { 0, 5, 10, 15, 30 };
-        private static readonly TimeSpan Late = TimeSpan.FromMinutes(2);
+        internal static readonly TimeSpan Late = TimeSpan.FromMinutes(2);
 
         // A timed appointment or meeting someone has to show up for: not all-day, not "this week", not a memo or a task row.
         internal static bool Timed(CalendarEntry item)
@@ -221,9 +221,9 @@ namespace WorkCalendar
             }
         }
 
-        private IEnumerable<CalendarEntry> Events()
+        private IEnumerable<CalendarEntry> Events(DateTime first, DateTime last)
         {
-            return planner.Events.Concat(cloud.Events ?? new CalendarEntry[0]);
+            return planner.EventsBetween(first, last).Concat(cloud.Events ?? new CalendarEntry[0]);
         }
 
         private IEnumerable<TodoEntry> VisibleTasks(CalendarAudience view)
@@ -234,7 +234,8 @@ namespace WorkCalendar
         private void Announce(DateTime now)
         {
             var view = currentView();
-            var due = Reminders.Due(Events().Concat(Reminders.Deadlines(VisibleTasks(view))), now, settings.Lead, announced, view);
+            if (settings.Lead <= 0) return;
+            var due = Reminders.Due(Events(now - Reminders.Late, now.AddMinutes(settings.Lead)).Concat(Reminders.Deadlines(VisibleTasks(view))), now, settings.Lead, announced, view);
             if (due.Length == 0) return;
             Show(due.Length == 1 ? "곧 시작 · " + due[0].Title : "곧 시작하는 일정 " + due.Length + "건", Reminders.Message(due, now));
         }
@@ -243,7 +244,7 @@ namespace WorkCalendar
         {
             var view = currentView();
             Show("오늘 " + now.ToString("M/d", CultureInfo.InvariantCulture) + "(" + AssistantContext.Weekday(now) + ")",
-                Reminders.Briefing(Events(), VisibleTasks(view), now, view));
+                Reminders.Briefing(Events(now, now), VisibleTasks(view), now, view));
         }
 
         private void Show(string title, string text)

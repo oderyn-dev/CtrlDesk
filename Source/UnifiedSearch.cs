@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 
 namespace WorkCalendar
@@ -32,10 +33,44 @@ namespace WorkCalendar
     {
         private const int VisibleLimit = 60;
 
+        private sealed class SearchPeriod
+        {
+            internal DateTime First, Last;
+        }
+
+        private static readonly Regex KoreanDate = new Regex(
+            @"(?<![\p{L}\p{N}-])(?<y>[0-9]{4})년\s*(?<m>[0-9]{1,2})월(?:\s*(?<d>[0-9]{1,2})일)?(?![\p{L}\p{N}-])");
+
+        private static string[] Words(string query)
+        {
+            var canonical = KoreanDate.Replace(Fold(query), delegate(Match match) {
+                var month = match.Groups["m"].Value.PadLeft(2, '0');
+                var day = match.Groups["d"];
+                var value = match.Groups["y"].Value + "-" + month + (day.Success ? "-" + day.Value.PadLeft(2, '0') : "");
+                return Period(value) == null ? match.Value : value;
+            });
+            return canonical.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+        }
+
+        private static SearchPeriod Period(string term)
+        {
+            bool month = term.Length == 7;
+            DateTime first;
+            if (!DateTime.TryParseExact(month ? term + "-01" : term, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out first) || first.Year < 1900 || first.Year > 9998) return null;
+            return new SearchPeriod { First = first, Last = month ? RecurringPlan.LastOfMonth(first) : first };
+        }
+
+        internal static CalendarEntry[] LocalEvents(PlannerStore planner, string query, DateTime visibleFirst, DateTime visibleLast)
+        {
+            var period = Words(query).Select(Period).Where(p => p != null).OrderBy(p => p.Last - p.First).FirstOrDefault();
+            return period == null ? planner.SearchFrom(visibleFirst, visibleLast).ToArray() : planner.EventsBetween(period.First, period.Last);
+        }
+
         internal static UnifiedResult Find(CalendarEntry[] events, TodoEntry[] tasks,
             SearchSource filter, string query, CancellationToken cancel, MeetingRecord[] meetings = null, string archiveRoot = null)
         {
-            var terms = Fold(query).Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            var terms = Words(query);
             if (terms.Length == 0)
                 return new UnifiedResult { Hits = new UnifiedHit[0] };
 
@@ -44,11 +79,14 @@ namespace WorkCalendar
             var count = 0;
             if (filter == SearchSource.All || filter == SearchSource.Calendar)
             {
+                var periods = terms.Select(Period).Where(p => p != null).ToArray();
+                var names = terms.Where(t => Period(t) == null).ToArray();
                 foreach (var record in events)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    var names = terms.Where(term => !MatchesDate(term, record)).ToArray();
-                    if (!Matches(names, record.Title, record.Calendar, record.DateLabel, record.Description, record.Location, record.Worker,
+                    if (!periods.All(p => record.WeekOnly && p.First == p.Last ? record.Start.Date == p.First :
+                        record.InPeriod(p.First, p.Last))) continue;
+                    if (!Matches(names, record.Title, record.Calendar, record.DateLabel, record.Description, record.Location,
                         record.CategoryLabel, WorkClassification.ActivityLabel(record.Activity)))
                         continue;
                     count++;
@@ -85,12 +123,14 @@ namespace WorkCalendar
                     var refs=String.Join(" ",(m.Files??new MeetingEvidence[0]).Select(f=>Join(f.FileName,f.Revision,f.Location)));
                     var state = MeetingReview.Status(m);
                     var history = MeetingReview.History(m).Reverse().Select(h => Join(MeetingReview.Label(h.Kind), MeetingReview.LocalStamp(h), MeetingReview.ReceiptLabel(h.ReceivedAt), h.Text, h.Owner, h.CheckDay, MeetingReview.EvidenceLabel(h.Evidence))).ToArray();
-                    if (!Matches(terms, m.Title, m.Project, m.Day, m.CheckDay, m.Owner, m.Question, m.Answer, m.DrawingValue, m.SheetValue, refs, state, String.Join(" ", history))) continue;
+                    if (!Matches(terms, m.Title, m.Project, m.Day, m.CheckDay, m.Owner, m.Agenda, m.Decisions, m.NextActions, m.Question, m.Answer, m.DrawingValue, m.SheetValue, refs, state, String.Join(" ", history))) continue;
                     count++;
                     if (resources.Count < VisibleLimit)
                     {
                         var followUp = String.IsNullOrWhiteSpace(m.CheckDay) ? null : "회신 확인 " + m.CheckDay;
-                        var matched = history.Select(h => new { Text = h, Normalized = Fold(h) })
+                        var minutes = new[] { m.Agenda, m.Decisions, m.NextActions }.Where(v => !String.IsNullOrEmpty(v))
+                            .SelectMany(v => v.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+                        var matched = history.Concat(minutes).Select(h => new { Text = h, Normalized = Fold(h) })
                             .Select(h => new { h.Text, Score = terms.Count(t => h.Normalized.Contains(t)) })
                             .Where(h => h.Score > 0).OrderByDescending(h => h.Score).Select(h => h.Text).FirstOrDefault();
                         resources.Add(new UnifiedHit { Meeting = m, Name = m.Title, Location = Join(m.Project, m.Day),
@@ -161,13 +201,6 @@ namespace WorkCalendar
             return (text ?? "").Normalize(NormalizationForm.FormKC).ToUpperInvariant()
                 .Replace('\u2010', '-').Replace('\u2011', '-').Replace('\u2012', '-')
                 .Replace('\u2013', '-').Replace('\u2014', '-').Replace('\u2212', '-');
-        }
-
-        private static bool MatchesDate(string value, CalendarEntry entry)
-        {
-            DateTime day;
-            return DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.None, out day) && day.Year > 1 && day.Year < 9999 && entry.OccursOn(day);
         }
 
         internal static string Join(params string[] parts)

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace WorkCalendar
 {
-    // Repeating appointments are stored once and expanded into dated entries when the planner publishes.
+    // Repeating appointments are stored once and expanded into dated entries for the dates requested by each view.
     // An occurrence id is "<series id>@yyyyMMdd"; the editor uses the date to apply the chosen scope.
     internal static class RecurringPlan
     {
@@ -14,7 +14,6 @@ namespace WorkCalendar
         internal const string MonthlyDate = "monthly-date", MonthEnd = "month-end";
         internal static readonly string[] Kinds = { "", Daily, Weekdays, Weekly, Monthly, MonthlyDate, MonthEnd };
         internal static readonly string[] Labels = { "반복 안 함", "매일", "평일 (월~금)", "매주", "매월 (짧은 달은 말일)", "매월 같은 날짜 (없는 달 건너뜀)", "매월 말일" };
-        private const int Limit = 600;
         private static readonly Regex Prefix = new Regex(
             @"^(?:(?<daily>매일)|(?<weekdays>평일|주중\s*매일)|(?<weekly>매주)\s*(?<weekday>[월화수목금토일])?(?:요일|욜)?|(?<monthly>매월|매달)\s*(?:(?<date>\d{1,2})\s*일|(?<last>말일))?)(?:에|마다)?(?=\s|$)\s*");
 
@@ -105,20 +104,18 @@ namespace WorkCalendar
             if (kind.Length == 0) { if (first >= from && first <= to) yield return first; yield break; }
             var last = until.HasValue && until.Value < to ? until.Value : to;
             if (last < from || last < first) yield break;
-            var count = 0;
             if (kind == Monthly || kind == MonthlyDate || kind == MonthEnd)
             {
                 var lower = from > first ? from : first;
                 var month = new DateTime(lower.Year, lower.Month, 1);
                 var months = (last.Year - month.Year) * 12 + last.Month - month.Month;
-                for (var offset = 0; offset <= months && count < Limit; offset++)
+                for (var offset = 0; offset <= months; offset++)
                 {
                     var current = month.AddMonths(offset);
                     var end = DateTime.DaysInMonth(current.Year, current.Month);
                     if (kind == MonthlyDate && first.Day > end) continue;
                     var day = current.AddDays((kind == MonthEnd ? end : Math.Min(first.Day, end)) - 1);
                     if (day < lower || day > last) continue;
-                    count++;
                     yield return day;
                 }
                 yield break;
@@ -126,12 +123,11 @@ namespace WorkCalendar
             var stride = kind == Weekly ? 7 : 1;
             var elapsed = Math.Max(0, (from.Date - first.Date).Days);
             var offsetDays = ((elapsed + stride - 1) / stride) * stride;
-            for (; offsetDays <= (last.Date - first.Date).Days && count < Limit; offsetDays += stride)
+            for (; offsetDays <= (last.Date - first.Date).Days; offsetDays += stride)
             {
                 var day = first.AddDays(offsetDays);
                 if (kind == Weekdays && (day.DayOfWeek == DayOfWeek.Saturday || day.DayOfWeek == DayOfWeek.Sunday)) continue;
                 if (day < from || day > last) continue;
-                count++;
                 yield return day;
             }
         }
