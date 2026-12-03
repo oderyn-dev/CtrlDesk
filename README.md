@@ -65,7 +65,7 @@ CtrlDesk는 장비 전장 설계자를 위한 Windows x64 바탕화면 달력입
 - **회의·회신**에서 프로젝트, 회신 담당자와 확인일을 적고 **조치 추가**를 누르면 같은 과제가 오른쪽 **내 할 일**과 **업무 진척**에 표시됩니다. 고객의 답이 도착한 날과 도면 수정을 완료한 날을 구분할 수 있습니다.
 - 통합 검색에 프로젝트 코드와 회신 확인일을 함께 넣어 해당 회의 기록을 찾을 수 있습니다. 결과에 프로젝트, 회의일과 회신 확인일이 표시됩니다.
 - **톱니바퀴 → 생활·출장**에서 박닌·서울 등 기본 도시를 고르세요. 출장지와 마지막 날을 정하면 다음 날 기본 지역 예보로 돌아옵니다. **Windows 현재 위치**를 선택하면 가까운 도시를 찾습니다. 지역별 예보에는 기온, 향후 6시간 중 처음 비가 예보된 시간대와 강수량, 현지 기준 발표 시각을 표시합니다. [예보 제공처 MET Norway](https://api.met.no/weatherapi/locationforecast/2.0/documentation) · [도시 자료 GeoNames](https://www.geonames.org/export/)
-- [Windows에서 확인한 실제 화면과 점검 결과](docs/design/settings-review.md)
+- [Windows에서 확인한 실제 화면과 점검 결과](docs/design/settings-review.md) · [제품 역설계와 재현 결과](docs/design/calendar-evidence.md)
 
 ## 용량 검토
 
