@@ -1,5 +1,5 @@
 """Loopback fixture for the Apple client's TLS, pairing and retry integration tests."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
@@ -35,10 +35,12 @@ incoming = {received_id: {"id": received_id, "text": "가상 PC 회의 메모", 
 to_pc = {}
 task = {"id": "t1", "title": "가상 도면 승인", "due": "2026-12-03", "done": False, "stamp": "v1"}
 if "--ipad" in sys.argv:
-    day = "2026-12-03"
+    today = datetime.now(timezone.utc).date()
+    # The host and iPad can be on different sides of midnight while testing travel dates.
+    day, end_day = str(today-timedelta(days=1)), str(today+timedelta(days=1))
     for number, (title, start) in enumerate([("가상 설계 검토", "09:30"), ("도면 회신", "14:00")]):
         example_id = "demo-" + str(number)
-        entries[example_id] = {"id":example_id, "title":title, "day":day, "endDay":day, "start":start, "end":"",
+        entries[example_id] = {"id":example_id, "title":title, "day":day, "endDay":end_day, "start":start, "end":"",
                         "allDay":False, "kind":"meeting" if number == 0 else "event"}
 
 class Handler(BaseHTTPRequestHandler):

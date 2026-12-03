@@ -45,6 +45,10 @@ final class LinkApplicationDelegate: NSObject, UIApplicationDelegate {
 
 @MainActor
 final class LinkSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        for context in options.urlContexts { IncomingLinks.receive(context.url) }
+    }
+
     func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
         for context in contexts { IncomingLinks.receive(context.url) }
     }

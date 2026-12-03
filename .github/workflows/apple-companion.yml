@@ -58,7 +58,22 @@ jobs:
           name: CtrlDesk-Mac-Preview
           path: ${{ runner.temp }}/exports/CtrlDesk-macOS-preview.zip
           if-no-files-found: error
+      - name: Archive for physical iPhone and iPad
+        run: |
+          archive="$RUNNER_TEMP/CtrlDesk-iOS.xcarchive"
+          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Release -destination 'generic/platform=iOS' -archivePath "$archive" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+          app="$archive/Products/Applications/CtrlDesk-iOS.app"
+          test -d "$app/PlugIns/CtrlDeskWidget-iOS.appex"
+          /usr/bin/lipo "$app/CtrlDesk-iOS" -verify_arch arm64
+          ditto -c -k --sequesterRsrc --keepParent "$archive" "$RUNNER_TEMP/exports/CtrlDesk-iOS-unsigned.xcarchive.zip"
+      - name: Upload unsigned device archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: CtrlDesk-iOS-Device-Archive
+          path: ${{ runner.temp }}/exports/CtrlDesk-iOS-unsigned.xcarchive.zip
+          if-no-files-found: error
       - name: Run iPad interface scenarios
+        id: ipad
         run: |
           bash TestSupport/boot-ipad.sh
           device=$(sed -n 's/^IPAD_UDID=//p' "$GITHUB_ENV" | tail -1)
@@ -69,11 +84,15 @@ jobs:
           trap 'kill "$pc_pid" 2>/dev/null || true' EXIT
           for n in {1..100}; do test ! -s "$fixture/ready.json" || break; sleep 0.1; done
           python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print("ctrldesk://pair?host=127.0.0.1&port={port}&pin={pin}&code=a-test-grant-123456".format(**c))' "$fixture/ready.json" > UITests/pc-link.txt
-          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad-ui.xcresult" CODE_SIGN_IDENTITY=- test
-          test "$(cat "$fixture/sent.txt")" = "CtrlDesk iPad fixture memo"
+          ui_status=0
+          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad-ui.xcresult" CODE_SIGN_IDENTITY=- test || ui_status=$?
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-ui.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app" "$RUNNER_TEMP/exports/CtrlDesk-iOS-Simulator.zip"
+          test -s "$fixture/sent.txt" && test "$(cat "$fixture/sent.txt")" = "CtrlDesk iPad fixture memo" || { echo "Missing or incorrect PC receipt."; exit 1; }
+          echo "Verified the exact text received by the simulated PC."
+          exit "$ui_status"
       - name: Upload iPad screenshots and simulator app
+        if: ${{ !cancelled() && steps.ipad.outcome != 'skipped' }}
         uses: actions/upload-artifact@v4
         with:
           name: CtrlDesk-iOS-Simulator

@@ -19,28 +19,60 @@ final class WorkflowUITests: XCTestCase {
         XCTAssertFalse(confirm.isEnabled)
         save("02-iPad-pairing")
     }
-    func testPairReadAndSendChosenTextOnIPad() throws {
+    private func fixtureLink() throws -> URL {
         let resource = try XCTUnwrap(Bundle(for:Self.self).url(forResource:"pc-link",withExtension:"txt"))
         let value = try String(contentsOf:resource,encoding:.utf8).trimmingCharacters(in:.whitespacesAndNewlines)
         guard value.hasPrefix("ctrldesk://pair?") else { throw XCTSkip("Start the local synthetic PC fixture for the pairing UI scenario.") }
+        return try XCTUnwrap(URL(string:value))
+    }
+    func testColdSystemURLReviewsThePCBeforePairing() throws {
         let app = XCUIApplication()
-        app.open(try XCTUnwrap(URL(string:value)))
+        app.terminate()
+        XCUIDevice.shared.system.open(try fixtureLink())
+        let system = XCUIApplication(bundleIdentifier:"com.apple.springboard")
+        let prompt = system.alerts.firstMatch
+        if prompt.waitForExistence(timeout:2) {
+            let open = prompt.buttons.matching(NSPredicate(format:"label IN %@",["Open","열기"] as NSArray)).firstMatch
+            if open.exists { open.tap() }
+        }
         let confirm = app.buttons["confirm-pc"]
-        XCTAssertTrue(confirm.waitForExistence(timeout:10))
+        guard confirm.waitForExistence(timeout:15) else {
+            save("cold-url-failure")
+            XCTFail("Registration sheet missing. App \(app.debugDescription)\nSystem \(system.alerts.debugDescription)")
+            return
+        }
+        XCTAssertTrue(confirm.isEnabled)
+        save("04-iPad-system-link")
+    }
+    func testPairReadAndSendChosenTextOnIPad() throws {
+        let app = XCUIApplication()
+        app.launch()
+        app.buttons["pc-connection"].tap()
+        let field = app.secureTextFields["pairing-link"]
+        XCTAssertTrue(field.waitForExistence(timeout:8))
+        field.tap()
+        field.typeText(try fixtureLink().absoluteString)
+        let confirm = app.buttons["confirm-pc"]
         XCTAssertTrue(confirm.isEnabled)
         confirm.tap()
         let out = app.textViews["outgoing-text"]
-        XCTAssertTrue(out.waitForExistence(timeout:25),app.debugDescription)
+        guard out.waitForExistence(timeout:25) else {
+            save("link-entry-failure")
+            XCTFail("Registration failed. \(app.debugDescription)")
+            return
+        }
         XCTAssertTrue(app.staticTexts["가상 PC 회의 메모"].waitForExistence(timeout:15))
+        // Start a new process to read the saved token from Keychain and the calendar from the app group.
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["가상 설계 검토"].firstMatch.waitForExistence(timeout:15),app.debugDescription)
+        save("03-iPad-paired-calendar")
+        app.buttons["pc-connection"].tap()
+        XCTAssertTrue(out.waitForExistence(timeout:8))
         out.tap()
         out.typeText("CtrlDesk iPad fixture memo")
         app.buttons["send-text"].tap()
         XCTAssertTrue(app.staticTexts["PC로 보냈습니다."].waitForExistence(timeout:15))
-        app.buttons["connection-close"].tap()
-        app.open(try XCTUnwrap(URL(string:"ctrldesk://day?date=2026-12-03")))
-        XCTAssertTrue(app.staticTexts["가상 설계 검토"].firstMatch.waitForExistence(timeout:15))
-        save("03-iPad-paired-calendar")
-        app.buttons["pc-connection"].tap()
         app.buttons["disconnect"].tap()
         app.buttons["confirm-disconnect"].tap()
         XCTAssertTrue(app.secureTextFields["pairing-link"].waitForExistence(timeout:8))
