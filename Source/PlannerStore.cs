@@ -12,6 +12,7 @@ namespace WorkCalendar
         public PlannerAppointment[] Appointments { get; set; }
         public PlannerTask[] Tasks { get; set; }
         public MeetingRecord[] Meetings { get; set; }
+        public DeletedPlannerItem[] DeletedItems { get; set; }
         // Colour picked for an appointment series or a task, by id. Kept beside the items so every edit keeps it.
         public Dictionary<string, string> Colors { get; set; }
     }
@@ -55,7 +56,7 @@ namespace WorkCalendar
                 Id = Id, Title = Title, Calendar = "내 일정", Start = start, End = end,
                 AllDay = !startsAt.HasValue, IsLocal = true, WeekOnly = WeekOnly, Location = Place, Description = Notes,
                 Category = WorkClassification.ForTitle(Title, Category), Activity = WorkClassification.ActivityFor(Title, Activity),
-                Worker = Worker, ShowAsFree = ShowAsFree, SourcePrivate = SourcePrivate
+                ShowAsFree = ShowAsFree, SourcePrivate = SourcePrivate
             };
         }
     }
@@ -307,19 +308,17 @@ namespace WorkCalendar
 
         internal void DeleteAppointment(string id)
         {
-            id = RecurringPlan.SeriesId(id);
-            Commit(new PlannerDocument
-            {
-                Appointments = document.Appointments.Where(item => item.Id != id).ToArray(), Tasks = document.Tasks
-            });
+            var original = Appointment(id);
+            if (original != null) EditOccurrence(original.Id, ParseDay(original.Day), null, RepeatScope.All);
         }
 
         internal void DeleteTask(string id)
         {
-            Commit(new PlannerDocument
-            {
-                Appointments = document.Appointments, Tasks = document.Tasks.Where(item => item.Id != id).ToArray()
-            });
+            var original = Task(id);
+            if (original == null) return;
+            var next = new PlannerDocument { Appointments = document.Appointments,
+                Tasks = document.Tasks.Where(item => item.Id != id).ToArray() };
+            CommitDeletion(next, new DeletedPlannerItem { Task = original.Copy(), Day = original.DueDay, Scope = RepeatScope.All });
         }
 
         // Sets or clears (null or empty) the colour of an appointment series or a task.
@@ -349,6 +348,7 @@ namespace WorkCalendar
             if (Problem != null) throw new PlannerInputException(Problem);
             if (next.Colors == null) next.Colors = document.Colors ?? new Dictionary<string, string>();
             if (next.Meetings == null) next.Meetings = Meetings;
+            next.DeletedItems = Recent(next.DeletedItems ?? document.DeletedItems).ToArray();
             LocalFile.Write(path, next);
             if (persisted != null) persisted();
             undo = document;
@@ -362,7 +362,7 @@ namespace WorkCalendar
             if(Problem!=null)throw new PlannerInputException(Problem);
             if(String.Equals(Path.GetFullPath(destination),Path.GetFullPath(path),StringComparison.OrdinalIgnoreCase))
                 throw new PlannerInputException("백업 사본을 저장할 다른 경로를 선택하세요.");
-            LocalFile.Write(destination,document);
+            LocalFile.Write(destination, TransferSnapshot());
         }
 
         private void Publish(PlannerDocument next)
@@ -450,7 +450,7 @@ namespace WorkCalendar
                     Id = RecurringPlan.OccurrenceId(item.Id, date), Title = entry.Title, Calendar = entry.Calendar,
                     Start = entry.Start + shift, End = shift <= DateTime.MaxValue - entry.End ? entry.End + shift : DateTime.MaxValue,
                     AllDay = entry.AllDay, IsLocal = true, Location = entry.Location, Description = description, Color = entry.Color,
-                    Category = entry.Category, Activity = entry.Activity, Worker = entry.Worker, ShowAsFree = entry.ShowAsFree, SourcePrivate = entry.SourcePrivate
+                    Category = entry.Category, Activity = entry.Activity, ShowAsFree = entry.ShowAsFree, SourcePrivate = entry.SourcePrivate
                 };
             }
         }

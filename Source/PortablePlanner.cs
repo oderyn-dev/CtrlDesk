@@ -10,7 +10,9 @@ namespace WorkCalendar
         internal PlannerDocument TransferSnapshot()
         {
             if (Problem != null) throw new PlannerInputException(Problem);
-            return CloudJson.Read<PlannerDocument>(CloudJson.Write(document));
+            var current = new PlannerDocument { Appointments = document.Appointments, Tasks = document.Tasks,
+                Meetings = Meetings, Colors = document.Colors };
+            return CloudJson.Read<PlannerDocument>(CloudJson.Write(current));
         }
 
         internal bool IsPlannerFile(string candidate)

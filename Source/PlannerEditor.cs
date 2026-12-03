@@ -81,7 +81,12 @@ namespace WorkCalendar
                 };
                 if (previous == null) planner.Save(updated);
                 else planner.EditOccurrence(id, occurrence, updated, (RepeatScope)scope.SelectedIndex);
-            }, previous == null ? (Action)null : delegate { checkCurrent(); planner.EditOccurrence(id, occurrence, null, (RepeatScope)scope.SelectedIndex); });
+            }, previous == null ? (Action)null : delegate { checkCurrent(); planner.EditOccurrence(id, occurrence, null, (RepeatScope)scope.SelectedIndex); },
+                delegate {
+                    if (previous == null || !RecurringPlan.IsRepeating(previous.Repeat)) return "이 일정을 삭제할까요?";
+                    return scope.SelectedIndex == 0 ? "이번 회차만 삭제할까요?" :
+                        scope.SelectedIndex == 1 ? "이 회차와 이후 일정을 삭제할까요?" : "반복 일정 전체를 삭제할까요?";
+                });
         }
 
         internal void Task(string id = null)
@@ -229,7 +234,7 @@ namespace WorkCalendar
                         value == DesignActivity.General ? "일반" : WorkClassification.ActivityLabel(value);
                     activities.Items.Add(new ComboBoxItem { Content = label, Tag = value });
                 }
-                activities.SelectedValue = activity;
+                activities.SelectedValue = activity == DesignActivity.SiteCrew ? DesignActivity.General : activity;
                 if (activities.SelectedIndex < 0) activities.SelectedIndex = 0;
                 AutomationProperties.SetName(categories, "분류");
                 AutomationProperties.SetName(activities, "업무 구분");
@@ -250,7 +255,7 @@ namespace WorkCalendar
                 return box;
             }
 
-            internal void Run(TextBox focus, Action save, Action delete)
+            internal void Run(TextBox focus, Action save, Action delete, Func<string> deletionQuestion = null)
             {
                 var saveButton = Ui.Button("저장", delegate { Apply(save); }, Ui.Accent, Ui.AccentInk);
                 saveButton.IsDefault = true;
@@ -262,7 +267,8 @@ namespace WorkCalendar
                 {
                     var drop = Ui.Button("삭제", delegate
                     {
-                        if (MessageBox.Show(window, "이 항목을 삭제할까요?", window.Title,
+                        var question = deletionQuestion == null ? "이 할 일을 삭제할까요?" : deletionQuestion();
+                        if (MessageBox.Show(window, question + "\n\n삭제 후 30일 동안 상단 되돌리기에서 복구할 수 있습니다.", window.Title,
                             MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
                             Apply(delete);
                     }, null, Ui.Dim);

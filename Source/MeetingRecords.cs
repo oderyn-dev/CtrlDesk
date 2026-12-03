@@ -51,7 +51,7 @@ namespace WorkCalendar
         internal MeetingRecord Copy() { return (MeetingRecord)MemberwiseClone(); }
     }
 
-    internal enum RepeatScope { One, Following, All }
+    public enum RepeatScope { One, Following, All }
 
     internal sealed partial class PlannerStore
     {
@@ -86,6 +86,7 @@ namespace WorkCalendar
 
         internal MeetingRecord SaveMinutes(CalendarEntry entry, MeetingRecord original, string agenda, string decisions, string nextActions)
         {
+            CheckDeletedMeeting(entry.Id, DayKey(entry.Start));
             var note = Meeting(entry);
             var updated = note.Copy();
             updated.Agenda = MinutesField(original.Agenda, note.Agenda, agenda);
@@ -119,6 +120,7 @@ namespace WorkCalendar
         internal PlannerTask AddMeetingAction(MeetingRecord meeting,string title,DateTime? due)
         {
             if(String.IsNullOrWhiteSpace(meeting.EventId))throw new PlannerInputException("회의를 먼저 선택하세요.");
+            CheckDeletedMeeting(meeting.EventId, meeting.Day);
             title=RequiredTitle(title);
             var deadline=due.HasValue?DayKey(due.Value):null;
             var current = Meetings.FirstOrDefault(m => m.EventId == meeting.EventId) ?? meeting;
@@ -138,7 +140,11 @@ namespace WorkCalendar
         internal void EditOccurrence(string id, DateTime occurrence, PlannerAppointment edit, RepeatScope scope)
         {
             var original = Appointment(id);
-            if (original == null) throw new PlannerInputException("일정을 찾을 수 없습니다.");
+            if (original == null)
+            {
+                if (edit == null) return;
+                throw new PlannerInputException("일정을 찾을 수 없습니다.");
+            }
             var first = ParseDay(original.Day);
             bool recurring = RecurringPlan.IsRepeating(original.Repeat);
             if (!recurring || scope == RepeatScope.Following && occurrence.Date == first) scope = RepeatScope.All;
@@ -152,6 +158,8 @@ namespace WorkCalendar
                 ? RecurringPlan.LastOfMonth(day.AddMonths(months)) : day.AddDays(delta);
             var key = DayKey(occurrence);
             var previousDays = original.ExcludedDays ?? new string[0];
+            if (edit == null && scope != RepeatScope.All &&
+                (!ScheduledOn(original, occurrence) || previousDays.Contains(key))) return;
             if (scope == RepeatScope.One)
             {
                 var series = original.Copy();
@@ -165,35 +173,41 @@ namespace WorkCalendar
                 past.ExcludedDays = previousDays.Where(x => String.CompareOrdinal(x, key) < 0).ToArray();
                 saved.Add(past);
             }
-            if (edit != null)
+            if (edit == null)
             {
-                edit = edit.Copy();
-                edit.Id = scope == RepeatScope.All ? original.Id : Guid.NewGuid().ToString("N");
-                if (scope == RepeatScope.One) { edit.Repeat = null; edit.RepeatUntil = null; edit.ExcludedDays = null; }
-                else
-                {
-                    if (moveMonthEnd)
-                    {
-                        var anchor = moveDay(scope == RepeatScope.All ? first : occurrence.Date);
-                        if (!String.IsNullOrEmpty(edit.EndDay)) edit.EndDay = DayKey(anchor + (ParseDay(edit.EndDay) - enteredDay));
-                        edit.Day = DayKey(anchor);
-                    }
-                    else if (scope == RepeatScope.All && recurring)
-                    {
-                        var shift = (first - occurrence.Date).Days;
-                        edit.Day = DayKey(ParseDay(edit.Day).AddDays(shift));
-                        if (!String.IsNullOrEmpty(edit.EndDay)) edit.EndDay = DayKey(ParseDay(edit.EndDay).AddDays(shift));
-                    }
-                    edit.ExcludedDays = previousDays.Where(x => scope == RepeatScope.All || String.CompareOrdinal(x, key) >= 0)
-                        .Select(x => DayKey(moveDay(ParseDay(x)))).ToArray();
-                }
-                ValidateAppointment(edit);
-                saved.Add(edit);
+                var removed = original.Copy();
+                if (scope == RepeatScope.One) removed.ExcludedDays = null;
+                CommitDeletion(new PlannerDocument { Appointments = saved.ToArray(), Tasks = document.Tasks },
+                    new DeletedPlannerItem { Appointment = removed, Scope = scope,
+                        Day = scope == RepeatScope.All ? original.Day : key });
+                return;
             }
+            edit = edit.Copy();
+            edit.Id = scope == RepeatScope.All ? original.Id : Guid.NewGuid().ToString("N");
+            if (scope == RepeatScope.One) { edit.Repeat = null; edit.RepeatUntil = null; edit.ExcludedDays = null; }
+            else
+            {
+                if (moveMonthEnd)
+                {
+                    var anchor = moveDay(scope == RepeatScope.All ? first : occurrence.Date);
+                    if (!String.IsNullOrEmpty(edit.EndDay)) edit.EndDay = DayKey(anchor + (ParseDay(edit.EndDay) - enteredDay));
+                    edit.Day = DayKey(anchor);
+                }
+                else if (scope == RepeatScope.All && recurring)
+                {
+                    var shift = (first - occurrence.Date).Days;
+                    edit.Day = DayKey(ParseDay(edit.Day).AddDays(shift));
+                    if (!String.IsNullOrEmpty(edit.EndDay)) edit.EndDay = DayKey(ParseDay(edit.EndDay).AddDays(shift));
+                }
+                edit.ExcludedDays = previousDays.Where(x => scope == RepeatScope.All || String.CompareOrdinal(x, key) >= 0)
+                    .Select(x => DayKey(moveDay(ParseDay(x)))).ToArray();
+            }
+            ValidateAppointment(edit);
+            saved.Add(edit);
             var links = Meetings.Select(m =>
             {
                 DateTime day;
-                if (edit == null || RecurringPlan.SeriesId(m.EventId) != original.Id || !DateTime.TryParseExact(m.Day, "yyyy-MM-dd",
+                if (RecurringPlan.SeriesId(m.EventId) != original.Id || !DateTime.TryParseExact(m.Day, "yyyy-MM-dd",
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out day) || (scope == RepeatScope.One && day != occurrence.Date) ||
                     (scope == RepeatScope.Following && day < occurrence.Date)) return m;
                 var moved = m.Copy();
@@ -206,7 +220,7 @@ namespace WorkCalendar
             }).ToArray();
             var colors = new Dictionary<string,string>(document.Colors ?? new Dictionary<string,string>());
             string color;
-            if (edit != null && colors.TryGetValue(original.Id, out color)) colors[edit.Id] = color;
+            if (colors.TryGetValue(original.Id, out color)) colors[edit.Id] = color;
             Commit(new PlannerDocument { Appointments = saved.ToArray(), Tasks = document.Tasks, Meetings = links, Colors = colors });
         }
 

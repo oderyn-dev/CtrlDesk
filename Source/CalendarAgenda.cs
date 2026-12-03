@@ -27,7 +27,7 @@ namespace WorkCalendar
         private Button audienceButton;
 
         internal void AttachWorkspace(Action<string,DateTime,string> open, Action<CalendarEntry> edit, Action<CalendarEntry,DateTime> move,
-            Action undo, Func<bool> canUndo)
+            Action undo, Func<bool> canUndo, Action showDeleted, Func<bool> hasDeleted)
         {
             OpenWorkspace = open; EditEntry = edit; MoveEntry = move;
             var layout = (DockPanel)Child;
@@ -57,9 +57,28 @@ namespace WorkCalendar
                 menu.PlacementTarget=audience;menu.IsOpen=true;
             };
             bar.Children.Add(audience);
-            var restore = Ui.IconButton("\uE7A7", "최근 일정 변경 되돌리기", delegate { if (canUndo()) undo(); });
-            restore.IsEnabled = canUndo(); bar.Children.Add(restore);
-            UpdateUndo = () => restore.IsEnabled = canUndo();
+            var restore = Ui.IconButton("\uE7A7", "되돌리기", null);
+            var restoreMenu = Ui.Menu();
+            var recent = Ui.MenuAction("최근 변경 되돌리기", delegate { if (canUndo()) undo(); });
+            var deleted = Ui.MenuAction("최근 삭제한 항목", delegate { showDeleted(); });
+            restoreMenu.Items.Add(recent); restoreMenu.Items.Add(deleted);
+            restore.ContextMenu = restoreMenu;
+            restore.Click += delegate
+            {
+                if (!hasDeleted()) { if (canUndo()) undo(); return; }
+                if (!canUndo()) { showDeleted(); return; }
+                restoreMenu.PlacementTarget = restore;
+                restoreMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+                restoreMenu.IsOpen = true;
+            };
+            UpdateUndo = delegate
+            {
+                recent.IsEnabled = canUndo();
+                deleted.IsEnabled = hasDeleted();
+                restore.IsEnabled = recent.IsEnabled || deleted.IsEnabled;
+                restore.ToolTip = deleted.IsEnabled ? "되돌리기 · 최근 삭제한 항목" : "최근 변경 되돌리기";
+            };
+            UpdateUndo(); bar.Children.Add(restore);
             DockPanel.SetDock(bar,Dock.Top); layout.Children.Insert(0,bar);
             Render();
         }

@@ -80,10 +80,10 @@ internal static class WorkspaceChecks
         Check(db.Events.Count(e=>e.Title=="전체 회신")==3,"all scope updates the selected series only");
         db.EditOccurrence(moved.Id,occ,null,RepeatScope.One);
         db.Undo();Check(db.Events.Any(e=>e.Id==moved.Id),"undo restores a removed meeting");
-        var oldJob = new PlannerAppointment { Id="old-job", Title="이전 현장 일정", Day=PlannerStore.DayKey(day), Worker="현장 A", Activity=DesignActivity.SiteCrew };
+        var oldJob = new PlannerAppointment { Id="old-job", Title="이전 현장 일정", Day=PlannerStore.DayKey(day), StartsAt="09:15", Worker="현장 A", Activity=DesignActivity.SiteCrew };
         db.Save(oldJob);
         var ordinary = new PlannerStore(path).Events.Single(e => e.Id == oldJob.Id);
-        Check(ordinary.Title == oldJob.Title && ordinary.Activity == DesignActivity.General, "old field schedules reopen as ordinary events");
+        Check(ordinary.Title == oldJob.Title && ordinary.Activity == DesignActivity.General && CalendarVisibility.CanConflict(ordinary), "old field schedules reopen as ordinary events");
     }
 
     private sealed class Reply : HttpMessageHandler

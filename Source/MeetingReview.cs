@@ -161,6 +161,7 @@ namespace WorkCalendar
         internal MeetingRecord SaveMeetingReview(MeetingRecord draft, string reply, string decision, MeetingEvidence evidence, string receivedAt = null)
         {
             if (String.IsNullOrWhiteSpace(draft.EventId)) throw new PlannerInputException("먼저 회의를 선택하세요.");
+            CheckDeletedMeeting(draft.EventId, draft.Day);
             var current = Meetings.FirstOrDefault(m => m.EventId == draft.EventId);
             var saved = draft.Copy();
             if (current != null)

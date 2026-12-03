@@ -25,7 +25,6 @@ namespace WorkCalendar
         internal bool IsTask;
         internal bool IsBusyPlaceholder { get; set; }
         internal string ReviewMeetingId { get; set; }
-        internal string Worker;
         internal bool ShowAsFree;
         internal bool Completed;
         internal WorkCategory Category;

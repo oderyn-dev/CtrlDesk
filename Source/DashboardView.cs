@@ -24,6 +24,7 @@ namespace WorkCalendar
         private readonly FolderArchive archive;
         private readonly CalendarView calendar;
         private ProjectDesk work;
+        private DeletedItemsWindow deletedWindow;
         private readonly AiAssistant assistant;
         private readonly StackPanel waiting = new StackPanel();
         private readonly Border mini = new Border();
@@ -95,7 +96,7 @@ namespace WorkCalendar
                 try { planner.Undo(); calendar.ShowNotice("최근 변경을 되돌렸습니다."); }
                 catch (IOException) { calendar.ShowNotice("되돌리기를 저장하지 못했습니다."); }
                 catch (UnauthorizedAccessException) { calendar.ShowNotice("데이터 폴더 권한을 확인하세요."); }
-            }, () => planner.CanUndo);
+            }, () => planner.CanUndo, ShowDeletedItems, () => planner.HasRecentlyDeleted(preferences.Size.Audience));
             calendar.InlineSearch = SearchRail;
             calendar.DaySelected = SelectCalendarDay;
             calendar.ConflictTimesOn = ConflictTimesOn;
@@ -345,6 +346,18 @@ namespace WorkCalendar
                 panel.Children.Add(Ui.Button("파일·폴더 추가…",delegate { calendar.PickArchiveItems(day); }));
             }
             railBody.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        }
+
+        private void ShowDeletedItems()
+        {
+            if (deletedWindow == null)
+            {
+                deletedWindow = new DeletedItemsWindow(planner, preferences);
+                deletedWindow.Closed += delegate { deletedWindow = null; };
+                deletedWindow.Show();
+            }
+            if (deletedWindow.WindowState == WindowState.Minimized) deletedWindow.WindowState = WindowState.Normal;
+            deletedWindow.Activate();
         }
 
         private void OpenWorkspace(string name, DateTime date, string id)
@@ -780,6 +793,7 @@ namespace WorkCalendar
         public void Dispose()
         {
             if(findRequest!=null)findRequest.Cancel();
+            if (deletedWindow != null) deletedWindow.Close();
             exchangeCard.Dispose();
             if(weatherCard!=null)weatherCard.Dispose();
             preferences.Changed -= OnPreferencesChanged;

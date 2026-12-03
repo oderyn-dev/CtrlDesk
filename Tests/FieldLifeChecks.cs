@@ -367,12 +367,12 @@ internal static class FieldLifeChecks
             CalendarVisibility.Overlaps(new[] { a, b }, day, CalendarAudience.Work).SequenceEqual(new[] { "10:00–10:30" }),
             "a household and work conflict shares only its time in either view");
         var excluded = new[] {
-            new CalendarEntry { Worker = "가상 배정자" }, new CalendarEntry { IsLocal = true, Category = WorkCategory.Note },
+            new CalendarEntry { IsLocal = true, Category = WorkCategory.Note },
             new CalendarEntry { AllDay = true }, new CalendarEntry { IsTask = true }, new CalendarEntry { ShowAsFree = true }
         };
         foreach (var item in excluded) { item.Start = a.Start; item.End = a.End; }
         Check(CalendarVisibility.Overlaps(excluded.Concat(new[] { a, a }), day).Length == 0,
-            "crew jobs, notes, all-day entries, task dates, free events and the same event twice do not generate false conflicts");
+            "notes, all-day entries, task dates, free events and the same event twice do not generate false conflicts");
         a.Start = b.Start = day.AddHours(15); a.End = a.Start; b.End = b.Start;
         Check(CalendarVisibility.Overlaps(new[] { a, b }, day).SequenceEqual(new[] { "15:00" }),
             "two start-only bookings report the instant without inventing a duration");

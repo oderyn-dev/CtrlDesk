@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.9입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.9)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.10입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.10)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,18 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 지운 회의와 할 일 복구
+
+1.8.9 설치판에서는 가상 고객 회의 한 회차와 후속 할 일을 삭제하고 별도 도면 일정을 고친 뒤 다시 실행하자, 삭제한 두 항목을 고를 수 없었습니다. 1.8.10에서는 달력 상단의 **↶ 되돌리기**에서 최근 30일 동안 이 PC에서 삭제한 항목을 고릅니다. 직전 수정도 취소할 수 있는 상태에서는 **최근 삭제한 항목**을 선택합니다.
+
+Windows에서 2027년 1월 11일 회의를 복구해 09:30~10:20의 시간, 회의록 세 칸, R03 자료 연결, 후속 할 일의 마감을 확인했습니다. 나중에 수정한 다른 날의 도면 일정에는 R04가 남았습니다. 너비 320픽셀에서 키보드 Enter로 복구하고 Esc로 닫았습니다. 파일을 잠가 저장 실패를 만든 뒤 잠금을 풀고 같은 항목으로 재시도했습니다. 공개판 프로그램 검사 523개와 설치 검사 11개가 통과했습니다. [실제 Windows 회귀 검사](../../Tests/DeletedItemsChecks.cs)
+
+![최근 삭제 목록에서 회의 한 회차와 후속 할 일을 고르는 화면](native-1.8/deleted-items-1.8.10.png)
+
+반복 회의의 첫 회차만 지우거나 이후 회차를 한 번에 지울 수 있습니다. 복구할 때 현재 반복 시간이 바뀌었으면 변경 내용을 보존하고 충돌을 표시합니다. 삭제 목록은 현재 업무·생활 보기를 따릅니다. 복구 기간은 삭제 시점부터 계산하며, 1.8.10을 설치한 뒤 삭제한 항목부터 기록합니다.
+
+Google Calendar는 삭제 시각을 기준으로 30일 동안 일정을 보관합니다. Nextcloud는 복구할 대상을 한 건씩 선택하고 저장 오류를 화면에 표시합니다. 첫 회차에서 한 건만 지우려던 사용자의 사례를 참고해 CtrlDesk에서도 이 범위를 별도로 검증했습니다. [Google Calendar 일정 삭제·복원](https://support.google.com/calendar/answer/37113?hl=ko) · [Nextcloud 복구 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/components/AppNavigation/CalendarList/Trashbin.vue#L249-L264) · [첫 회차 삭제 사례](https://github.com/nextcloud/calendar/issues/8991)
 
 ## 구독 일정이 업무용 AI에 보이는 범위
 
@@ -93,6 +105,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 실수로 지운 일정 다시 찾기 | 삭제 뒤 다른 내용을 바꾸거나 재시작하면 직전 변경 되돌리기에 접근하기 어렵습니다. | 재시작 뒤에도 지운 회의 한 건을 원래 날짜와 연결된 회의록으로 복구할 수 있습니다. |
+| 알림 한 건을 10분 미루기 | 재시작과 절전을 거쳤을 때 미룬 알림의 시각과 중복 여부를 확인할 필요가 있습니다. | 가상 회의 알림을 10분 미룬 뒤 다시 열면 지정 시각에 한 번 울립니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)
