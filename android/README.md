@@ -14,7 +14,7 @@ PC에서 이미 수정한 항목은 **전송 확인 필요**에 표시됩니다.
 
 가상 일정으로 연 달력과 Android 기본 런처에 추가한 실제 위젯입니다.
 
-[달력 화면](screenshots/calendar.png) · [홈 화면 위젯](screenshots/home-widget.png)
+[달력 화면](screenshots/calendar.png) · [홈 화면 위젯](screenshots/home-widget.png) · [PC에서 받은 메모](screenshots/handoff.png)
 
 ## 빌드와 검증
 
