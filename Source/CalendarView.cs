@@ -97,6 +97,7 @@ namespace WorkCalendar
         private DateTime month;
         private int rowCapacity = 3;
         private int eventTextSize;
+        internal Action<DateTime> OpenMeetingOptions;
         internal Func<DateTime, string[]> ConflictTimesOn;
         internal Action<CalendarEntry, bool> SetEventExclusion;
         private double DayBarHeight { get { return Math.Max(29, eventTextSize + 17); } }
@@ -827,6 +828,8 @@ namespace WorkCalendar
                 menu.Items.Add(Ui.MenuAction(EditLabel(items[0]), delegate { openEvent(items[0]); }));
             else if (items.Length > 1)
                 menu.Items.Add(Ui.MenuAction("이 날짜 일정 보기", delegate { ShowDay(day, items); }));
+            if (OpenMeetingOptions != null)
+                menu.Items.Add(Ui.MenuAction("30분 회의 후보…", delegate { OpenMeetingOptions(day); }));
             menu.Items.Add(Ui.MenuAction("상세 일정 추가…", delegate { SetDate(day); openDetailedEditor(day); }));
             return menu;
         }

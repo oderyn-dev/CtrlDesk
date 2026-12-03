@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.17입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.17)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.18입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.18)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,20 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 박닌에서 서울 본사와 30분 회의 잡기
+
+1.8.17 설치판의 날짜 메뉴에서 가상 고객 회의와 가족 약속을 열어 보았습니다. 빈 시간 찾기는 할 일의 1시간·2시간 작업 배치에만 있었고, 다른 사람에게 제안할 시간을 쓰려면 두 도시의 시각을 직접 맞춰야 했습니다. 1.8.18에서 날짜 칸을 오른쪽 클릭하고 **30분 회의 후보…**를 선택하면 그 날짜부터 7일 동안 박닌과 서울 모두 근무 중인 시간을 보여 줍니다. 날짜별로 이른 시간, 중간 시간, 늦은 시간부터 표시합니다. **모든 시간 보기**를 누르면 나머지도 고를 수 있습니다.
+
+베트남과 한국 각각의 근무일·점심·종료 시각, 내장된 2026·2027년 공휴일, 사용자가 지정한 휴무·근무 예외를 적용합니다. 해당 국가에 설정한 근무지가 없으면 현지 월~금 08:30–17:30, 점심 12:00–13:00을 사용합니다. 업무 보기에 숨긴 가족 약속과 전날 밤부터 이어진 일정도 겹침을 검사합니다. CtrlDesk가 읽은 일정으로 후보를 만들며, 상대방의 참석 가능 여부는 별도로 확인합니다.
+
+가상 달력에 일요일 밤부터 월요일 09:15까지 이어지는 약속을 넣었습니다. 첫 후보는 박닌 월요일 09:30–10:00, 서울 월요일 11:30–12:00이었습니다. 서로 다른 날짜의 후보를 선택한 뒤 새 회의를 추가하자 겹친 선택이 목록에서 사라졌습니다. 복사 직전에도 다시 계산해 변경 사실을 보여 주며, 먼저 복사한 문구는 사용자가 남은 선택을 확인할 때까지 유지됩니다. 서울 기준 회의와 절대 시각이 있는 ICS 일정을 베트남·한국·UTC 시계에서 확인했습니다. 320픽셀 너비, 후보가 없는 주, Space 선택, 복사 명령, Esc 취소, 클립보드 사용 중 오류도 검사했습니다. 복사 내용은 개인 클립보드와 분리한 테스트 수신기로 대조했습니다. [회의 후보 검사](../../Tests/MeetingOptionsChecks.cs)
+
+Gmail에서 날짜를 여럿 골라 가능한 시간을 제안하는 흐름과 Outlook의 일정 투표에서 근무시간을 반영하는 동작을 참고했습니다. Cal.com 공개 구현에서는 필수 참석자의 가능한 구간을 교집합으로 계산합니다. CtrlDesk는 여기에 두 근무지의 시간표와 로컬 일정의 점유 시간을 적용했습니다. [Gmail의 시간 제안](https://support.google.com/mail/answer/16864784?hl=en) · [Outlook 일정 투표](https://support.microsoft.com/en-au/outlook/create-a-scheduling-poll-in-outlook-for-windows) · [Cal.com 가용 구간 계산](https://github.com/calcom/cal.com/blob/ae027bb70e694e2d2c44569f398d6cbcee0389b1/packages/features/availability/lib/getAggregatedAvailability/getAggregatedAvailability.ts#L42-L73)
+
+개인판 900개·공개판 878개 기능 검사, 배포본별 설치 검사 11개와 Explorer 바탕화면 조작 검사 41개가 통과했습니다. 양쪽 설치 파일에 포함된 실행 파일과 이 PC에 설치한 파일에서 날짜 메뉴, 복수 선택, 일정 변경 뒤 재확인까지 같은 가상 자료로 검사했습니다. 바탕화면 바로가기의 대상은 1.8.18.0이며 달력은 Explorer 아래에서 1500 × 1016픽셀로 다시 열렸습니다.
+
+![가상 일정으로 두 도시의 날짜와 시간을 선택한 Windows 회의 후보 창](native-1.8/meeting-options-1.8.18.png)
 
 ## 회의에 고정한 도면을 옮겼을 때
 
@@ -232,6 +246,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 서울·박닌 회의 후보 복사 | 할 일에서 한두 시간의 작업을 잡을 수 있습니다. 고객에게 보낼 짧은 회의 후보와 양국 시각은 직접 작성해야 합니다. | 업무시간과 바쁜 일정을 고려한 30분 후보를 골라, 양쪽 날짜·시각이 적힌 문구를 복사합니다. 고객명·가족 일정 제목은 문구에 포함되지 않아야 합니다. |
+| 반복 일정 수정 범위 확인 | 수정·삭제 창에서 ‘이번 회차와 이후’를 골라도 적용을 시작할 날짜나 이미 따로 옮긴 회차를 확인하기 어렵습니다. | 선택한 범위의 시작일과 영향을 받는 회차 예시를 보여 주고, 이전 회차의 회의록과 첨부를 보존하는지 검증합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

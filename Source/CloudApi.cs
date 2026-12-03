@@ -67,6 +67,8 @@ namespace WorkCalendar
                             ShowAsFree = item.transparency == "transparent" || (calendar.primary && item.attendees != null &&
                                 item.attendees.Any(person => person != null && person.self && person.responseStatus == "declined")),
                             Start = start, End = end, AllDay = !String.IsNullOrEmpty(item.start.date),
+                            StartUtc = start.Kind == DateTimeKind.Local ? (DateTime?)start.ToUniversalTime() : null,
+                            EndUtc = end.Kind == DateTimeKind.Local ? (DateTime?)end.ToUniversalTime() : null,
                             Description = CloudText.Plain(item.description, true), Location = item.location
                         };
                     }

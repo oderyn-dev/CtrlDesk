@@ -64,6 +64,7 @@ namespace WorkCalendar
         private int transparency = -1;
         private int textSize;
 
+        internal Func<DateTimeOffset> MeetingClock = () => DateTimeOffset.UtcNow;
         private readonly Func<DateTime> currentTime;
 
         internal DashboardView(CloudLibrary cloud, PlannerStore planner, DesktopPreferences preferences,
@@ -94,6 +95,7 @@ namespace WorkCalendar
             calendar = new CalendarView(cloud.SetVisibleMonth, day => editor.Appointment(day),
                 (date,text)=>planner.AddQuickAppointment(date,text,DefaultActivity), OpenEvent, search, showAppearance, showCalculator, preferences, archive, planner.RenameMemo, ai, planner.SetColor);
             calendar.ReadRange = GridEntries;
+            calendar.OpenMeetingOptions = ShowMeetingOptions;
             calendar.ReadDisplayZone = () => planner.DisplayZone;
             calendar.ReadAppointments = (first, last) => first >= calendar.VisibleFirst && last <= calendar.VisibleLast
                 ? gridAppointments : AppointmentsBetween(first, last);
@@ -387,6 +389,48 @@ namespace WorkCalendar
             recoveryWindow.Activate();
         }
 
+        private MeetingOptionsWindow optionsWindow;
+        private DateTime optionsDay;
+
+        private void ShowMeetingOptions(DateTime day)
+        {
+            if (optionsWindow != null && optionsDay != day.Date) optionsWindow.Close();
+            if (optionsWindow == null)
+            {
+                optionsDay = day.Date;
+                var window = new MeetingOptionsWindow(optionsDay, () => ReadMeetingOptions(day),
+                    () => MeetingOptionsProblem(day));
+                optionsWindow = window;
+                var host = Window.GetWindow(this);
+                if (host != null && host.IsVisible) window.Owner = host;
+                window.Closed += delegate { optionsWindow = null; };
+                window.Show();
+            }
+            if (optionsWindow.WindowState == WindowState.Minimized) optionsWindow.WindowState = WindowState.Normal;
+            optionsWindow.Activate();
+        }
+
+        private string MeetingOptionsProblem(DateTime day)
+        {
+            if (planner.Problem != null) return "저장된 일정을 읽을 수 없습니다. 달력에서 정상 사본을 열거나 다시 읽어 주세요.";
+            var first = day.AddDays(-1);
+            var until = day.AddDays(MeetingOptions.Days + 1);
+            if (!cloud.Feed.HasRange(first, until))
+                return "이 기간의 구독 일정을 읽은 뒤 후보를 표시합니다. ICS 연결 상태를 확인하세요.";
+            if (!cloud.HasGoogleRange(first, until))
+                return "이 기간의 Google 일정을 불러온 뒤 후보를 표시합니다. 연결 상태를 확인하세요.";
+            return null;
+        }
+
+        private DateTime[] ReadMeetingOptions(DateTime day)
+        {
+            var pc = planner.DisplayZone;
+            var first = TimeZoneInfo.ConvertTimeFromUtc(MeetingOptions.Vietnam.InstantAt(day.Date).UtcDateTime, pc).Date;
+            var last = TimeZoneInfo.ConvertTimeFromUtc(MeetingOptions.Vietnam.InstantAt(day.Date.AddDays(MeetingOptions.Days)).UtcDateTime, pc).Date;
+            var entries = planner.EventsBetween(first, last).Concat(cloud.Events);
+            return MeetingOptions.Find(day, MeetingClock(), preferences.Size, pc, entries);
+        }
+
         private void ShowDeletedItems()
         {
             if (deletedWindow == null)
@@ -500,6 +544,7 @@ namespace WorkCalendar
 
         private void OnDataChanged(object sender, EventArgs args)
         {
+            if (optionsWindow != null) optionsWindow.Refresh();
             var notice = planner.Problem ?? planner.RecoveryWarning;
             recoveryAction.Visibility = planner.Problem == null ? Visibility.Collapsed : Visibility.Visible;
             recoveryAction.Content = planner.HasRecoveryCopies ? "정상 사본 보기…" : "일정 파일 다시 읽기";
@@ -822,6 +867,7 @@ namespace WorkCalendar
 
         private void OnPreferencesChanged(object sender, EventArgs args)
         {
+            if (optionsWindow != null) optionsWindow.Refresh();
             var size = preferences.Size;
             if(currentAudience!=size.Audience)
             {currentAudience=size.Audience;observedTasks=null;ShowOverview();OnDataChanged(this,EventArgs.Empty);}
@@ -868,6 +914,7 @@ namespace WorkCalendar
         public void Dispose()
         {
             if(findRequest!=null)findRequest.Cancel();
+            if (optionsWindow != null) optionsWindow.Close();
             if (deletedWindow != null) deletedWindow.Close();
             if (recoveryWindow != null) recoveryWindow.Close();
             exchangeCard.Dispose();

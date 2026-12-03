@@ -62,7 +62,8 @@ namespace WorkCalendar
             result.OriginEnd = template.End;
             result.StartUtc = Utc(template.Start, from);
             result.Start = Wall(result.StartUtc.Value, desktop);
-            result.End = Wall(Utc(template.End, from), desktop);
+            result.EndUtc = Utc(template.End, from);
+            result.End = Wall(result.EndUtc.Value, desktop);
             return result;
         }
 

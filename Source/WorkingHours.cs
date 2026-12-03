@@ -81,7 +81,7 @@ namespace WorkCalendar
             foreach (var period in ForPlace(settings.HomeHours, home, pc, Later(switchAt, from), until)) yield return period;
         }
 
-        private static IEnumerable<Period> ForPlace(WorkPattern pattern, WeatherCity city, TimeZoneInfo pc, DateTime from, DateTime until)
+        internal static IEnumerable<Period> ForPlace(WorkPattern pattern, WeatherCity city, TimeZoneInfo pc, DateTime from, DateTime until, bool? vietnamHolidays = null)
         {
             if (from >= until) yield break;
             pattern = pattern ?? new WorkPattern();
@@ -91,6 +91,8 @@ namespace WorkCalendar
             for (var day = AtPlace(from, city, pc).Date; day <= last; day = day.AddDays(1))
             {
                 if (!pattern.Works(day)) continue;
+                if (vietnamHolidays.HasValue && (pattern.Dates == null || !pattern.Dates.ContainsKey(PlannerStore.DayKey(day))) &&
+                    CalendarHolidays.Name(day, vietnamHolidays.Value).Length > 0) continue;
                 var first = new Period { Start = Later(from, AtDesktop(day + opens, city, pc)),
                     End = Earlier(until, AtDesktop(day + (back > lunch ? lunch : closes), city, pc)) };
                 if (first.Start < first.End) yield return first;

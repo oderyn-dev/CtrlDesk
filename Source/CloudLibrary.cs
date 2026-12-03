@@ -230,6 +230,9 @@ namespace WorkCalendar
             googleUntil = until;
         }
 
+        internal bool HasGoogleRange(DateTime first, DateTime until)
+        { return !Google.Connected || (googleFrom <= first.Date && googleUntil >= until); }
+
         private bool CoversVisibleMonth()
         {
             return googleFrom <= visibleMonth.AddDays(-28) && googleUntil >= visibleMonth.AddMonths(1).AddDays(28);

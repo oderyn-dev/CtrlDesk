@@ -102,6 +102,8 @@ namespace WorkCalendar
             var title=String.IsNullOrWhiteSpace(item.Summary)?"제목 없는 일정":item.Summary;
             set[key]=new CalendarEntry { Id=key,Title=title,Start=start,End=end,AllDay=!date.HasTime,Calendar=sourceName,
                 SubscriptionKey=sourceKey,SourcePrivate=isPrivate,
+                StartUtc=date.HasTime && !date.IsFloating ? (DateTime?)date.AsUtc : null,
+                EndUtc=stop!=null && stop.HasTime && !stop.IsFloating ? (DateTime?)stop.AsUtc : null,
                 Location=item.Location,Description=item.Description,Category=WorkClassification.ForTitle(title,WorkCategory.Automatic),
                 Activity=WorkClassification.ActivityFor(title,DesignActivity.Automatic), ShowAsFree=String.Equals(item.Transparency,"TRANSPARENT",StringComparison.OrdinalIgnoreCase) };
         }
@@ -117,6 +119,15 @@ namespace WorkCalendar
         private CalendarFeedCache cache = new CalendarFeedCache();
         private int generation;
         private DateTime anchor=DateTime.Today;
+        private DateTime? entriesAnchor;
+        private bool unreadableCache;
+
+        internal bool HasRange(DateTime first, DateTime until)
+        {
+            if (unreadableCache) return false;
+            return !Configured || (entriesAnchor.HasValue && first >= entriesAnchor.Value.AddYears(-1) &&
+                until <= entriesAnchor.Value.AddYears(2));
+        }
         internal CalendarEntry[] Entries {get;private set;}
         internal string Status {get;private set;}
         internal bool Configured {get{return !String.IsNullOrEmpty(cache.Url);}}
@@ -133,8 +144,8 @@ namespace WorkCalendar
                 var encoded=CloudJson.Read<string>(File.ReadAllText(path));
                 var bytes=ProtectedData.Unprotect(Convert.FromBase64String(encoded),null,DataProtectionScope.CurrentUser);
                 cache=CloudJson.Read<CalendarFeedCache>(Encoding.UTF8.GetString(bytes))??cache;
-                if(Configured){Entries=ICalendarReader.Read(cache.Text,cache.Url,anchor);Status=Stamp(cache)+" · 저장본";}
-            }catch(Exception){Status="저장된 ICS 구독을 열 수 없습니다.";}
+                if(Configured){Entries=ICalendarReader.Read(cache.Text,cache.Url,anchor);entriesAnchor=anchor;Status=Stamp(cache)+" · 저장본";}
+            }catch(Exception){unreadableCache=true;Status="저장된 ICS 구독을 열 수 없습니다.";}
         }
 
         private static string Stamp(CalendarFeedCache state)
@@ -152,7 +163,7 @@ namespace WorkCalendar
             try {
                 var next=await Task.Run(()=>ICalendarReader.Read(data.Text,data.Url,requested));
                 if(cache!=data||anchor!=requested)return;
-                Entries=next;if(Changed!=null)Changed();
+                Entries=next;entriesAnchor=requested;unreadableCache=false;if(Changed!=null)Changed();
             } catch(Exception){if(cache==data)Status="이 기간의 ICS 반복 일정을 펼칠 수 없습니다.";}
         }
 
@@ -186,7 +197,7 @@ namespace WorkCalendar
                         var saved=new CalendarFeedCache{Url=url,Text=raw,CheckedUtc=DateTime.UtcNow.ToString("o")};
                         var bytes=ProtectedData.Protect(Encoding.UTF8.GetBytes(CloudJson.Write(saved)),null,DataProtectionScope.CurrentUser);
                         LocalFile.Write(cachePath,Convert.ToBase64String(bytes));
-                        cache=saved;Entries=next;Status=Stamp(saved);if(Changed!=null)Changed();return true;
+                        cache=saved;Entries=next;entriesAnchor=date;unreadableCache=false;Status=Stamp(saved);if(Changed!=null)Changed();return true;
                     }
                 }
             }
@@ -202,7 +213,7 @@ namespace WorkCalendar
         internal void Remove()
         {
             if(File.Exists(cachePath))File.Delete(cachePath);generation++;
-            cache=new CalendarFeedCache();Entries=new CalendarEntry[0];Status="구독 없음";if(Changed!=null)Changed();
+            cache=new CalendarFeedCache();entriesAnchor=null;unreadableCache=false;Entries=new CalendarEntry[0];Status="구독 없음";if(Changed!=null)Changed();
         }
     }
 
