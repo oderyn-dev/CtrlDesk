@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -58,7 +59,8 @@ internal static class FieldLifeChecks
                 CitiesAndWeather(root, prefs);
                 Questions(root, store);
                 ReviewRetry(root);
-                OllamaPreview(root);
+                ScopedPreview(root);
+                RetiredService(root);
                 WeekPreview(root);
                 DesktopCalendar(root, prefs, store, cloud);
                 SearchAndReminders(root, cloud);
@@ -525,11 +527,11 @@ internal static class FieldLifeChecks
     {
         var attempts = 0;
         var server = new TestHttp { Reply = (request, body) => ++attempts == 1
-            ? Response("{}", HttpStatusCode.ServiceUnavailable) : Response("{\"message\":{\"content\":\"가상 응답\"}}") };
-        using (var ai = new AiAssistant(Path.Combine(root, "review-retry.dat"), new TestHttp(), server))
+            ? Response("{}", HttpStatusCode.ServiceUnavailable) : Response("{\"content\":[{\"type\":\"text\",\"text\":\"가상 응답\"}]}") };
+        using (var ai = new AiAssistant(Path.Combine(root, "review-retry.dat"), server))
         {
-            var options = ai.Options.Copy(); options.LocalModel = "drawing-fixture"; ai.Save(options);
-            var chat = new AiAnswerWindow(ai, QueryMode.Ollama);
+            var options = ai.Options.Copy(); options.ClaudeKey = "fixture-claude"; ai.Save(options);
+            var chat = new AiAnswerWindow(ai, QueryMode.Claude);
             WindowProbe.Isolate(chat); chat.Show(); WindowProbe.Idle();
             var review = WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "문서 검토"));
             var conversation = WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "대화"));
@@ -537,30 +539,30 @@ internal static class FieldLifeChecks
             var document = WindowProbe.Named<TextBox>(chat, "현지 팀 문서 내용");
             var question = WindowProbe.Named<TextBox>(chat, "AI에 보낼 질문");
             document.Text = "가상 도면 R03 인계";
-            chat.Submit(QueryMode.Ollama, "변경점 정리"); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            chat.Submit(QueryMode.Claude, "변경점 정리"); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(attempts == 1 && document.Text == "가상 도면 R03 인계" && question.Text == "변경점 정리",
                 "a failed document review retains both the pasted drawing note and the question for retry");
             WindowProbe.Snap(chat, root, "문서 검토 재시도");
-            chat.Submit(QueryMode.Ollama, question.Text);
+            chat.Submit(QueryMode.Claude, question.Text);
             conversation.IsChecked = true; WindowProbe.Idle();
             Check(attempts == 1 && !WindowProbe.All<Button>(chat).Any(b => b.IsVisible && AutomationProperties.GetName(b) == "미리보기 확인 후 보내기"),
                 "switching out of a document preview returns to the draft without submitting it");
-            review.IsChecked = true; chat.Submit(QueryMode.Ollama, question.Text); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            review.IsChecked = true; chat.Submit(QueryMode.Claude, question.Text); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(attempts == 2 && server.Bodies.Count == 2 && server.Bodies.All(b => b.Contains("가상 도면 R03 인계") && b.Contains("변경점 정리")) &&
                 question.Text == "" && document.Text == "",
                 "retry sends the original drawing review once and clears the fields after success");
-            conversation.IsChecked = true; chat.Submit(QueryMode.Ollama, "이어 묻기");
+            conversation.IsChecked = true; chat.Submit(QueryMode.Claude, "이어 묻기");
             Check(WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text == "이전 대화 2건") &&
                 WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("가상 도면 R03 인계"),
                 "follow-up scope and preview both disclose the earlier drawing conversation");
             WindowProbe.Click(chat, "취소"); review.IsChecked = true;
             document.Text = "가상 배선표"; server.Pending = new TaskCompletionSource<HttpResponseMessage>();
-            chat.Submit(QueryMode.Ollama, "첫 검토"); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            chat.Submit(QueryMode.Claude, "첫 검토"); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             document.Text = "다음 도면"; question.Text = "다음 질문";
-            server.Pending.SetResult(Response("{\"message\":{\"content\":\"가상 완료\"}}")); WindowProbe.Idle();
+            server.Pending.SetResult(Response("{\"content\":[{\"type\":\"text\",\"text\":\"가상 완료\"}]}")); WindowProbe.Idle();
             Check(document.Text == "다음 도면" && question.Text == "다음 질문" && server.Bodies.Last().Contains("가상 배선표"),
                 "finishing a slow request preserves the new draft typed during the reply");
-            server.Pending = new TaskCompletionSource<HttpResponseMessage>(); chat.Submit(QueryMode.Ollama, question.Text);
+            server.Pending = new TaskCompletionSource<HttpResponseMessage>(); chat.Submit(QueryMode.Claude, question.Text);
             WindowProbe.Click(chat, "미리보기 확인 후 보내기"); WindowProbe.Click(chat, "중단");
             Check(server.Pending.Task.IsCanceled && document.Text == "다음 도면" && question.Text == "다음 질문",
                 "cancelling in flight keeps the document and question ready to retry");
@@ -568,66 +570,101 @@ internal static class FieldLifeChecks
         }
     }
 
-    private static void OllamaPreview(string root)
+    private static void ScopedPreview(string root)
     {
-        var planner = new PlannerStore(Path.Combine(root, "ollama-planner.json"));
+        var planner = new PlannerStore(Path.Combine(root, "scope-planner.json"));
         planner.AddQuickAppointment(DateTime.Today, "09:30 가상 설계 검토");
         planner.AddQuickAppointment(DateTime.Today, "[가족] 19:00 가상 가족 식사");
-        var sent = new List<string>();
-        var local = new TestHttp { Reply = (request, body) =>
+        var server = new TestHttp { Reply = (request, body) =>
+            Response("{\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"가상 응답\"}]}]}") };
+        var sent = server.Bodies;
+        using (var ai = new AiAssistant(Path.Combine(root, "scoped-question.dat"), server))
         {
-            if (request.RequestUri.AbsolutePath == "/api/tags")
-                return Response("{\"models\":[{\"name\":\"site-review\",\"remote_model\":\"model-fixture\",\"remote_host\":\"https://cloud.example.invalid\"},{\"name\":\"legacy:latest\"}]}");
-            sent.Add(body);
-            return Response("{\"message\":{\"content\":\"가상 응답\"}}");
-        }};
-        var remote = new TestHttp { Reply = (request, body) => { throw new InvalidOperationException("Unexpected outbound client"); } };
-        using (var ai = new AiAssistant(Path.Combine(root, "ollama.dat"), remote, local))
-        {
-            var options = ai.Options.Copy(); options.LocalModel = "site-review"; ai.Save(options); ai.Planner = planner;
-            var names = Await(ai.InstalledModels(CancellationToken.None));
-            Check(names.Contains("site-review") && ai.OllamaRoute("site-review") == "원격 실행 모델" &&
-                ai.OllamaRoute("legacy").Contains("원격 표시 없음") && ai.OllamaRoute("unlisted").Contains("미확인"),
-                "Ollama route uses reported model metadata and treats unknown aliases separately");
-            var chat = new AiAnswerWindow(ai, QueryMode.Ollama);
+            var options = ai.Options.Copy();
+            options.OpenAIKey = "fixture-gpt"; options.OpenAIModel = "site-review"; ai.Save(options); ai.Planner = planner;
+            var chat = new AiAnswerWindow(ai, QueryMode.GPT);
             WindowProbe.Isolate(chat); chat.Show(); WindowProbe.Idle();
-            chat.Submit(QueryMode.Ollama, "일반 질문");
-            Check(sent.Count == 0 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text == "일반 질문", "Ollama previews the first plain question");
+            chat.Submit(QueryMode.GPT, "일반 질문");
+            Check(sent.Count == 0 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text == "일반 질문", "GPT previews the first plain question");
             WindowProbe.Click(chat, "취소");
-            options = ai.Options.Copy(); options.SetSkipPreview(QueryMode.Ollama, true); ai.Save(options);
+            options = ai.Options.Copy(); options.SetSkipPreview(QueryMode.GPT, true); ai.Save(options);
             var scope = WindowProbe.Named<CheckBox>(chat, "이번 주 일정 포함"); scope.IsChecked = true;
-            chat.Submit(QueryMode.Ollama, "일정 정리");
+            chat.Submit(QueryMode.GPT, "일정 정리");
             var preview = WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text;
             Check(WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text == "이번 주"),
                 "the visible scope matches the weekly calendar in the outgoing preview");
             Check(sent.Count == 0 && preview.Contains("가상 설계 검토") && !preview.Contains("가상 가족 식사") &&
-                WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text.Contains("원격 실행 모델") && t.Text.Contains("site-review")),
-                "a hosted Ollama alias previews selected work data and recipient even when plain questions skip preview");
-            WindowProbe.Snap(chat, root, "Ollama 원격 모델 전송 전 확인");
+                WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text.Contains("OpenAI") && t.Text.Contains("site-review")),
+                "GPT previews selected work data and recipient even when plain questions skip preview");
+            WindowProbe.Snap(chat, root, "일정 자료 전송 전 확인");
             WindowProbe.Click(chat, "취소");
-            Check(sent.Count == 0, "cancelling the preview sends no Ollama chat request");
-            scope.IsChecked = false; chat.Submit(QueryMode.Ollama, "단순 질문"); WindowProbe.Idle();
+            Check(sent.Count == 0, "cancelling the preview sends no AI request");
+            scope.IsChecked = false; chat.Submit(QueryMode.GPT, "단순 질문"); WindowProbe.Idle();
             Check(sent.Count == 1 && sent[0].Contains("단순 질문") && !sent[0].Contains("가상 설계 검토"), "an opted-in plain question sends only its own text");
             WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "문서 검토")).IsChecked = true; WindowProbe.Idle();
             WindowProbe.Named<TextBox>(chat, "현지 팀 문서 내용").Text = "가상 도면 NXTEST-R02";
-            chat.Submit(QueryMode.Ollama, "도면 검토");
+            chat.Submit(QueryMode.GPT, "도면 검토");
             Check(sent.Count == 1 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("NXTEST-R02"), "document review always previews its actual content");
-            options = ai.Options.Copy(); options.LocalModel = "new-alias"; ai.Save(options);
+            options = ai.Options.Copy(); options.OpenAIModel = "new-alias"; ai.Save(options);
             WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(sent.Count == 1 && WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text.Contains("new-alias")), "a different model must be shown before it receives a pending document");
             WindowProbe.Click(chat, "미리보기 확인 후 보내기");
-            Check(sent.Count == 2 && sent.Last().Contains("NXTEST-R02") && remote.Bodies.Count == 0, "confirmation sends the document once to the chosen Ollama endpoint");
+            Check(sent.Count == 2 && sent.Last().Contains("NXTEST-R02"), "confirmation sends the document once to the chosen GPT endpoint");
             WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "대화")).IsChecked = true;
-            chat.Submit(QueryMode.Ollama, "이어 묻기");
+            chat.Submit(QueryMode.GPT, "이어 묻기");
             Check(sent.Count == 2 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("NXTEST-R02"), "history containing a document gets another preview on a follow-up");
             chat.Close();
+        }
+    }
+
+    private static void RetiredService(string root)
+    {
+        foreach (var prior in new[] { "Ollama", "2", "GPT", "3", "Gemini", "4", "Claude", "Google" })
+        {
+            var file = Path.Combine(root, "pre-upgrade-" + prior + ".dat");
+            var json = CloudJson.Write(new { PreferredService = prior, LocalModel = "private-fixture", SkipOllamaPreview = true,
+                ClaudeKey = "legacy-claude", OpenAIKey = "legacy-gpt", GeminiKey = "legacy-gemini", OpenAIModel = "chosen-model", SkipGeminiPreview = true });
+            var encrypted = ProtectedData.Protect(Encoding.UTF8.GetBytes(json), null, DataProtectionScope.CurrentUser);
+            File.WriteAllText(file, CloudJson.Write(Convert.ToBase64String(encrypted)));
+            var before = File.ReadAllBytes(file);
+            var server = new TestHttp();
+            using (var ai = new AiAssistant(file, server))
+            {
+                var retired = prior == "Ollama" || prior == "2";
+                var expected = retired ? QueryMode.WorkSearch : (QueryMode)Enum.Parse(typeof(QueryMode), prior);
+                Check(ai.SettingsProblem == null && ai.Mode == expected && ai.Options.PreferredService == expected.ToString() &&
+                    ai.Options.ClaudeKey == "legacy-claude" && ai.Options.OpenAIKey == "legacy-gpt" && ai.Options.GeminiKey == "legacy-gemini" &&
+                    ai.Options.OpenAIModel == "chosen-model" && ai.Options.SkipGeminiPreview && !ai.Options.SkipOpenAIPreview &&
+                    before.SequenceEqual(File.ReadAllBytes(file)) && server.Bodies.Count == 0,
+                    "old selection " + prior + " resolves without changing credentials or making a request");
+                if (!retired) continue;
+                string searched = null;
+                var window = new Window { Content = new QueryBar(ai, text => searched = text) };
+                WindowProbe.Isolate(window); window.Show(); WindowProbe.Idle();
+                var box = WindowProbe.Named<TextBox>(window, "내 업무 검색");
+                box.Text = "도면 R02";
+                box.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(box), 0, Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                WindowProbe.Idle();
+                var button = WindowProbe.Named<Button>(window, "검색 서비스 선택");
+                WindowProbe.Click(window, "검색 서비스 선택");
+                var items = button.ContextMenu.Items.OfType<MenuItem>().ToArray();
+                Check(searched == "도면 R02" && server.Bodies.Count == 0 && button.ContextMenu.IsOpen &&
+                    items.Select(item => (string)item.Header).SequenceEqual(new[] { "내 업무 통합 검색", "Google 검색", "Claude에 질문", "GPT에 질문", "Gemini에 질문", "AI 비서 창 열기", "AI 연결 설정…" }),
+                    "the migrated desktop search handles Enter on-device and offers exactly the supported destinations");
+                var gpt = items.Single(item => Equals(item.Header, "GPT에 질문"));
+                gpt.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); button.ContextMenu.IsOpen = false; WindowProbe.Idle();
+                Check(ai.Mode == QueryMode.GPT && WindowProbe.Named<TextBox>(window, "GPT 질문").IsVisible && server.Bodies.Count == 0,
+                    "explicitly choosing GPT changes the search bar without submitting the previous input");
+                window.Close();
+            }
+            using (var reopened = new AiAssistant(file))
+                Check(reopened.Mode == QueryMode.GPT && reopened.Options.OpenAIKey == "legacy-gpt", "first explicit choice after migration survives a restart");
         }
     }
 
     private static void Questions(string root, PlannerStore store)
     {
         var remote = new TestHttp();
-        var local = new TestHttp();
         const string gpt = "{\"status\":\"completed\",\"output\":[{\"type\":\"message\",\"content\":[{\"type\":\"output_text\",\"text\":\"GPT fixture\"}]}]}";
         const string gemini = "{\"candidates\":[{\"finishReason\":\"MAX_TOKENS\",\"content\":{\"parts\":[{\"thought\":true,\"text\":\"not for display\"},{\"text\":\"Gemini fixture\"}]}}]}";
         remote.Reply = delegate(HttpRequestMessage req, string body) {
@@ -647,17 +684,15 @@ internal static class FieldLifeChecks
             Check(uri.Host == "api.anthropic.com" && req.Headers.GetValues("x-api-key").Single() == "dummy-claude", "Claude uses only its own header");
             return Response("{\"content\":[{\"type\":\"text\",\"text\":\"Claude fixture\"}]}");
         };
-        local.Reply = delegate(HttpRequestMessage req, string body) {
-            Check(req.RequestUri.IsLoopback && req.Headers.Authorization == null && !req.Headers.Contains("x-api-key"), "Ollama stays on loopback and receives no cloud credential");
-            return Response("{\"message\":{\"content\":\"Ollama fixture\"}}");
-        };
         var file = Path.Combine(root, "questions.dat");
-        using (var ai = new AiAssistant(file, remote, local))
+        using (var ai = new AiAssistant(file, remote))
         {
             ai.Planner = store;
             var settings = new AiSettingsWindow(ai, QueryMode.Claude);
             WindowProbe.Isolate(settings); settings.Show(); WindowProbe.Idle();
             var service = WindowProbe.Named<ComboBox>(settings, "AI 서비스");
+            Check(service.Items.Cast<string>().SequenceEqual(new[] { "Claude", "GPT · OpenAI", "Gemini · Google" }),
+                "connection settings list exactly the three supported AI services");
             foreach (var mode in new[] { QueryMode.Claude, QueryMode.GPT, QueryMode.Gemini })
             {
                 service.SelectedIndex = Array.IndexOf(AiProviders.Choices, mode); WindowProbe.Idle();
@@ -665,9 +700,10 @@ internal static class FieldLifeChecks
             }
             WindowProbe.Click(settings, "연결 정보 저장");
             Check(ai.Ready(QueryMode.Claude) && ai.Ready(QueryMode.GPT) && ai.Ready(QueryMode.Gemini) && !File.ReadAllText(file).Contains("dummy-"), "configuring multiple providers in one window preserves all encrypted credentials");
-            var opts = ai.Options.Copy(); opts.LocalModel = "dummy-local"; ai.Save(opts);
             var chat = new AiAnswerWindow(ai, QueryMode.GPT);
             WindowProbe.Isolate(chat); chat.Show(); ai.Select(QueryMode.GPT); WindowProbe.Idle();
+            var labels = WindowProbe.All<RadioButton>(chat).Where(b => b.IsVisible).Select(b => b.Content as string).ToArray();
+            Check(labels.SequenceEqual(new[] { "Claude", "GPT", "Gemini", "대화", "문서 검토" }), "conversation shows three AI choices and both task modes");
             chat.Submit(QueryMode.GPT, "only-gpt-question"); WindowProbe.Idle();
             Check(remote.Bodies.Count == 0 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text == "only-gpt-question", "plain question previews the exact prompt before sending");
             WindowProbe.Click(chat, "미리보기 확인 후 보내기");
@@ -685,8 +721,7 @@ internal static class FieldLifeChecks
             WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(remote.Bodies.Last().Contains("GPT fixture") && !remote.Bodies.Last().Contains("only-gemini-question"), "follow-up request uses the same isolated provider history");
             chat.Close();
-            Check(Await(ai.Query(QueryMode.Claude, "fixture", CancellationToken.None)) == "Claude fixture" &&
-                Await(ai.Query(QueryMode.Ollama, "fixture", CancellationToken.None)) == "Ollama fixture", "other configured providers remain available");
+            Check(Await(ai.Query(QueryMode.Claude, "fixture", CancellationToken.None)) == "Claude fixture", "Claude remains available after switching between GPT and Gemini");
             Check(AiProviders.Parse(QueryMode.Gemini, gemini).Truncated, "Gemini token limit is surfaced to the user");
             remote.Reply = (req, body) => Response("{}", (HttpStatusCode)429);
             try { Await(ai.Query(QueryMode.GPT, "limited", CancellationToken.None)); throw new Exception("Rate limit ignored"); }

@@ -55,7 +55,7 @@ CtrlDesk는 장비 전장 설계자를 위한 Windows x64 바탕화면 달력입
 
 ## AI 비서
 
-달력 검색창 왼쪽에서 **Claude에 질문**, **GPT에 질문**, **Gemini에 질문** 또는 **Ollama에 질문**을 고르고 Enter를 누릅니다. 처음 사용할 때는 **톱니바퀴 → 서비스 연결 → AI 서비스 설정**에서 서비스별 API 키와 모델 ID를 저장하세요. Ollama는 이 PC의 서버에 연결합니다. **Ollama 모델 목록 불러오기**를 누르면 서버가 원격 실행 모델로 알려 준 항목을 설정과 전송 미리보기에서 확인할 수 있습니다.
+달력 검색창 왼쪽에서 **Claude에 질문**, **GPT에 질문**, **Gemini에 질문** 중 하나를 고르고 Enter를 누릅니다. 쓸 서비스의 API 키와 모델 ID는 **톱니바퀴 → 서비스 연결 → AI 서비스 설정**에 저장하세요. **내 업무 통합 검색**은 PC에 보관한 일정을 찾고, **Google 검색**은 브라우저를 엽니다.
 
 각 서비스에는 해당 서비스에서 나눈 대화만 이어집니다. 처음에는 질문과 수신 서비스를 확인한 뒤 전송합니다. 일반 질문의 미리보기는 서비스별로 설정할 수 있습니다. 이번 주·다음 주 일정이나 미완료 할 일을 첨부하거나 문서 검토를 선택하면 전송할 내용을 다시 보여 줍니다. 가족·모임으로 분류한 항목은 업무 일정 첨부에서 제외합니다. 답변에서 제안한 일정·할 일은 **등록**을 눌러 저장합니다. 이전 대화가 함께 전송될 때는 메시지 수가 표시됩니다. 문서 검토가 중단되거나 연결이 끊기면 붙여 넣은 본문과 질문이 남아 바로 다시 보낼 수 있습니다.
 
@@ -77,7 +77,7 @@ CtrlDesk는 장비 전장 설계자를 위한 Windows x64 바탕화면 달력입
 - **모터 → 서보**는 미쓰비시 200 V급 모터 형번과 MR-J4-B 앰프를 짝지어 축당 3상 입력·출력 정격을 표시합니다. 역률 개선 리액터 사용 여부를 고르면 제조사 표에서 해당 축의 MCCB 값을 확인할 수 있습니다. 여러 축의 입력 소계를 **메인 MCCB**에 보낸 뒤 같은 상의 나머지 AC 입력을 더할 수 있습니다. 메인 후보는 입력한 여유와 전선·기기 상한을 반영한 Eaton NZMB1-AF-NA의 정격전류 비교입니다. [앰프 정격 및 보호기 표](https://dl.mitsubishielectric.com/dl/fa/document/manual/servo/sh030106/sh030106t.pdf#page=397)
 - **24 V · CP**에서는 각 전원별로 분기 소비값을 W 또는 A로 입력합니다. 도면에 소비값이 없는 항목은 비워 두고 확인된 소계만 표시합니다. 보유 CP 규격과 분기별 상한을 바꿀 수 있으며 입력값은 이 PC에 자동 저장됩니다. **직접 구성**에서는 설비에 맞게 분기를 추가할 수 있습니다.
 - 달력 상단 **Google 검색**에 질문을 적고 Enter를 누르면 Windows 기본 브라우저가 검색 결과를 엽니다. 돋보기는 저장된 일정·할 일과 업무 구분을 찾습니다.
-- 각 AI의 API 키는 현재 Windows 계정의 DPAPI로 암호화합니다. 서비스별 키와 모델을 바꿀 수 있습니다. [Anthropic](https://platform.claude.com/settings/keys) · [OpenAI](https://platform.openai.com/api-keys) · [Google AI Studio](https://aistudio.google.com/apikey) · [Ollama](https://docs.ollama.com/api/chat)
+- 각 AI의 API 키는 현재 Windows 계정의 DPAPI로 암호화합니다. 서비스별 키와 모델을 바꿀 수 있습니다. [Anthropic](https://platform.claude.com/settings/keys) · [OpenAI](https://platform.openai.com/api-keys) · [Google AI Studio](https://aistudio.google.com/apikey)
 - 달력 상단 **계산기 → 부하 산정**에서 총 kW/kVA를 입력하거나 **부하별**로 모터·히터·SMPS·조명을 추가합니다. 출력 kW에는 효율을 적용하고 교류 부하는 기본파 지상 조건으로 유효·무효전력을 합산합니다. 수용률은 한 번만, 상위 그룹 부등률과 설계 안전율은 그 다음에 적용합니다. 기본값은 연습용이며 고객사 조건은 **단락전류 검토 · 조건 프리셋**에 이름을 붙여 저장합니다. 고정 트립 WS-V 제품표 3~630 A에서 정격 후보를 찾고, 설치점 예상 단락전류를 입력하면 같은 AT에서 Icu도 확인합니다. 기동 전류, 트립 협조 및 최종 보호기 선정에는 현장 자료가 필요합니다. [Mitsubishi Electric WS-V 정격표](https://dl.mitsubishielectric.com/dl/fa/document/catalog/lvcb/yn-c-0720/y0720j2309.pdf#page=22)
 - **전압강하 · 케이블 검증**을 누르면 설계전류·역률·계통과 차단기 후보 AT를 가져옵니다. 이 탭을 직접 열어 DC 24 V 센서 배선부터 검토할 수도 있습니다. 편도 길이와 허용 %를 넣으면 지정한 시작 굵기부터 허용전류와 강하율을 모두 만족하는 첫 규격을 찾습니다. 2선은 왕복, 평형 3상은 선간전압을 사용하며 운전 도체온도와 교류 리액턴스를 수정할 수 있습니다. 강하율 기본 3%는 변경 가능한 설계 목표입니다. metric SQ의 AWG 범위는 단면적 비교값입니다. [전압강하 산식](https://www.electrical-installation.org/enwiki/Calculation_of_voltage_drop_in_steady_load_conditions) · [IEC 60228 도체저항표](https://www.nexans.be/en/dam/jcr%3A9b7c86ad-60c6-4f7f-adb1-6558590b3340/IEC60228_ENG.pdf)
 - 오른쪽 **내 할 일 → 전장 퀵 도구**에서 부하·배선을 계산해 복사하거나 AWG와 SQ를 변환합니다. 출도·검수 체크리스트는 오늘 할 일에 추가됩니다. 오른쪽 아래에는 한국·베트남 현재 시각과 환율이 보입니다. 환율 카드는 **500,000 VND = ₩25,033** 형식이며 원화 금액은 시세에 따라 바뀝니다.

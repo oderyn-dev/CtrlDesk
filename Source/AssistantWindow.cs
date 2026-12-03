@@ -93,8 +93,9 @@ namespace WorkCalendar
 
             var strip = new DockPanel { Margin = new Thickness(14, 0, 14, 0) };
             var pickers = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            currentProvider=mode;
-            provider = new ChoiceStrip(Math.Max(0,Array.IndexOf(AiProviders.Choices,mode)), "Claude", "GPT", "Gemini", "Ollama");
+            var initialProvider = Math.Max(0, Array.IndexOf(AiProviders.Choices, mode));
+            currentProvider = AiProviders.Choices[initialProvider];
+            provider = new ChoiceStrip(initialProvider, AiProviders.Choices.Select(choice => choice.ToString()).ToArray());
             provider.Margin = new Thickness(0, 6, 8, 6);
             task = new ChoiceStrip(0, "대화", "문서 검토");
             task.Margin = new Thickness(0, 6, 0, 6);
@@ -306,7 +307,7 @@ namespace WorkCalendar
             var ready = service.Ready(Provider);
             linkState.Text = ready ? Provider + " · " + ModelName : Provider + " 연결 필요";
             if (!ready) { Say(Provider + " 연결 필요 · 오른쪽 위 ⚙ 연결 설정을 먼저 저장하세요.", true); return; }
-            Say(service.Destination(Provider)+" · "+ModelName,false);
+            Say(AiProviders.Destination(Provider)+" · "+ModelName,false);
         }
 
         private void Say(string text, bool warning)
@@ -407,7 +408,7 @@ namespace WorkCalendar
             previewModel = ModelName;
             var earlier = history.Count;
             skipPreview.IsChecked=service.Options.SkipPreview(Provider);
-            previewTitle.Text = service.Destination(Provider) + " · " + previewModel + " · " + turn.Text.Length.ToString("N0") + "자" + (earlier > 0 ? " + 앞선 대화 " + earlier + "건" : "");
+            previewTitle.Text = AiProviders.Destination(Provider) + " · " + previewModel + " · " + turn.Text.Length.ToString("N0") + "자" + (earlier > 0 ? " + 앞선 대화 " + earlier + "건" : "");
             preview.Text = turn.Text;
             if(earlier>0)preview.AppendText("\n\n이 서비스의 이전 대화\n"+String.Join("\n\n",history.Select(t=>(t.Role=="user"?"나":"AI")+" · "+t.Text)));
             previewPanel.Visibility = Visibility.Visible;
@@ -479,7 +480,7 @@ namespace WorkCalendar
                 history.Remove(turn); transcript.Children.Remove(bubble);
                 if (transcript.Children.Count == 0) transcript.Children.Add(empty);
                 Say(e is OperationCanceledException ? (token.IsCancellationRequested ? "요청을 중단했어요." : "응답 시간이 초과됐어요. 다시 보내세요.") :
-                    e is PlannerInputException ? e.Message : mode == QueryMode.Ollama ? "Ollama 서버와 모델 상태를 확인하세요." : mode+" 서비스 연결을 확인하세요.", true);
+                    e is PlannerInputException ? e.Message : mode+" 서비스 연결을 확인하세요.", true);
             }
             finally
             {

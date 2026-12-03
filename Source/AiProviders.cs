@@ -6,7 +6,7 @@ namespace WorkCalendar
 {
     internal static class AiProviders
     {
-        internal static readonly QueryMode[] Choices = { QueryMode.Claude, QueryMode.GPT, QueryMode.Gemini, QueryMode.Ollama };
+        internal static readonly QueryMode[] Choices = { QueryMode.Claude, QueryMode.GPT, QueryMode.Gemini };
 
         internal static string Destination(QueryMode mode)
         {
@@ -15,7 +15,6 @@ namespace WorkCalendar
                 case QueryMode.Claude: return "Anthropic";
                 case QueryMode.GPT: return "OpenAI";
                 case QueryMode.Gemini: return "Google Gemini API";
-                case QueryMode.Ollama: return "Ollama · localhost";
                 default: return "Google 검색";
             }
         }
@@ -37,7 +36,6 @@ namespace WorkCalendar
             {
                 case QueryMode.Claude: return "https://api.anthropic.com/v1/messages";
                 case QueryMode.GPT: return "https://api.openai.com/v1/responses";
-                case QueryMode.Ollama: return "http://127.0.0.1:11434/api/chat";
                 case QueryMode.Gemini:
                     var id=(model??"").Trim();
                     if(id.StartsWith("models/",StringComparison.Ordinal)) id=id.Substring(7);

@@ -43,7 +43,7 @@ internal static class EquipmentChecks
             Url=request.RequestUri.AbsoluteUri;
             Body=request.Content==null?"":await request.Content.ReadAsStringAsync();
             Auth=request.Headers.Contains("x-api-key") && request.Headers.Contains("anthropic-version");
-            var body=Url.EndsWith("/api/tags")?"{\"models\":[{\"name\":\"local-fixture\"}]}" : Url.EndsWith("/api/chat")?"{\"message\":{\"content\":\"Local response\"}}":"{\"content\":[{\"type\":\"text\",\"text\":\"Claude response\"}]}";
+            const string body="{\"content\":[{\"type\":\"text\",\"text\":\"Claude response\"}]}";
             return new HttpResponseMessage(Status){Content=new StringContent(body)};
         }
     }
@@ -221,18 +221,16 @@ internal static class EquipmentChecks
         Check(m30.StressArea==561&&BoltStrength.Kgf(m30.TensileN)=="28,603 kgf"&&BoltStrength.Kgf(m30.AllowN)=="4,004 kgf"&&m30.Notes.Count>0&&
             BoltStrength.Evaluate(30,BoltStrength.Grades[1],3,1,.2m).Notes.Any(n=>n.Contains("M24"))&&
             BoltStrength.Evaluate(20,BoltStrength.Grades[6],1,1,.2m).YieldN==245*660m&&Reject(()=>BoltStrength.Evaluate(30,BoltStrength.Grades[0],.5m,1,.2m)),"bolt strength by size and grade");
-        var remote=new Fake();var local=new Fake();var aiPath=Path.Combine(root,"ai.dat");
-        using(var ai=new AiAssistant(aiPath,remote,local)){
-            var opt=ai.Options.Copy();opt.ClaudeKey="only-for-fixture";opt.LocalModel="local-fixture";ai.Save(opt);
+        var remote=new Fake();var aiPath=Path.Combine(root,"ai.dat");
+        using(var ai=new AiAssistant(aiPath,remote)){
+            var opt=ai.Options.Copy();opt.ClaudeKey="only-for-fixture";ai.Save(opt);
             Check(!File.ReadAllText(aiPath).Contains(opt.ClaudeKey),"AI credential encrypted at rest");
             Check(ai.Query(QueryMode.Claude,"only this question",CancellationToken.None).Result=="Claude response" && remote.Auth && remote.Url=="https://api.anthropic.com/v1/messages" &&
               remote.Body.Contains("only this question")&&!remote.Body.Contains("커넥터"),"Claude request target, authentication, no automatic calendar context");
             Check(ai.Options.ClaudeModel=="claude-opus-5-5" && remote.Body.Contains("\"effort\":\"low\"") && remote.Body.Contains("\"fallbacks\":\"default\""),"current default model with fast effort and refusal fallback");
-            Check(ai.InstalledModels(CancellationToken.None).Result.SequenceEqual(new[]{"local-fixture"}) &&
-              ai.Query(QueryMode.Ollama,"only local",CancellationToken.None).Result=="Local response" && !local.Auth && local.Url=="http://127.0.0.1:11434/api/chat","local model discovery and local inference");
             remote.Status=HttpStatusCode.Unauthorized;Check(Reject(()=>ai.Query(QueryMode.Claude,"test",CancellationToken.None).GetAwaiter().GetResult()),"API account error surfaced");
         }
-        using(var ai=new AiAssistant(aiPath))Check(ai.Ready(QueryMode.Claude)&&ai.Options.LocalModel=="local-fixture","current Windows user can reopen credentials");
+        using(var ai=new AiAssistant(aiPath))Check(ai.Ready(QueryMode.Claude)&&ai.Options.ClaudeKey=="only-for-fixture","current Windows user can reopen credentials");
     }
     static DragEventArgs Drag(Border cell,IDataObject data,RoutedEvent kind)
     {
@@ -247,7 +245,7 @@ internal static class EquipmentChecks
         var prefs=new DesktopPreferences(Path.Combine(root,"layout.json"));var planner=new PlannerStore(Path.Combine(root,"planner.json"));
         var archive=new FolderArchive(Path.Combine(root,"archive"));var editor=new PlannerEditor(planner,prefs);
         var fpath=Path.Combine(root,"fx.json");LocalFile.Write(fpath,new ExchangeQuote{Provider="Wise",DongPerWon=19.9738m,AsOfUnix=DateTimeOffset.UtcNow.ToUnixTimeSeconds()});
-        using(var ai=new AiAssistant(Path.Combine(root,"ai.dat"),new Fake(),new Fake()))
+        using(var ai=new AiAssistant(Path.Combine(root,"ai.dat"),new Fake()))
         using(var cloud=new CloudLibrary(app.Dispatcher,root))using(var feed=new ExchangeRateFeed(fpath))
         using(var settings=new AppearanceWindow(prefs,delegate{},ai.OpenSettings,cloud,planner))
         using(var board=new DashboardView(cloud,planner,prefs,editor,archive,feed,delegate{},settings.Open,delegate{},ai:ai))

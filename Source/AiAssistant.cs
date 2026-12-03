@@ -1,7 +1,6 @@
 using System;
 using System.IO;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
@@ -10,13 +9,13 @@ using System.Threading.Tasks;
 
 namespace WorkCalendar
 {
-    internal enum QueryMode { Google, Claude, Ollama, GPT, Gemini }
+    // Keep the IDs of saved search services stable across upgrades.
+    internal enum QueryMode { Google = 0, Claude = 1, GPT = 3, Gemini = 4, WorkSearch = 5 }
     public sealed class AiOptions
     {
         public string ClaudeKey { get; set; }
         public string Workspace { get; set; }
         public string ClaudeModel { get; set; }
-        public string LocalModel { get; set; }
         public string OpenAIKey { get; set; }
         public string OpenAIModel { get; set; }
         public string GeminiKey { get; set; }
@@ -24,7 +23,6 @@ namespace WorkCalendar
         public string PreferredService { get; set; }
         public bool SkipOpenAIPreview { get; set; }
         public bool SkipGeminiPreview { get; set; }
-        public bool SkipOllamaPreview { get; set; }
         public bool ModelChosen { get; set; }
         // After the first confirmed send the person can skip the preview; each sent message still shows what went out.
         public bool SendWithoutPreview { get; set; }
@@ -35,7 +33,7 @@ namespace WorkCalendar
         internal string Model(QueryMode mode)
         {
             switch(mode) { case QueryMode.Claude: return ClaudeModel; case QueryMode.GPT: return OpenAIModel;
-                case QueryMode.Gemini: return GeminiModel; case QueryMode.Ollama: return LocalModel; default: return null; }
+                case QueryMode.Gemini: return GeminiModel; default: return null; }
         }
         internal bool SkipPreview(QueryMode mode)
         {
@@ -44,7 +42,6 @@ namespace WorkCalendar
                 case QueryMode.Claude: return SendWithoutPreview;
                 case QueryMode.GPT: return SkipOpenAIPreview;
                 case QueryMode.Gemini: return SkipGeminiPreview;
-                case QueryMode.Ollama: return SkipOllamaPreview;
                 default: return false;
             }
         }
@@ -53,7 +50,6 @@ namespace WorkCalendar
             if(mode==QueryMode.Claude) SendWithoutPreview=skip;
             else if(mode==QueryMode.GPT) SkipOpenAIPreview=skip;
             else if(mode==QueryMode.Gemini) SkipGeminiPreview=skip;
-            else if(mode==QueryMode.Ollama) SkipOllamaPreview=skip;
         }
         internal AiOptions Copy() { return (AiOptions)MemberwiseClone(); }
     }
@@ -74,18 +70,9 @@ namespace WorkCalendar
     internal sealed class AiAssistant : IDisposable
     {
         private sealed class Block { public string type { get; set; } public string text { get; set; } }
-        private sealed class Message { public string content { get; set; } }
-        private sealed class Reply { public Block[] content { get; set; } public Message message { get; set; } public string stop_reason { get; set; } public bool done { get; set; } public string done_reason { get; set; } }
-        private sealed class Model
-        {
-            public string name { get; set; }
-            public string remote_model { get; set; }
-            public string remote_host { get; set; }
-        }
-        private sealed class Inventory { public Model[] models { get; set; } }
+        private sealed class Reply { public Block[] content { get; set; } public string stop_reason { get; set; } }
         private readonly string path;
-        private readonly HttpClient remote, local;
-        private Model[] ollamaModels = new Model[0];
+        private readonly HttpClient remote;
         private AiSettingsWindow settings;
         private AiAnswerWindow answer;
         internal AiOptions Options { get; private set; }
@@ -95,13 +82,12 @@ namespace WorkCalendar
         internal event EventHandler ModeChanged;
         internal string SettingsProblem { get; private set; }
 
-        internal AiAssistant(string path, HttpMessageHandler remoteHandler = null, HttpMessageHandler localHandler = null)
+        internal AiAssistant(string path, HttpMessageHandler remoteHandler = null)
         {
             this.path = path;
             remote = new HttpClient(remoteHandler ?? new HttpClientHandler { AllowAutoRedirect = false });
-            local = new HttpClient(localHandler ?? new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false });
-            remote.Timeout = local.Timeout = TimeSpan.FromSeconds(300);
-            remote.MaxResponseContentBufferSize = local.MaxResponseContentBufferSize = 2 * 1024 * 1024;
+            remote.Timeout = TimeSpan.FromSeconds(300);
+            remote.MaxResponseContentBufferSize = 2 * 1024 * 1024;
             Options = new AiOptions();
             if (!File.Exists(path)) return;
             try
@@ -114,8 +100,14 @@ namespace WorkCalendar
                 // unless the person picked a model on purpose.
                 if (!Options.ModelChosen && (String.IsNullOrWhiteSpace(Options.ClaudeModel) || Options.ClaudeModel == AiOptions.PreviousDefault))
                     Options.ClaudeModel = AiOptions.DefaultModel;
-                QueryMode chosen;
-                if (Enum.TryParse(Options.PreferredService, out chosen) && Enum.IsDefined(typeof(QueryMode),chosen)) Mode=chosen;
+                if (!String.IsNullOrWhiteSpace(Options.PreferredService))
+                {
+                    QueryMode chosen;
+                    // A retired service may have handled private queries. Return to on-device search.
+                    Mode = Enum.TryParse(Options.PreferredService, out chosen) && Enum.IsDefined(typeof(QueryMode), chosen)
+                        ? chosen : QueryMode.WorkSearch;
+                    Options.PreferredService = Mode.ToString();
+                }
             }
             catch(Exception e)
             {
@@ -177,7 +169,7 @@ namespace WorkCalendar
         {
             if(answer == null)
             {
-                answer = new AiAnswerWindow(this, Mode == QueryMode.Google ? QueryMode.Claude : Mode);
+                answer = new AiAnswerWindow(this, Mode);
                 answer.Closed += delegate { answer = null; };
                 answer.Show();
             }
@@ -188,34 +180,7 @@ namespace WorkCalendar
 
         internal bool Ready(QueryMode mode)
         {
-            if(String.IsNullOrWhiteSpace(Options.Model(mode)))return false;
-            return mode==QueryMode.Ollama || !String.IsNullOrWhiteSpace(AiProviders.Key(Options,mode));
-        }
-
-        internal async Task<string[]> InstalledModels(CancellationToken cancel)
-        {
-            using(var response = await local.GetAsync("http://127.0.0.1:11434/api/tags",cancel))
-            {
-                if(!response.IsSuccessStatusCode)throw new PlannerInputException("Ollama의 모델 목록을 읽지 못했어요.");
-                var list = CloudJson.Read<Inventory>(await response.Content.ReadAsStringAsync());
-                ollamaModels = (list == null || list.models == null ? new Model[0] : list.models)
-                    .Where(m => m != null && !String.IsNullOrWhiteSpace(m.name)).ToArray();
-                return ollamaModels.Select(m => m.name).ToArray();
-            }
-        }
-
-        internal string OllamaRoute(string model)
-        {
-            var selected = ollamaModels.FirstOrDefault(m => m.name == model || m.name == model + ":latest");
-            if (selected == null) return "처리 위치 미확인";
-            if (!String.IsNullOrWhiteSpace(selected.remote_model) || !String.IsNullOrWhiteSpace(selected.remote_host))
-                return "원격 실행 모델";
-            return "모델 목록에 원격 표시 없음";
-        }
-
-        internal string Destination(QueryMode mode)
-        {
-            return mode == QueryMode.Ollama ? "Ollama · " + OllamaRoute(Options.LocalModel) : AiProviders.Destination(mode);
+            return !String.IsNullOrWhiteSpace(Options.Model(mode)) && !String.IsNullOrWhiteSpace(AiProviders.Key(Options, mode));
         }
 
         internal async Task<string> Query(QueryMode mode, string prompt, CancellationToken cancel)
@@ -240,26 +205,20 @@ namespace WorkCalendar
         internal string RequestBody(QueryMode mode, string system, System.Collections.Generic.IList<ChatTurn> turns, bool thorough)
         {
             if(mode==QueryMode.GPT || mode==QueryMode.Gemini) return AiProviders.Body(mode,Options.Model(mode),system,turns);
-            var messages = turns.Select(t => new System.Collections.Generic.Dictionary<string,object> { {"role", t.Role}, {"content", t.Text} }).ToList();
-            if (mode == QueryMode.Claude)
-            {
-                var body = new System.Collections.Generic.Dictionary<string,object> {
-                    {"model", Options.ClaudeModel.Trim()}, {"max_tokens", 16000}, {"messages", messages} };
-                if (!String.IsNullOrWhiteSpace(system)) body["system"] = system;
-                if (SupportsEffort(Options.ClaudeModel))
-                    body["output_config"] = new System.Collections.Generic.Dictionary<string,object> { {"effort", thorough ? "medium" : "low"} };
-                if (SupportsFallback(Options.ClaudeModel)) body["fallbacks"] = "default";
-                return CloudJson.Write(body);
-            }
-            if (!String.IsNullOrWhiteSpace(system))
-                messages.Insert(0, new System.Collections.Generic.Dictionary<string,object> { {"role","system"}, {"content",system} });
-            return CloudJson.Write(new System.Collections.Generic.Dictionary<string,object> {
-                {"model", Options.LocalModel.Trim()}, {"stream", false}, {"messages", messages} });
+            if (mode != QueryMode.Claude) throw new PlannerInputException("질문을 보낼 AI를 선택하세요.");
+            var body = new System.Collections.Generic.Dictionary<string, object> {
+                {"model", Options.ClaudeModel.Trim()}, {"max_tokens", 16000},
+                {"messages", turns.Select(t => new { role = t.Role, content = t.Text }).ToArray()} };
+            if (!String.IsNullOrWhiteSpace(system)) body["system"] = system;
+            if (SupportsEffort(Options.ClaudeModel))
+                body["output_config"] = new System.Collections.Generic.Dictionary<string,object> { {"effort", thorough ? "medium" : "low"} };
+            if (SupportsFallback(Options.ClaudeModel)) body["fallbacks"] = "default";
+            return CloudJson.Write(body);
         }
 
         internal async Task<ChatReply> Chat(QueryMode mode, string system, System.Collections.Generic.IList<ChatTurn> turns, bool thorough, CancellationToken cancel)
         {
-            if(!Ready(mode))throw new PlannerInputException(mode==QueryMode.Ollama ? "Ollama 모델을 먼저 선택하세요." : mode+" API 키와 모델을 먼저 연결하세요.");
+            if(!Ready(mode))throw new PlannerInputException(mode+" API 키와 모델을 먼저 연결하세요.");
             if(turns == null || turns.Count == 0 || turns[turns.Count-1].Role != "user")throw new PlannerInputException("보낼 질문이 없어요.");
             bool claude = mode == QueryMode.Claude;
             var json = RequestBody(mode, system, turns, thorough);
@@ -275,7 +234,7 @@ namespace WorkCalendar
                 else if(mode==QueryMode.GPT)request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",Options.OpenAIKey);
                 else if(mode==QueryMode.Gemini)request.Headers.Add("x-goog-api-key",Options.GeminiKey);
                 request.Content = new StringContent(json,Encoding.UTF8,"application/json");
-                using(var response = await (mode==QueryMode.Ollama ? local : remote).SendAsync(request,cancel))
+                using(var response = await remote.SendAsync(request,cancel))
                 {
                     var code = (int)response.StatusCode;
                     if(code == 401 || code == 403)throw new PlannerInputException("API 키, 워크스페이스 권한 및 모델 접근 권한을 확인하세요.");
@@ -286,13 +245,12 @@ namespace WorkCalendar
                     var jsonReply=await response.Content.ReadAsStringAsync();
                     if(mode==QueryMode.GPT || mode==QueryMode.Gemini)return AiProviders.Parse(mode,jsonReply);
                     var reply = CloudJson.Read<Reply>(jsonReply);
-                    if(claude && reply != null && reply.stop_reason == "refusal")
+                    if(reply != null && reply.stop_reason == "refusal")
                         throw new PlannerInputException("Claude가 이 요청에는 답하지 않았어요. 표현을 바꿔 다시 보내세요.");
-                    var text = reply == null ? "" : claude && reply.content != null ?
-                        String.Join("\n",reply.content.Where(p=>p != null && p.type=="text").Select(p=>p.text)) :
-                        !claude && reply.message != null ? reply.message.content : "";
+                    var text = reply == null || reply.content == null ? "" :
+                        String.Join("\n", reply.content.Where(p => p != null && p.type == "text").Select(p => p.text));
                     if(String.IsNullOrWhiteSpace(text))throw new PlannerInputException("서비스에서 텍스트 답변을 받지 못했어요.");
-                    var cut = claude ? reply.stop_reason == "max_tokens" : reply.done_reason == "length";
+                    var cut = reply.stop_reason == "max_tokens";
                     return new ChatReply { Text = text.Trim(), Truncated = cut };
                 }
             }
@@ -301,7 +259,7 @@ namespace WorkCalendar
         {
             if(settings != null)settings.Close();
             if(answer != null)answer.Close();
-            remote.Dispose(); local.Dispose();
+            remote.Dispose();
         }
     }
 }
