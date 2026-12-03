@@ -334,7 +334,10 @@ final class DeskStore extends SQLiteOpenHelper {
                 JSONObject row = items.getJSONObject(i);
                 String id = Agenda.required(row, "id");
                 String text = Agenda.required(row, "text");
-                long stamp = Instant.parse(Agenda.required(row, "createdUtc")).toEpochMilli();
+                long stamp =
+                        java.time.OffsetDateTime.parse(Agenda.required(row, "createdUtc"))
+                                .toInstant()
+                                .toEpochMilli();
                 if (stamp >= oldest
                         && text.length() <= 4000
                         && !removed.contains(id)

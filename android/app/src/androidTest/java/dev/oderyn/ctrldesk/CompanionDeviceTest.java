@@ -139,6 +139,9 @@ public final class CompanionDeviceTest {
                             .put("createdUtc", Instant.now().toString());
             store.storeMemos(session, new JSONArray().put(old).put(recent));
             assertEquals(1, store.memos().size());
+            recent.put("createdUtc", Instant.now().toString().replace("Z", "+00:00"));
+            store.storeMemos(session, new JSONArray().put(recent));
+            assertEquals(1, store.memos().size());
             store.removeMemo(store.memos().get(0).id);
             store.storeMemos(session, new JSONArray().put(recent));
             assertTrue(store.memos().isEmpty());
