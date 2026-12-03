@@ -75,7 +75,7 @@ namespace WorkCalendar
                     Day = PlannerStore.DayKey(weekOnly.IsChecked == true ? CalendarView.Monday(when.SelectedDate.Value) : when.SelectedDate.Value),
                     StartsAt = start.Text.Trim(), EndsAt = end.Text.Trim(), Place = place.Text.Trim(), Notes = notes.Text.Trim(),
                     EndDay = untilDay.SelectedDate.HasValue ? PlannerStore.DayKey(untilDay.SelectedDate.Value) : null,
-                    Worker = previous == null ? null : previous.Worker, ShowAsFree = free.IsChecked == true,
+                    SourcePrivate = previous != null && previous.SourcePrivate, Worker = previous == null ? null : previous.Worker, ShowAsFree = free.IsChecked == true,
                     Category = form.Category, Activity = form.Activity, Repeat = kind,
                     RepeatUntil = kind.Length > 0 && until.SelectedDate.HasValue ? PlannerStore.DayKey(until.SelectedDate.Value) : null
                 };

@@ -61,12 +61,15 @@ namespace WorkCalendar
         {
             var calendar=Ical.Net.Calendar.Load(text);
             if(calendar==null)throw new PlannerInputException("ICS 달력을 읽지 못했습니다.");
+            var sourceKey = source == "file" ? null : CalendarSource.KeyFor("ics", source);
+            var sourceName = CloudText.Label(calendar.Properties.Get<string>("X-WR-CALNAME"), "ICS 구독");
             var from=anchor.Date.AddYears(-1);var until=anchor.Date.AddYears(2);
             var result=new Dictionary<string,CalendarEntry>();
+            var privateSeries = new HashSet<string>(calendar.Events.Where(e => e.RecurrenceIdentifier == null && Private(e)).Select(e => e.Uid));
             foreach(var item in calendar.Events.Where(e=>e.RecurrenceIdentifier==null && e.RecurrenceRule==null && !e.Properties.ContainsKey("RDATE")))
             {
                 if(item.DtStart==null)continue;
-                Add(result,item,item.DtStart,item.DtEnd??item.DtStart.Add(item.EffectiveDuration),source,false);
+                Add(result,item,item.DtStart,item.DtEnd??item.DtStart.Add(item.EffectiveDuration),source,sourceKey,sourceName,false, Private(item));
             }
             var series=calendar.Events.Where(e=>e.RecurrenceRule!=null||e.Properties.ContainsKey("RDATE")||e.RecurrenceIdentifier!=null).Select(e=>e.Uid).ToArray();
             if(series.Length>0)
@@ -78,13 +81,16 @@ namespace WorkCalendar
                     var start=occurrence.Period.StartTime;
                     if(Local(start)>=until)break;
                     var item=occurrence.Source as CalendarEvent;
-                    if(item!=null && ids.Contains(item.Uid))Add(result,item,start,occurrence.Period.EffectiveEndTime,source,true);
+                    if(item!=null && ids.Contains(item.Uid))Add(result,item,start,occurrence.Period.EffectiveEndTime,source,sourceKey,sourceName,true, Private(item) || privateSeries.Contains(item.Uid));
                 }
             }
             return result.Values.OrderBy(e=>e.Start).ToArray();
         }
 
-        private static void Add(Dictionary<string,CalendarEntry> set,CalendarEvent item,CalDateTime date,CalDateTime stop,string source,bool recurring)
+        private static bool Private(CalendarEvent item)
+        { return String.Equals(item.Class,"PRIVATE",StringComparison.OrdinalIgnoreCase) || String.Equals(item.Class,"CONFIDENTIAL",StringComparison.OrdinalIgnoreCase); }
+
+        private static void Add(Dictionary<string,CalendarEntry> set,CalendarEvent item,CalDateTime date,CalDateTime stop,string source,string sourceKey,string sourceName,bool recurring,bool isPrivate)
         {
             if(String.Equals(item.Status,"CANCELLED",StringComparison.OrdinalIgnoreCase) || String.IsNullOrWhiteSpace(item.Uid))return;
             var start=Local(date);
@@ -94,7 +100,8 @@ namespace WorkCalendar
             string key=Id(source,item.Uid,recurring?identity.Value.ToString("s",CultureInfo.InvariantCulture):"");
             if(set.Count>=10000&&!set.ContainsKey(key))throw new PlannerInputException("ICS 일정이 10,000개를 넘습니다. 기간을 줄인 달력을 사용하세요.");
             var title=String.IsNullOrWhiteSpace(item.Summary)?"제목 없는 일정":item.Summary;
-            set[key]=new CalendarEntry { Id=key,Title=title,Start=start,End=end,AllDay=!date.HasTime,Calendar="ICS 구독",
+            set[key]=new CalendarEntry { Id=key,Title=title,Start=start,End=end,AllDay=!date.HasTime,Calendar=sourceName,
+                SubscriptionKey=sourceKey,SourcePrivate=isPrivate,
                 Location=item.Location,Description=item.Description,Category=WorkClassification.ForTitle(title,WorkCategory.Automatic),
                 Activity=WorkClassification.ActivityFor(title,DesignActivity.Automatic), ShowAsFree=String.Equals(item.Transparency,"TRANSPARENT",StringComparison.OrdinalIgnoreCase) };
         }
@@ -113,6 +120,8 @@ namespace WorkCalendar
         internal CalendarEntry[] Entries {get;private set;}
         internal string Status {get;private set;}
         internal bool Configured {get{return !String.IsNullOrEmpty(cache.Url);}}
+        internal CalendarSource Source { get { return !Configured ? null : new CalendarSource(CalendarSource.KeyFor("ics", cache.Url),
+            Entries.Length == 0 ? "ICS 구독" : Entries[0].Calendar, "ICS"); } }
         internal event Action Changed;
 
         internal CalendarFeed(HttpClient client,string path)
@@ -209,10 +218,16 @@ namespace WorkCalendar
                 var end=e.AllDay && e.End>e.Start?e.End.AddTicks(-1):e.End;
                 var a=new PlannerAppointment {Id=e.Id,Title=e.Title,Day=DayKey(e.Start),EndDay=end.Date>e.Start.Date?DayKey(end):null,
                     StartsAt=e.AllDay?null:e.Start.ToString("HH:mm"),EndsAt=e.AllDay?null:e.End.ToString("HH:mm"),Place=e.Location,Notes=e.Description,
-                    Category=e.Category,Activity=e.Activity,ShowAsFree=e.ShowAsFree};
+                    Category=e.Category,Activity=e.Activity,SourcePrivate=e.SourcePrivate,ShowAsFree=e.ShowAsFree};
                 ValidateAppointment(a);added.Add(a);
             }
-            if(added.Count>0)Commit(new PlannerDocument {Appointments=document.Appointments.Concat(added).ToArray(), Tasks=document.Tasks});
+            var privateIds = new HashSet<string>(entries.Where(e => e.SourcePrivate).Select(e => e.Id));
+            var updated = document.Appointments.Select(a => {
+                if (a.SourcePrivate || !privateIds.Contains(a.Id)) return a;
+                var copy = a.Copy(); copy.SourcePrivate = true; return copy;
+            }).ToArray();
+            if (added.Count > 0 || !updated.SequenceEqual(document.Appointments))
+                Commit(new PlannerDocument { Appointments=updated.Concat(added).ToArray(), Tasks=document.Tasks });
             return added.Count;
         }
     }

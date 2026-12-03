@@ -31,6 +31,7 @@ namespace WorkCalendar
         private readonly FolderArchive archive;
         private PortableBackupPanel portablePanel;
         private int selectedPage;
+        private SubscriptionPanel calendarSharing;
         private WeatherSettings weatherForm;
         private bool exiting;
 
@@ -80,6 +81,7 @@ namespace WorkCalendar
             Content=new Border { Background=Ui.Surface,BorderBrush=Ui.Line,BorderThickness=new Thickness(1),
                 CornerRadius=new CornerRadius(6),Child=body };
             preferences.Changed += OnChange;
+            if (services != null) services.Changed += OnCalendarsChanged;
             PreviewKeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Escape){e.Handled=true;Dismiss();}};
             Closing+=OnClosing;
             OpenPage(0);
@@ -99,7 +101,7 @@ namespace WorkCalendar
         private void OpenPage(int index)
         {
             if (IsVisible && weatherForm!=null && weatherForm.Edited && !weatherForm.ApplyChanges()) return;
-            weatherForm=null;
+            weatherForm=null; calendarSharing=null;
             selectedPage=index;
             pageHeading.Text=tabs[index].Content.ToString();
             layoutReset.Visibility=index==1?Visibility.Visible:Visibility.Collapsed;
@@ -310,6 +312,8 @@ namespace WorkCalendar
                 down.IsEnabled=current()>min();up.IsEnabled=current()<max(); });
         }
 
+        private void OnCalendarsChanged(object sender, EventArgs args) { if (calendarSharing != null) calendarSharing.Refresh(); }
+
         private void ConnectionsPage()
         {
             var tools=Section("연결할 서비스");
@@ -318,6 +322,8 @@ namespace WorkCalendar
             if(ai!=null)tools.Children.Add(Ui.Button("AI 서비스 설정…",delegate {Dismiss();ai();},Ui.Raised));
             tools.Children.Add(Ui.Button("날씨 지역 설정…",delegate {OpenPage(3);},null,Ui.Accent));
             if(services==null || planner==null)return;
+            calendarSharing = new SubscriptionPanel(services);
+            Section("구독 달력 공유 범위").Children.Add(calendarSharing);
             var subscriptions=Section("다른 달력 구독");
             var address=CalculatorUi.Input("ICS 구독 주소","");
             subscriptions.Children.Add(CalculatorUi.Field("ICS 주소 (https 또는 webcal)",address));
@@ -487,6 +493,6 @@ namespace WorkCalendar
         private void SetMessage(bool valid){message.Text=valid?"":"설정 저장 실패";}
         private void Dismiss(){Keyboard.ClearFocus();SavePending();Hide();}
         private void OnClosing(object sender,CancelEventArgs e){if(!exiting){e.Cancel=true;Dismiss();}}
-        public void Dispose(){exiting=true;SavePending();preferences.Changed-=OnChange;if(IsLoaded)Close();}
+        public void Dispose(){exiting=true;SavePending();preferences.Changed-=OnChange;if(services!=null)services.Changed-=OnCalendarsChanged;if(IsLoaded)Close();}
     }
 }

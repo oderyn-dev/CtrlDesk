@@ -44,6 +44,14 @@ namespace WorkCalendar
         }
 
         // Items starting within the lead time, or that started moments ago because a tick ran late, which were not announced yet.
+        private static CalendarEntry ForNotification(CalendarEntry entry, CalendarAudience view)
+        {
+            if (view == CalendarAudience.All && (entry.SourcePrivate ||
+                entry.SubscriptionKey != null && entry.SubscriptionView == SubscriptionView.Unsorted))
+                return CalendarVisibility.ForView(entry, CalendarAudience.Work);
+            return CalendarVisibility.ForView(entry, view);
+        }
+
         internal static CalendarEntry[] Due(IEnumerable<CalendarEntry> items, DateTime now, int lead,
             ICollection<string> announced, CalendarAudience view = CalendarAudience.All)
         {
@@ -54,7 +62,7 @@ namespace WorkCalendar
             {
                 var key = Key(item);
                 if (announced.Contains(key)) continue;
-                var visible = CalendarVisibility.ForView(item, view);
+                var visible = ForNotification(item, view);
                 if (visible == null) continue;
                 announced.Add(key);
                 due.Add(visible);
@@ -80,7 +88,7 @@ namespace WorkCalendar
         {
             var day = now.Date;
             var appointments = events.Where(e => e != null && e.OccursOn(day) && !e.IsTask && !(e.IsLocal && e.Category == WorkCategory.Note));
-            var today = CalendarVisibility.Grid(appointments, view).OrderBy(e => e.AllDay ? 0 : 1).ThenBy(e => e.Start).ToArray();
+            var today = appointments.Select(e => ForNotification(e, view)).Where(e => e != null).OrderBy(e => e.AllDay ? 0 : 1).ThenBy(e => e.Start).ToArray();
             var lines = new List<string>();
             if (today.Length == 0) lines.Add("오늘 일정 없음");
             else
@@ -117,7 +125,7 @@ namespace WorkCalendar
         {
             if (length <= TimeSpan.Zero || length > DayEnd - DayStart) return null;
             var busy = events.Where(e => !e.ShowAsFree && (Reminders.Timed(e) || e.AllDay && !e.WeekOnly && !e.IsTask &&
-                e.Category != WorkCategory.Note && e.Activity == DesignActivity.Commission)).Select(e => new Busy { Start = e.Start, End = e.End > e.Start ? e.End : e.Start + Assumed })
+                (e.SubscriptionKey != null || e.Category != WorkCategory.Note && e.Activity == DesignActivity.Commission))).Select(e => new Busy { Start = e.Start, End = e.End > e.Start ? e.End : e.Start + Assumed })
                 .Where(b => b.End > from).OrderBy(b => b.Start).ToArray();
             var last = deadline ?? from.Date.AddDays(14) + DayEnd;
             var start = RoundUp(from);

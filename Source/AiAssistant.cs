@@ -59,6 +59,7 @@ namespace WorkCalendar
         internal string Role;
         internal string Text;
         internal string Display;
+        internal bool IncludesSubscriptions;
     }
 
     internal sealed class ChatReply

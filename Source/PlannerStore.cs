@@ -33,6 +33,7 @@ namespace WorkCalendar
         public string EndDay { get; set; }
         public string[] ExcludedDays { get; set; }
         public string Worker { get; set; }
+        public bool SourcePrivate { get; set; }
         public bool ShowAsFree { get; set; }
         internal PlannerAppointment Copy() { return (PlannerAppointment)MemberwiseClone(); }
 
@@ -54,7 +55,7 @@ namespace WorkCalendar
                 Id = Id, Title = Title, Calendar = "내 일정", Start = start, End = end,
                 AllDay = !startsAt.HasValue, IsLocal = true, WeekOnly = WeekOnly, Location = Place, Description = Notes,
                 Category = WorkClassification.ForTitle(Title, Category), Activity = WorkClassification.ActivityFor(Title, Activity),
-                Worker = Worker, ShowAsFree = ShowAsFree
+                Worker = Worker, ShowAsFree = ShowAsFree, SourcePrivate = SourcePrivate
             };
         }
     }
@@ -449,7 +450,7 @@ namespace WorkCalendar
                     Id = RecurringPlan.OccurrenceId(item.Id, date), Title = entry.Title, Calendar = entry.Calendar,
                     Start = entry.Start + shift, End = shift <= DateTime.MaxValue - entry.End ? entry.End + shift : DateTime.MaxValue,
                     AllDay = entry.AllDay, IsLocal = true, Location = entry.Location, Description = description, Color = entry.Color,
-                    Category = entry.Category, Activity = entry.Activity, Worker = entry.Worker, ShowAsFree = entry.ShowAsFree
+                    Category = entry.Category, Activity = entry.Activity, Worker = entry.Worker, ShowAsFree = entry.ShowAsFree, SourcePrivate = entry.SourcePrivate
                 };
             }
         }

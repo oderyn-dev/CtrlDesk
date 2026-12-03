@@ -15,6 +15,8 @@ namespace WorkCalendar
     {
         private readonly HttpClient http;
 
+        internal CalendarSource[] Sources { get; private set; }
+
         internal CloudApi(HttpClient http) { this.http = http; }
 
         internal async Task<CalendarEntry[]> ReadGoogle(string token, DateTime from, DateTime until, CancellationToken cancel)
@@ -36,6 +38,7 @@ namespace WorkCalendar
             var events = new Dictionary<string, CalendarEntry>(StringComparer.Ordinal);
             foreach (var calendar in calendars)
             {
+                var key = CalendarSource.KeyFor("google", calendar.id);
                 page = null;
                 var eventPages = new HashSet<string>(StringComparer.Ordinal);
                 do
@@ -43,7 +46,7 @@ namespace WorkCalendar
                     var url = "https://www.googleapis.com/calendar/v3/calendars/" + Escape(calendar.id) + "/events" +
                         "?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin=" + Escape(WireDate(from)) +
                         "&timeMax=" + Escape(WireDate(until)) +
-                        "&fields=nextPageToken,items(id,status,summary,description,location,transparency,attendees(self,responseStatus),start(date,dateTime),end(date,dateTime))" +
+                        "&fields=nextPageToken,items(id,status,summary,description,location,visibility,transparency,attendees(self,responseStatus),start(date,dateTime),end(date,dateTime))" +
                         PageParameter(page);
                     var result = await Get<GoogleEventPage>(url, token, cancel).ConfigureAwait(false);
                     foreach (var item in result.items ?? new GoogleEvent[0])
@@ -57,6 +60,7 @@ namespace WorkCalendar
                         var id = calendar.id + "\n" + item.id;
                         events[id] = new CalendarEntry
                         {
+                            SubscriptionKey = key, SourcePrivate = item.visibility == "private" || item.visibility == "confidential",
                             Id = id, Calendar = CloudText.Label(calendar.summaryOverride, CloudText.Label(calendar.summary, "Google Calendar")),
                             Title = CloudText.Label(item.summary, "(제목 없는 일정)"),
                             Activity = WorkClassification.ActivityFor(item.summary, DesignActivity.Automatic),
@@ -69,6 +73,8 @@ namespace WorkCalendar
                     page = CheckPage(result.nextPageToken, eventPages);
                 } while (!String.IsNullOrEmpty(page));
             }
+            Sources = calendars.Select(c => new CalendarSource(CalendarSource.KeyFor("google", c.id),
+                CloudText.Label(c.summaryOverride, CloudText.Label(c.summary, "Google Calendar")), "Google", c.id)).ToArray();
             return events.Values.OrderBy(item => item.Start).ToArray();
         }
 
@@ -136,6 +142,7 @@ namespace WorkCalendar
         {
             public string id { get; set; }
             public string status { get; set; }
+            public string visibility { get; set; }
             public string transparency { get; set; }
             public GoogleAttendee[] attendees { get; set; }
             public string summary { get; set; }

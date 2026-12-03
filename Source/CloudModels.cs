@@ -10,6 +10,11 @@ namespace WorkCalendar
         internal string Id;
         internal string Title;
         internal string Calendar;
+        internal string SubscriptionKey;
+        internal SubscriptionView SubscriptionView;
+        internal CalendarAttachment Attachment;
+        internal bool SourcePrivate, ExcludeFromAI;
+        internal CalendarEntry Copy() { return (CalendarEntry)MemberwiseClone(); }
         internal string Description;
         internal string Location;
         internal DateTime Start;

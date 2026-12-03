@@ -52,11 +52,11 @@ namespace WorkCalendar
                 var from = entry.Start < start ? start : entry.Start;
                 var until = entry.End < entry.Start ? entry.Start : entry.End;
                 if (until > end) until = end;
-                var inView = Includes(view, entry.Activity);
+                var inView = Details(view, entry);
                 DateTime? sharedUntil = null;
                 foreach (var other in active)
                 {
-                    if (!inView && !Includes(view, other.Activity)) continue;
+                    if (!inView && !Details(view, other)) continue;
                     if (!String.IsNullOrEmpty(entry.Id) && entry.Id == other.Id && entry.Start == other.Start) continue;
                     var otherEnd = other.End < other.Start ? other.Start : other.End;
                     var sharedEnd = otherEnd < until ? otherEnd : until;
@@ -72,13 +72,22 @@ namespace WorkCalendar
             }
             return periods.Select(p => CalendarEntry.TimeRangeOn(day, p.Start, p.End)).ToArray();
         }
+        internal static bool Details(CalendarAudience view, CalendarEntry entry)
+        {
+            if (view == CalendarAudience.All) return true;
+            if (entry.SourcePrivate) return view == CalendarAudience.Life;
+            if (String.IsNullOrEmpty(entry.SubscriptionKey)) return Includes(view, entry.Activity);
+            return view == CalendarAudience.Work ? entry.SubscriptionView == SubscriptionView.Work && !Personal(entry.Activity) :
+                entry.SubscriptionView == SubscriptionView.Life || Personal(entry.Activity);
+        }
+
         internal static CalendarEntry ForView(CalendarEntry entry, CalendarAudience view)
         {
-            if (Includes(view, entry.Activity)) return entry;
+            if (Details(view, entry)) return entry;
             if (view != CalendarAudience.Work || entry.IsTask || entry.WeekOnly || entry.ShowAsFree) return null;
             return new CalendarEntry
             {
-                Id = "busy-" + entry.Id, Title = "개인 일정 · 바쁨", Start = entry.Start, End = entry.End,
+                Id = entry.Id == null ? null : CalendarSource.KeyFor("busy", entry.Id), Title = "개인 일정 · 바쁨", Start = entry.Start, End = entry.End,
                 AllDay = entry.AllDay, IsBusyPlaceholder = true, Category = WorkCategory.Schedule
             };
         }

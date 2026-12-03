@@ -84,6 +84,7 @@ namespace WorkCalendar
         private int rowCapacity = 3;
         private int eventTextSize;
         internal Func<DateTime, string[]> ConflictTimesOn;
+        internal Action<CalendarEntry, bool> SetEventExclusion;
         private double DayBarHeight { get { return Math.Max(29, eventTextSize + 17); } }
         private double EventHeight { get { return eventTextSize + 10; } }
         internal DateTime SelectedDay { get; private set; }
@@ -876,8 +877,14 @@ namespace WorkCalendar
             AutomationProperties.SetName(button, (string)button.ToolTip);
             var menu = Ui.Menu();
             menu.Items.Add(Ui.MenuAction(EditLabel(entry), delegate { if (EditEntry != null) EditEntry(entry); else openEvent(entry); }));
-            if (!entry.IsTask && entry.ReviewMeetingId == null && OpenWorkspace != null)
+            if (!entry.IsTask && entry.ReviewMeetingId == null && OpenWorkspace != null && CalendarVisibility.Details(CalendarAudience.Work, entry))
                 menu.Items.Add(Ui.MenuAction("회의 자료·회신 열기", delegate { OpenWorkspace("회의·회신", entry.Start.Date, entry.Id); }));
+            if (entry.SubscriptionKey != null && SetEventExclusion != null)
+            {
+                var exclude = Ui.MenuAction("이 일정은 AI 첨부에서 제외", delegate { SetEventExclusion(entry, !entry.ExcludeFromAI); });
+                exclude.IsCheckable = true; exclude.IsChecked = entry.ExcludeFromAI;
+                menu.Items.Add(exclude);
+            }
             if (entry.IsLocal && !entry.IsTask && MoveEntry != null) EnableEntryDrag(button, entry);
             menu.Items.Add(Ui.MenuAction(FolderMenuLabel(), delegate { OpenFolders(day); }));
             if (entry.IsLocal && setColor != null) menu.Items.Add(ColorRow(entry, menu));

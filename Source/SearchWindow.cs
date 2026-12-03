@@ -194,6 +194,7 @@ namespace WorkCalendar
         }
 
         private CalendarAudience displayedAudience;
+        private int displayedDisclosureVersion;
         private void OnLayoutChanged(object sender, EventArgs args)
         {
             if (IsVisible) FitWindow();
@@ -228,8 +229,9 @@ namespace WorkCalendar
         {
             searchTimer.Stop();
             CancelSearch();
-            if (displayedAudience != preferences.Size.Audience)
+            if (displayedAudience != preferences.Size.Audience || displayedDisclosureVersion != cloud.DisclosureVersion)
             {
+                displayedDisclosureVersion = cloud.DisclosureVersion;
                 displayedAudience = preferences.Size.Audience;
                 ShowEmpty("");
             }
@@ -247,7 +249,7 @@ namespace WorkCalendar
             var view=preferences.Size.Audience;
             var phrase = query.Text;
             var local = LocalEvents != null ? LocalEvents(phrase) : UnifiedSearch.LocalEvents(planner, phrase, DateTime.Today, DateTime.Today);
-            var events = local.Concat(cloud.Events).Where(e => CalendarVisibility.Includes(view, e.Activity)).ToArray();
+            var events = local.Concat(cloud.Events).Where(e => CalendarVisibility.Details(view, e)).ToArray();
             var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
             var source = filter;
             var meetings=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetingsFor(cloud.Events);

@@ -87,6 +87,10 @@ namespace WorkCalendar
             calendar = new CalendarView(cloud.SetVisibleMonth, day => editor.Appointment(day),
                 (date,text)=>planner.AddQuickAppointment(date,text,DefaultActivity), OpenEvent, search, showAppearance, showCalculator, preferences, archive, planner.RenameMemo, ai, planner.SetColor);
             calendar.ReadRange = GridEntries;
+            calendar.SetEventExclusion = delegate(CalendarEntry entry, bool exclude) {
+                try { cloud.SetEventExclusion(entry, exclude); }
+                catch (Exception e) { calendar.ShowNotice(e.Message); }
+            };
             calendar.AttachWorkspace(OpenWorkspace, EditEntry, MoveEntry, delegate {
                 try { planner.Undo(); calendar.ShowNotice("최근 변경을 되돌렸습니다."); }
                 catch (IOException) { calendar.ShowNotice("되돌리기를 저장하지 못했습니다."); }
@@ -204,7 +208,7 @@ namespace WorkCalendar
             var first = CalendarView.Monday(agendaDay);
             var last = first.AddDays(13);
             var entries = planner.EventsBetween(first, last).Concat(cloud.Events.Where(e => e.InPeriod(first, last)))
-                .Where(e => CalendarVisibility.Includes(preferences.Size.Audience, e.Activity)).ToArray();
+                .Where(e => CalendarVisibility.Details(preferences.Size.Audience, e)).ToArray();
             agenda.Refresh(entries, agendaDay);
             nextMeetings.Refresh(entries, agendaDay);
         }
@@ -249,7 +253,7 @@ namespace WorkCalendar
 
         private bool IsMeeting(CalendarEntry entry)
         {
-            return !entry.IsBusyPlaceholder && !CalendarVisibility.Personal(entry.Activity) && !entry.IsTask && (WorkClassification.ForTitle(entry.Title,entry.Category) == WorkCategory.Meeting ||
+            return !entry.IsBusyPlaceholder && CalendarVisibility.Details(CalendarAudience.Work, entry) && !entry.IsTask && (WorkClassification.ForTitle(entry.Title,entry.Category) == WorkCategory.Meeting ||
                 entry.Activity == DesignActivity.CustomerMeeting || planner.Meetings.Any(m => m.EventId == entry.Id));
         }
 
@@ -395,8 +399,8 @@ namespace WorkCalendar
             detailDate=null; pickingTask=null;
             if(String.IsNullOrWhiteSpace(query)){ShowOverview();return;}
             var request = new CancellationTokenSource(); findRequest=request;
-            var view=preferences.Size.Audience;
-            var events=SearchLocalEvents(query).Concat(cloud.Events).Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
+            var view = preferences.Size.Audience == CalendarAudience.All ? CalendarAudience.Work : preferences.Size.Audience;
+            var events=SearchLocalEvents(query).Concat(cloud.Events).Where(e=>CalendarVisibility.Details(view,e)).ToArray();
             var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
             var records=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetingsFor(cloud.Events);
             var rail=new DockPanel();var head=new DockPanel();

@@ -49,7 +49,7 @@ namespace WorkCalendar
 
         private CancellationTokenSource active;
         private ChatTurn pending;
-        private string previewModel;
+        private string previewModel, preparedMeetingId;
 
         private static readonly ControlTemplate Pill = (ControlTemplate)XamlReader.Parse(
             @"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='CheckBox'>
@@ -231,6 +231,7 @@ namespace WorkCalendar
             task.Changed += delegate { ClosePreview(); SetMode(); SetPrompt(); UpdateScopeLabel(); };
             provider.Changed += delegate { SwitchProvider(); };
             service.ModeChanged += OnServiceMode;
+            if (service.Calendars != null) service.Calendars.DisclosureChanged += OnDisclosureChanged;
             SetMode(); SetPrompt();
             RoutedEventHandler scopeChanged = delegate { UpdateScopeLabel(); };
             foreach (var option in new[] { thisWeek, nextWeek, openTasks })
@@ -240,12 +241,33 @@ namespace WorkCalendar
             }
             UpdateScopeLabel();
             Loaded += delegate { question.Focus(); };
-            Closed += delegate { service.ModeChanged -= OnServiceMode; if (active != null) { active.Cancel(); active = null; } };
+            Closed += delegate { if (service.Calendars != null) service.Calendars.DisclosureChanged -= OnDisclosureChanged; service.ModeChanged -= OnServiceMode; if (active != null) { active.Cancel(); active = null; } };
         }
 
         private QueryMode Provider { get { return AiProviders.Choices[provider.Selected]; } }
         private bool Review { get { return task.Selected == 1; } }
         private string ModelName { get { return service.Options.Model(Provider); } }
+
+        private void OnDisclosureChanged()
+        {
+            bool affected = history.Any(t => t.IncludesSubscriptions);
+            bool draftChanged = preparedMeetingId != null && !SubscriptionPolicy.SharesDetails(PreparedMeeting());
+            if (draftChanged) preparedMeetingId = null;
+            foreach (var conversation in conversations.Values)
+                if (conversation.Turns.Any(t => t.IncludesSubscriptions)) conversation.Turns.Clear();
+            if (affected)
+            {
+                if (active != null) active.Cancel();
+                history.Clear();
+            }
+            if ((pending != null && pending.IncludesSubscriptions) || (affected && pending != null))
+            { ClosePreview(); affected = true; }
+            if (affected || draftChanged)
+            {
+                UpdateScopeLabel();
+                Say("달력 공유 범위가 바뀌었습니다. 현재 설정으로 다시 보내기를 누르세요.", true);
+            }
+        }
 
         private void OnServiceMode(object sender,EventArgs e)
         {
@@ -257,6 +279,7 @@ namespace WorkCalendar
         {
             if(Provider==currentProvider)return;
             ClosePreview();
+            preparedMeetingId = null;
             conversations[currentProvider]=new Conversation {Turns=history,Messages=transcript.Children.Cast<UIElement>().Where(x=>x!=empty).ToArray(),
                 Draft=question.Text,Document=document.Text};
             Conversation prior;
@@ -280,6 +303,7 @@ namespace WorkCalendar
             var scopes = new List<string>();
             if (!Review)
             {
+                if (preparedMeetingId != null) scopes.Add("선택한 회의");
                 if (thisWeek.IsChecked == true) scopes.Add("이번 주");
                 if (nextWeek.IsChecked == true) scopes.Add("다음 주");
                 if (openTasks.IsChecked == true) scopes.Add("할 일");
@@ -364,14 +388,25 @@ namespace WorkCalendar
         private void Reset()
         {
             if (active != null) { active.Cancel(); active = null; }
+            preparedMeetingId = null;
             provider.IsEnabled=task.IsEnabled=true; history.Clear(); ClosePreview();
             transcript.Children.Clear(); transcript.Children.Add(empty);
             send.Visibility = Visibility.Visible; stop.Visibility = Visibility.Collapsed;
             SetPrompt(); UpdateScopeLabel(); question.Focus();
         }
 
-        internal void Prepare(string draft)
+        private CalendarEntry PreparedMeeting()
         {
+            return service.Calendars == null || preparedMeetingId == null ? null :
+                service.Calendars.Events.FirstOrDefault(e => e.Id == preparedMeetingId);
+        }
+
+        internal void Prepare(string draft, string meetingId = null)
+        {
+            ClosePreview();
+            task.Selected = 0;
+            preparedMeetingId = meetingId;
+            UpdateScopeLabel();
             if (!String.IsNullOrWhiteSpace(question.Text)) question.AppendText("\n\n");
             question.AppendText(draft);
             question.CaretIndex = question.Text.Length;
@@ -390,11 +425,20 @@ namespace WorkCalendar
             var request = review ? AssistantContext.ReviewRequest(document.Text, prompt) : prompt.Trim();
             var context = AssistantContext.Build(service.Planner, DateTime.Today, review ? AssistantScope.None : Scopes,
                 service.Calendars == null ? null : service.Calendars.Events);
+            bool attachMeeting = !review && preparedMeetingId != null;
+            if (attachMeeting)
+            {
+                var meeting = PreparedMeeting();
+                if (!SubscriptionPolicy.SharesDetails(meeting))
+                { preparedMeetingId = null; UpdateScopeLabel(); Say("회의 공유 범위가 바뀌었습니다. 보낼 내용을 다시 확인하세요.", true); return; }
+                context = (context + "\n\n선택한 회의\n" + UnifiedSearch.Join(meeting.DateLabel, meeting.Title, meeting.Location)).Trim();
+            }
             var turn = new ChatTurn { Role = "user", Text = AssistantContext.Compose(request, context),
+                IncludesSubscriptions = attachMeeting || !review && service.Calendars != null && (Scopes & (AssistantScope.ThisWeek | AssistantScope.NextWeek)) != 0,
                 Display = review ? "문서 검토 요청" + (String.IsNullOrWhiteSpace(prompt) ? "" : " · " + prompt.Trim()) + "\n(문서 " + document.Text.Trim().Length.ToString("N0") + "자)" : prompt.Trim() };
             if (history.Sum(t => t.Text.Length) + turn.Text.Length > AssistantContext.MaxConversation)
             { Say("대화가 너무 길어졌어요. 오른쪽 위 새 대화로 다시 시작하세요.", true); return; }
-            if (!service.Options.SkipPreview(mode) || review || Scopes != AssistantScope.None || history.Any(t => t.Text != t.Display))
+            if (!service.Options.SkipPreview(mode) || review || turn.IncludesSubscriptions || Scopes != AssistantScope.None || history.Any(t => t.Text != t.Display))
             {
                 ShowPreview(turn);
                 return;
@@ -447,6 +491,7 @@ namespace WorkCalendar
             history.Add(turn);
             var bubble = Sent(turn);
             transcript.Children.Add(bubble);
+            var submittedMeeting = preparedMeetingId;
             var submittedQuestion = question.Text;
             var submittedDocument = Review ? document.Text : null;
             var token = new CancellationTokenSource(); active = token; provider.IsEnabled=task.IsEnabled=false;
@@ -462,7 +507,12 @@ namespace WorkCalendar
             {
                 var reply = await service.Chat(mode, AssistantContext.SystemPrompt(DateTime.Now), history.ToArray(), Review, token.Token);
                 if (active != token) return;
-                if (question.Text == submittedQuestion) question.Clear();
+                token.Token.ThrowIfCancellationRequested();
+                if (question.Text == submittedQuestion)
+                {
+                    question.Clear();
+                    if (!Review && preparedMeetingId == submittedMeeting) preparedMeetingId = null;
+                }
                 if (submittedDocument != null && document.Text == submittedDocument) document.Clear();
                 history.Add(new ChatTurn { Role = "assistant", Text = reply.Text, Display = reply.Text });
                 var answer = AssistantContext.Read(reply.Text);

@@ -23,6 +23,11 @@ namespace WorkCalendar
         private DateTime googleFrom, googleUntil;
         private CalendarEntry[] googleEntries = new CalendarEntry[0];
         internal readonly CalendarFeed Feed;
+        internal readonly SubscriptionPolicy Policy;
+        internal CalendarSource[] Sources { get; private set; }
+        private CalendarSource[] googleSources = new CalendarSource[0];
+        internal int DisclosureVersion { get; private set; }
+        internal event Action DisclosureChanged;
 
         internal event EventHandler Changed;
         internal GoogleConnection Google { get; private set; }
@@ -41,7 +46,8 @@ namespace WorkCalendar
             api = new CloudApi(http);
             Google = Load();
             Feed = new CalendarFeed(http, Path.Combine(Path.GetDirectoryName(path), "ics-feed.dat"));
-            Events = Feed.Entries;
+            Policy = new SubscriptionPolicy(Path.Combine(Path.GetDirectoryName(path), "calendar-sharing.json"));
+            PublishEvents();
             Feed.Changed += OnFeedChanged;
             timer = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromMinutes(15) };
             timer.Tick += async delegate { await Refresh(); };
@@ -53,8 +59,53 @@ namespace WorkCalendar
 
         private void OnFeedChanged()
         {
-            Events = googleEntries.Concat(Feed.Entries).ToArray();
+            PublishEvents();
             NotifyChanged();
+        }
+
+        private void PublishEvents(bool policyChanged = false)
+        {
+            var feed = Feed.Source;
+            var calendars = googleSources.Concat(feed == null ? new CalendarSource[0] : new[] { feed });
+            Sources = calendars.GroupBy(c => c.Key, StringComparer.Ordinal).Select(g => g.First()).OrderBy(c => c.Name).ToArray();
+            var updated = googleEntries.Concat(Feed.Entries).Select(Policy.Apply).ToArray();
+            // A removed or tightened source also invalidates already composed calendar attachments.
+            if (!policyChanged && Events != null)
+            {
+                var lookup = updated.Where(e => e.SubscriptionKey != null).ToDictionary(e => e.Id, StringComparer.Ordinal);
+                policyChanged = Events.Any(old => {
+                    if (old.SubscriptionKey == null) return false;
+                    bool work = CalendarVisibility.Details(CalendarAudience.Work, old);
+                    var shared = SubscriptionPolicy.ForAI(old);
+                    if (!work && shared == null) return false;
+                    CalendarEntry next;
+                    if (!lookup.TryGetValue(old.Id, out next)) return true;
+                    if (work && !CalendarVisibility.Details(CalendarAudience.Work, next)) return true;
+                    if (shared == null) return false;
+                    var updatedShare = SubscriptionPolicy.ForAI(next);
+                    return updatedShare == null || shared.Title != updatedShare.Title || shared.Location != updatedShare.Location;
+                });
+            }
+            Events = updated;
+            if (policyChanged) { DisclosureVersion++; if (DisclosureChanged != null) DisclosureChanged(); }
+        }
+
+        internal void SetSubscription(string key, SubscriptionView view, CalendarAttachment attachment)
+        {
+            if (!Sources.Any(c => c.Key == key)) throw new PlannerInputException("연결된 달력을 다시 선택하세요.");
+            Policy.Set(key, view, attachment); PublishEvents(true); NotifyChanged();
+        }
+
+        internal void SetEventExclusion(CalendarEntry entry, bool exclude)
+        {
+            if (!Events.Any(e => e.Id == entry.Id && e.SubscriptionKey != null && e.SubscriptionKey == entry.SubscriptionKey))
+                throw new PlannerInputException("구독 일정이 바뀌었습니다. 달력에서 다시 열어 주세요.");
+            Policy.Exclude(entry, exclude); PublishEvents(true); NotifyChanged();
+        }
+
+        internal void SetGoogleEntries(CalendarEntry[] events, CalendarSource[] sources)
+        {
+            googleEntries = events; googleSources = sources ?? new CalendarSource[0]; PublishEvents();
         }
 
         internal async void SetVisibleMonth(DateTime month)
@@ -174,8 +225,7 @@ namespace WorkCalendar
             var until = visibleUntil > baseUntil ? visibleUntil : baseUntil;
             var result = await api.ReadGoogle(token, from, until, cancel);
             cancel.ThrowIfCancellationRequested();
-            googleEntries = result;
-            Events = googleEntries.Concat(Feed.Entries).ToArray();
+            SetGoogleEntries(result, api.Sources);
             googleFrom = from;
             googleUntil = until;
         }
@@ -188,8 +238,7 @@ namespace WorkCalendar
         private void ClearRecords()
         {
             Google.SyncedAt = null;
-            googleEntries = new CalendarEntry[0];
-            Events = Feed.Entries;
+            SetGoogleEntries(new CalendarEntry[0], new CalendarSource[0]);
             googleFrom = googleUntil = default(DateTime);
         }
 

@@ -60,9 +60,22 @@ namespace WorkCalendar
         internal MeetingRecord[] WorkMeetings { get { return WorkMeetingsFor(null); } }
         internal MeetingRecord[] WorkMeetingsFor(IEnumerable<CalendarEntry> external)
         {
-            var personal = new HashSet<string>(document.Appointments.Where(a => CalendarVisibility.Personal(a.Activity)).Select(a => a.Id));
-            if (external != null) personal.UnionWith(external.Where(e => CalendarVisibility.Personal(e.Activity)).Select(e => e.Id));
-            return Meetings.Where(m => !personal.Contains(m.EventId) && !personal.Contains(RecurringPlan.SeriesId(m.EventId))).ToArray();
+            var personal = new HashSet<string>(document.Appointments.Where(a => a.SourcePrivate || CalendarVisibility.Personal(a.Activity)).Select(a => a.Id));
+            var local = new HashSet<string>(document.Appointments.Select(a => a.Id));
+            var allowed = new HashSet<string>((external ?? new CalendarEntry[0])
+                .Where(e => CalendarVisibility.Details(CalendarAudience.Work, e)).Select(e => e.Id));
+            if (external != null) personal.UnionWith(external.Where(e => !CalendarVisibility.Details(CalendarAudience.Work, e)).Select(e => e.Id));
+            return Meetings.Where(m => {
+                if (String.IsNullOrEmpty(m.EventId)) return false;
+                var series = RecurringPlan.SeriesId(m.EventId);
+                if (personal.Contains(m.EventId) || personal.Contains(series)) return false;
+                return local.Contains(m.EventId) || !IsSubscriptionRecord(m.EventId) || allowed.Contains(m.EventId);
+            }).ToArray();
+        }
+
+        internal static bool IsSubscriptionRecord(string id)
+        {
+            return id != null && (id.IndexOf('\n') >= 0 || id.StartsWith("ics-", StringComparison.Ordinal));
         }
 
         internal MeetingRecord Meeting(CalendarEntry entry)

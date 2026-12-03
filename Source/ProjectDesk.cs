@@ -33,6 +33,7 @@ namespace WorkCalendar
         private Button saveMeetingButton;
         private static readonly RoutedCommand SaveMeetingCommand = new RoutedCommand();
         private bool dirty, filing;
+        private TextBox newMeetingTitle;
         internal ProjectDesk(PlannerStore store, CloudLibrary calendars, FolderArchive files, AiAssistant assistant, Action<DateTime> calendar)
         {
             planner = store; cloud = calendars; archive = files; ai = assistant; returnToDay = calendar;
@@ -54,8 +55,25 @@ namespace WorkCalendar
             main.Children.Add(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Content = main;
             planner.Changed += OnPlannerChanged;
-            Closed += delegate { planner.Changed -= OnPlannerChanged; };
+            cloud.DisclosureChanged += OnDisclosureChanged;
+            Closed += delegate { planner.Changed -= OnPlannerChanged; cloud.DisclosureChanged -= OnDisclosureChanged; };
             Closing += delegate(object sender, CancelEventArgs e) { if (!MayLeave()) e.Cancel = true; };
+        }
+
+        private void OnDisclosureChanged()
+        {
+            if (!IsVisible) return;
+            if (meetingId == null)
+            {
+                if (section == "자료 이력") return;
+                string draft = newMeetingTitle == null ? null : newMeetingTitle.Text;
+                Render();
+                if (draft != null && newMeetingTitle != null) newMeetingTitle.Text = draft;
+                return;
+            }
+            if (PlannerStore.IsSubscriptionRecord(meetingId) && planner.Appointment(meetingId) == null &&
+                !cloud.Events.Any(e => e.Id == meetingId && CalendarVisibility.Details(CalendarAudience.Work, e)) && MayLeave())
+            { meetingId = null; section = "회의록"; Render(); }
         }
 
         private void OnPlannerChanged(object sender, EventArgs args)
@@ -80,6 +98,7 @@ namespace WorkCalendar
 
         private void Render()
         {
+            newMeetingTitle = null;
             page.Children.Clear(); tabs.Children.Clear(); status.Text = ""; status.Foreground = Ui.Warning; dirty = false; saveDraft = null; saveMeetingButton = null;
             bool minutes = section == "회의록" && meetingId != null;
             Title = minutes ? "CtrlDesk · 회의록" : "CtrlDesk · 업무";
@@ -145,7 +164,7 @@ namespace WorkCalendar
                 if (original < first || original > last)
                     local = local.Concat(planner.EventsBetween(original, original).Where(e => e.Id == meetingId));
             }
-            var all = local.Concat(cloud.Events.Where(e => e.Id == meetingId || e.InPeriod(first, last))).Where(e=>!CalendarVisibility.Personal(e.Activity)).Where(e => WorkClassification.ForTitle(e.Title,e.Category) == WorkCategory.Meeting || e.Activity == DesignActivity.CustomerMeeting ||
+            var all = local.Concat(cloud.Events.Where(e => e.Id == meetingId || e.InPeriod(first, last))).Where(e=>CalendarVisibility.Details(CalendarAudience.Work, e)).Where(e => WorkClassification.ForTitle(e.Title,e.Category) == WorkCategory.Meeting || e.Activity == DesignActivity.CustomerMeeting ||
                 e.Id == meetingId || records.Any(m => m.EventId == e.Id)).ToList();
             foreach (var record in records.Where(r => (r.EventId == meetingId || r.Day != null && r.Day.StartsWith(first.ToString("yyyy-MM"), StringComparison.Ordinal)) &&
                 all.All(e => e.Id != r.EventId)))
@@ -154,7 +173,7 @@ namespace WorkCalendar
             if (selected == null)
             {
                 Heading(day.ToString("yyyy년 M월") + " 회의록");
-                var add = Field("회의 제목");
+                var add = newMeetingTitle = Field("회의 제목");
                 page.Children.Add(ActionButton(day.ToString("M월 d일") + " 회의 추가", delegate {
                     var item = new PlannerAppointment { Title = add.Text, Day = PlannerStore.DayKey(day), Category = WorkCategory.Meeting };
                     planner.Save(item); meetingId = item.Id; section = "회의록"; Render();
@@ -216,6 +235,15 @@ namespace WorkCalendar
                 }, status));
             }
             if (ai != null) commands.Children.Add(ActionButton("AI에 회신 초안 작성", delegate {
+                if (selected.SubscriptionKey != null)
+                {
+                    var current = cloud.Events.FirstOrDefault(e => e.Id == selected.Id);
+                    if (!SubscriptionPolicy.SharesDetails(current))
+                        throw new PlannerInputException("이 회의의 제목·장소는 AI 첨부에서 제외되어 있습니다.");
+                    saveDraft();
+                    ai.OpenAssistant().Prepare("선택한 회의에서 확인할 질문을 한국어와 베트남어로 짧게 작성해 줘.", selected.Id);
+                    return;
+                }
                 saveDraft();
                 var evidence = String.Join("\n", (note.Files ?? new MeetingEvidence[0]).Select(f => f.FileName + " " + f.Revision + " " + f.Location));
                 ai.OpenAssistant().Prepare("아래 회의 기록을 근거로 한국어·베트남어 확인 질문을 짧게 작성해 줘.\n" +
