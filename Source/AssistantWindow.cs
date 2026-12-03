@@ -209,7 +209,6 @@ namespace WorkCalendar
                 var starter = Ui.Button("", delegate {
                     if (preset == 0) nextWeek.IsChecked = true;
                     if (preset == 1) openTasks.IsChecked = true;
-                    UpdateScopeLabel();
                     question.Text = text; question.Focus(); question.CaretIndex = question.Text.Length;
                 }, null);
                 starter.Content = label; starter.HorizontalContentAlignment = HorizontalAlignment.Stretch; starter.Padding = new Thickness(14, 10, 12, 11);
@@ -228,11 +227,16 @@ namespace WorkCalendar
             layout.Children.Add(scroller);
             Content = root;
 
-            task.Changed += delegate { SetMode(); SetPrompt(); UpdateScopeLabel(); };
+            task.Changed += delegate { ClosePreview(); SetMode(); SetPrompt(); UpdateScopeLabel(); };
             provider.Changed += delegate { SwitchProvider(); };
             service.ModeChanged += OnServiceMode;
             SetMode(); SetPrompt();
-            thisWeek.Click += delegate { UpdateScopeLabel(); }; nextWeek.Click += delegate { UpdateScopeLabel(); }; openTasks.Click += delegate { UpdateScopeLabel(); };
+            RoutedEventHandler scopeChanged = delegate { UpdateScopeLabel(); };
+            foreach (var option in new[] { thisWeek, nextWeek, openTasks })
+            {
+                option.Checked += scopeChanged;
+                option.Unchecked += scopeChanged;
+            }
             UpdateScopeLabel();
             Loaded += delegate { question.Focus(); };
             Closed += delegate { service.ModeChanged -= OnServiceMode; if (active != null) { active.Cancel(); active = null; } };
@@ -280,8 +284,9 @@ namespace WorkCalendar
                 if (openTasks.IsChecked == true) scopes.Add("할 일");
             }
             else scopes.Add("문서");
+            if (history.Count > 0) scopes.Add("이전 대화 " + history.Count + "건");
             scopeSummary.Text = scopes.Count == 0 ? "질문만 전송" : String.Join(" · ", scopes);
-            scopeSummary.ToolTip = "선택한 전송 범위";
+            scopeSummary.ToolTip = scopeSummary.Text;
         }
 
         private void SetMode()
@@ -441,7 +446,8 @@ namespace WorkCalendar
             history.Add(turn);
             var bubble = Sent(turn);
             transcript.Children.Add(bubble);
-            question.Clear(); if (Review) document.Clear();
+            var submittedQuestion = question.Text;
+            var submittedDocument = Review ? document.Text : null;
             var token = new CancellationTokenSource(); active = token; provider.IsEnabled=task.IsEnabled=false;
             var waiting = Thinking(mode);
             transcript.Children.Add(waiting);
@@ -455,6 +461,8 @@ namespace WorkCalendar
             {
                 var reply = await service.Chat(mode, AssistantContext.SystemPrompt(DateTime.Now), history.ToArray(), Review, token.Token);
                 if (active != token) return;
+                if (question.Text == submittedQuestion) question.Clear();
+                if (submittedDocument != null && document.Text == submittedDocument) document.Clear();
                 history.Add(new ChatTurn { Role = "assistant", Text = reply.Text, Display = reply.Text });
                 var answer = AssistantContext.Read(reply.Text);
                 transcript.Children.Remove(waiting);
@@ -470,7 +478,6 @@ namespace WorkCalendar
                 transcript.Children.Remove(waiting);
                 history.Remove(turn); transcript.Children.Remove(bubble);
                 if (transcript.Children.Count == 0) transcript.Children.Add(empty);
-                question.Text = Review ? question.Text : turn.Display;
                 Say(e is OperationCanceledException ? (token.IsCancellationRequested ? "요청을 중단했어요." : "응답 시간이 초과됐어요. 다시 보내세요.") :
                     e is PlannerInputException ? e.Message : mode == QueryMode.Ollama ? "Ollama 서버와 모델 상태를 확인하세요." : mode+" 서비스 연결을 확인하세요.", true);
             }

@@ -57,6 +57,7 @@ internal static class FieldLifeChecks
                 WorkAndLife(root, prefs, database, store, cloud);
                 CitiesAndWeather(root, prefs);
                 Questions(root, store);
+                ReviewRetry(root);
                 OllamaPreview(root);
                 WeekPreview(root);
                 DesktopCalendar(root, prefs, store, cloud);
@@ -274,11 +275,17 @@ internal static class FieldLifeChecks
     private sealed class TestHttp : HttpMessageHandler
     {
         internal Func<HttpRequestMessage, string, HttpResponseMessage> Reply;
+        internal TaskCompletionSource<HttpResponseMessage> Pending;
         internal readonly List<string> Bodies = new List<string>();
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
         {
             var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync();
             Bodies.Add(body);
+            var pending = Pending;
+            if (pending != null)
+            {
+                using (cancel.Register(() => pending.TrySetCanceled())) return await pending.Task;
+            }
             return Reply(request, body);
         }
     }
@@ -514,6 +521,53 @@ internal static class FieldLifeChecks
             text.Split('\n').Count(line => line.StartsWith("- 가상 조치 ")) == 60, "AI preview reports how many tasks are included and clips all-day spans to the selected week");
     }
 
+    private static void ReviewRetry(string root)
+    {
+        var attempts = 0;
+        var server = new TestHttp { Reply = (request, body) => ++attempts == 1
+            ? Response("{}", HttpStatusCode.ServiceUnavailable) : Response("{\"message\":{\"content\":\"가상 응답\"}}") };
+        using (var ai = new AiAssistant(Path.Combine(root, "review-retry.dat"), new TestHttp(), server))
+        {
+            var options = ai.Options.Copy(); options.LocalModel = "drawing-fixture"; ai.Save(options);
+            var chat = new AiAnswerWindow(ai, QueryMode.Ollama);
+            WindowProbe.Isolate(chat); chat.Show(); WindowProbe.Idle();
+            var review = WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "문서 검토"));
+            var conversation = WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "대화"));
+            review.IsChecked = true;
+            var document = WindowProbe.Named<TextBox>(chat, "현지 팀 문서 내용");
+            var question = WindowProbe.Named<TextBox>(chat, "AI에 보낼 질문");
+            document.Text = "가상 도면 R03 인계";
+            chat.Submit(QueryMode.Ollama, "변경점 정리"); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            Check(attempts == 1 && document.Text == "가상 도면 R03 인계" && question.Text == "변경점 정리",
+                "a failed document review retains both the pasted drawing note and the question for retry");
+            WindowProbe.Snap(chat, root, "문서 검토 재시도");
+            chat.Submit(QueryMode.Ollama, question.Text);
+            conversation.IsChecked = true; WindowProbe.Idle();
+            Check(attempts == 1 && !WindowProbe.All<Button>(chat).Any(b => b.IsVisible && AutomationProperties.GetName(b) == "미리보기 확인 후 보내기"),
+                "switching out of a document preview returns to the draft without submitting it");
+            review.IsChecked = true; chat.Submit(QueryMode.Ollama, question.Text); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            Check(attempts == 2 && server.Bodies.Count == 2 && server.Bodies.All(b => b.Contains("가상 도면 R03 인계") && b.Contains("변경점 정리")) &&
+                question.Text == "" && document.Text == "",
+                "retry sends the original drawing review once and clears the fields after success");
+            conversation.IsChecked = true; chat.Submit(QueryMode.Ollama, "이어 묻기");
+            Check(WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text == "이전 대화 2건") &&
+                WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("가상 도면 R03 인계"),
+                "follow-up scope and preview both disclose the earlier drawing conversation");
+            WindowProbe.Click(chat, "취소"); review.IsChecked = true;
+            document.Text = "가상 배선표"; server.Pending = new TaskCompletionSource<HttpResponseMessage>();
+            chat.Submit(QueryMode.Ollama, "첫 검토"); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            document.Text = "다음 도면"; question.Text = "다음 질문";
+            server.Pending.SetResult(Response("{\"message\":{\"content\":\"가상 완료\"}}")); WindowProbe.Idle();
+            Check(document.Text == "다음 도면" && question.Text == "다음 질문" && server.Bodies.Last().Contains("가상 배선표"),
+                "finishing a slow request preserves the new draft typed during the reply");
+            server.Pending = new TaskCompletionSource<HttpResponseMessage>(); chat.Submit(QueryMode.Ollama, question.Text);
+            WindowProbe.Click(chat, "미리보기 확인 후 보내기"); WindowProbe.Click(chat, "중단");
+            Check(server.Pending.Task.IsCanceled && document.Text == "다음 도면" && question.Text == "다음 질문",
+                "cancelling in flight keeps the document and question ready to retry");
+            chat.Close();
+        }
+    }
+
     private static void OllamaPreview(string root)
     {
         var planner = new PlannerStore(Path.Combine(root, "ollama-planner.json"));
@@ -544,6 +598,8 @@ internal static class FieldLifeChecks
             var scope = WindowProbe.Named<CheckBox>(chat, "이번 주 일정 포함"); scope.IsChecked = true;
             chat.Submit(QueryMode.Ollama, "일정 정리");
             var preview = WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text;
+            Check(WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text == "이번 주"),
+                "the visible scope matches the weekly calendar in the outgoing preview");
             Check(sent.Count == 0 && preview.Contains("가상 설계 검토") && !preview.Contains("가상 가족 식사") &&
                 WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text.Contains("원격 실행 모델") && t.Text.Contains("site-review")),
                 "a hosted Ollama alias previews selected work data and recipient even when plain questions skip preview");
