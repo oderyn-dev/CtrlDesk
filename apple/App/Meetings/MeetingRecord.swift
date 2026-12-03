@@ -210,6 +210,9 @@ struct MeetingArchive {
     private func write(_ data: Data, to url: URL) throws {
         #if os(iOS)
         try data.write(to: url, options: [.atomic, .completeFileProtection])
+        // Audio is appended and repaired through FileHandle on this same protected inode.
+        try FileManager.default.setAttributes([.protectionKey: FileProtectionType.complete, .posixPermissions: 0o600],
+                                              ofItemAtPath: url.path)
         #else
         try data.write(to: url, options: [.atomic])
         #endif

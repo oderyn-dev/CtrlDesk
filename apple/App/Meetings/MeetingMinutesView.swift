@@ -212,7 +212,15 @@ private struct MeetingExcerptView: View {
                         TextEditor(text: $text).frame(minHeight: 128)
                             .accessibilityLabel("PC로 보낼 글").accessibilityIdentifier("meeting-excerpt")
                     }
-                    Text("\(text.utf16.count)/4000").font(.caption).foregroundStyle(.secondary)
+                    HStack {
+                        Text("\(text.utf16.count)/4000").font(.caption).foregroundStyle(.secondary)
+                        if recorder.record.pendingShare == nil {
+                            Spacer()
+                            Button("입력 지우기") { text = "" }
+                                .font(.footnote).buttonStyle(.borderless)
+                                .disabled(text.isEmpty || sending).accessibilityIdentifier("clear-meeting-excerpt")
+                        }
+                    }
                 }
                 if !notice.isEmpty { Text(notice).font(.footnote).foregroundStyle(.secondary) }
             }

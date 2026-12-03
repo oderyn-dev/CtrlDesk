@@ -45,7 +45,24 @@ final class MeetingRecordingTests: XCTestCase {
         XCTAssertEqual(completed.id, clip.id); XCTAssertTrue(completed.interrupted)
         XCTAssertEqual(completed.seconds, Double(sample.length) / sample.processingFormat.sampleRate, accuracy: 0.03)
         let path = restored.archive.audioURL(clip.id)
-        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: path.path)[.protectionKey] as? FileProtectionType, .complete)
+        func protection(of url: URL) throws -> String? {
+            let value = try FileManager.default.attributesOfItem(atPath: url.path)[.protectionKey]
+            return (value as? FileProtectionType)?.rawValue ?? (value as? String)
+        }
+        let actual = try protection(of: path)
+        #if targetEnvironment(simulator)
+        let control = root.appendingPathComponent("protected-reference.dat")
+        try Data([1]).write(to: control, options: [.atomic, .completeFileProtection])
+        if actual != FileProtectionType.complete.rawValue {
+            XCTAssertEqual(actual, try protection(of: control), "Compare with an independent system-protected file on this runtime.")
+            print("Simulator omits the physical Class A protection value for both the WAV and the system reference.")
+        }
+        #else
+        XCTAssertEqual(actual, FileProtectionType.complete.rawValue)
+        #endif
+        let attributes = try FileManager.default.attributesOfItem(atPath: path.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+        XCTAssertEqual(try restored.archive.folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
         XCTAssertTrue(restored.record.transcript.isEmpty)
         restored.play(completed); XCTAssertEqual(restored.playing, clip.id, restored.error)
         restored.stopPlayback(); XCTAssertNil(restored.playing)

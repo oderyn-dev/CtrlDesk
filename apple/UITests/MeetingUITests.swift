@@ -12,6 +12,15 @@ final class MeetingUITests: XCTestCase {
         let item = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         item.name = name; item.lifetime = .keepAlways; add(item)
     }
+    private func replacePreview(in app: XCUIApplication, with replacement: String) {
+        let editor = app.textViews["meeting-excerpt"]
+        app.buttons["clear-meeting-excerpt"].tap()
+        XCTAssertEqual((editor.value as? String) ?? "", "")
+        XCTAssertFalse(app.buttons["send-meeting-share"].isEnabled)
+        editor.tap(); editor.typeText(replacement)
+        XCTAssertEqual(editor.value as? String, replacement)
+        XCTAssertTrue(app.buttons["send-meeting-share"].isEnabled)
+    }
     func testOpenCalendarMeetingWriteReopenAndReadTheSameNote() throws {
         let app = XCUIApplication()
         app.launch()
@@ -44,7 +53,7 @@ final class MeetingUITests: XCTestCase {
         app.buttons["meeting-share-draft"].tap()
         let chosen = app.textViews["meeting-excerpt"]
         XCTAssertTrue(chosen.waitForExistence(timeout: 8))
-        chosen.tap(); chosen.typeKey("a", modifierFlags: .command); chosen.typeText("Review QA note - cancelled")
+        replacePreview(in: app, with: "Review QA note - cancelled")
         app.buttons["cancel-meeting-share"].tap()
         XCTAssertEqual(note.value as? String, "Review QA note")
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
@@ -63,7 +72,7 @@ final class MeetingUITests: XCTestCase {
         decision.tap()
         XCTAssertTrue(chosen.waitForExistence(timeout: 8))
         XCTAssertEqual(chosen.value as? String, "도면을 승인했습니다.")
-        chosen.tap(); chosen.typeKey("a", modifierFlags: .command); chosen.typeText("Review QA note - shared")
+        replacePreview(in: app, with: "Review QA note - shared")
         capture("09-iPad-selected-text")
         app.buttons["send-meeting-share"].tap()
         let sent = app.staticTexts["선택한 글을 PC로 보냈습니다."]

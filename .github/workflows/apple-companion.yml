@@ -159,7 +159,8 @@ jobs:
           import json, pathlib, sys
           receipts = [json.loads(line) for line in pathlib.Path(sys.argv[1]).read_text().splitlines()]
           assert len({r["id"] for r in receipts}) == 3
-          assert Counter(r["text"] for r in receipts) == Counter(["CtrlDesk iPad fixture memo", "Retained pending QA", "Review QA note - shared"])
+          actual = Counter(r["text"] for r in receipts)
+          assert actual == Counter(["CtrlDesk iPad fixture memo", "Retained pending QA", "Review QA note - shared"]), f"Unexpected synthetic PC receipts: {actual!r}"
           chosen = next(r for r in receipts if r["text"] == "Review QA note - shared")
           import os
           (pathlib.Path(os.environ["RUNNER_TEMP"]) / "exports/ipad-screens/meeting/selected-text-fixture.json").write_text(json.dumps(chosen))
