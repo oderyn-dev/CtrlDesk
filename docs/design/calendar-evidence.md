@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.12입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.12)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.13입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.13)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,23 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 키보드로 새해 첫 회의 적기
+
+1.8.12 설치본에서 2026년 12월 31일을 선택하고 →를 눌렀을 때 선택 날짜가 움직이지 않았습니다. 12월 월간 보기의 날짜 칸 35개가 모두 Tab 정지점이었고, F2 입력을 Esc로 닫으면 날짜 칸에서 포커스가 빠졌습니다.
+
+1.8.13에서는 **Tab으로 선택 날짜에 진입 → 방향키로 이동 → F2로 한 줄 입력 → Enter로 저장**합니다. ←·→는 하루, ↑·↓는 일주일씩 이동합니다. Home·End는 같은 주 월요일·일요일, Page Up·Page Down은 전월·다음 달로 갑니다. 날짜에서 Enter를 누르면 그날 상세가 열립니다. 달력 아래에는 선택한 날의 첫 일정 시각과 제목이 보여 좁은 칸의 글자도 읽을 수 있습니다.
+
+![키보드로 저장한 2027년 1월 1일 고객 회의, 선택 칸 테두리와 하단의 시각·제목](native-1.8/calendar-keyboard-1.8.13.png)
+
+| 검증한 흐름 | 결과 |
+| --- | --- |
+| 연말·윤년 이동 | 월간 보기에서 →로 2027년 1월을 열었습니다. 앞뒤 2주 보기에서는 이미 보이는 주가 제자리에 있었고, 마지막 칸을 넘을 때 범위가 바뀌었습니다. 2028년 1월 31일에서 Page Down으로 2월 29일에 도착했습니다. |
+| 한글 입력과 취소 | WPF에 한글 조합 시작·갱신·확정·취소 이벤트를 전달했습니다. 글자를 조합하는 동안 Enter·Esc는 회의를 저장하거나 초안을 닫지 않았습니다. 입력란에서 ←는 글자 사이로 이동했고, 확정 후 Enter를 누르면 09:30 고객 회의 한 건이 저장됐습니다. |
+| 좁은 창과 저장 실패 | 640픽셀 창에서 저장 파일을 잠그자 달력 아래에 오류가 표시됐습니다. 초안과 입력 위치가 남아 잠금을 푼 뒤 같은 칸에서 저장할 수 있었습니다. |
+| Windows 바탕화면 | Explorer의 바탕화면 아이콘 뷰 아래에 격리한 달력을 붙였습니다. 입력을 닫은 뒤 Windows 포커스가 달력 창으로 돌아왔고, 해당 창에 전달한 ←·F2·Esc·→ 키 메시지가 차례로 작동했습니다. 화면과 입력 파일은 가상 자료를 사용했습니다. |
+
+W3C 날짜 선택 예제는 날짜 격자에서 한 날짜만 Tab으로 진입하게 합니다. Microsoft WPF 달력은 방향키별 처리와 새 날짜 포커스를 분리합니다. CtrlDesk는 날짜 칸과 한글 입력창의 키 처리를 분리하고, Explorer에 붙은 달력으로 Windows 입력 포커스까지 돌려주는 동작을 추가했습니다. [W3C 키보드 조작 예제](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/examples/datepicker-dialog/#kbd_label) · [Microsoft WPF 달력 키 처리](https://github.com/dotnet/wpf/blob/1154c804c9e875020f28c5dd965022b935f55544/src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/Calendar.cs#L1253) · [Windows 키보드 포커스](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setfocus) · [가상 달력 검사](../../Tests/CalendarKeysChecks.cs)
 
 ## 예전 현장 배정 기록 정리
 
@@ -138,6 +155,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 키보드로 날짜를 옮겨 일정 입력하기 | 현재 F2로 날짜 칸을 편집할 수 있습니다. | 월말에서 방향키로 다음 달 첫날에 가서 한글 일정을 입력하고, 저장하거나 취소한 뒤 같은 날짜에 포커스가 돌아오는지 확인합니다. |
+| 일정을 끌어서 옮기기 전 겹치는 시간 확인 | 이동 중에는 대상 날짜만 표시됩니다. | 09:30~10:30 회의를 10시 일정이 있는 날에 올리면 겹치는 30분이 먼저 보이고, Esc·저장 실패 시 원래 날짜와 내용이 보존되는지 확인합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

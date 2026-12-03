@@ -15,6 +15,7 @@ namespace WorkCalendar
         private string placeholder;
         private readonly Action<string> save;
         private readonly Action finish;
+        private readonly Action returnFocus, errorChanged;
         private string help;
         private readonly bool keepText;
         private readonly Action<string> onInput;
@@ -27,13 +28,15 @@ namespace WorkCalendar
 
         internal InlineEntry(string name, string placeholder, string initial, double fieldHeight,
             Action<string> save, Action finish = null, string help = "Enter 저장, Esc 취소", bool keepText = false,
-            Action<string> onInput = null)
+            Action<string> onInput = null, Action returnFocus = null, Action errorChanged = null)
         {
             this.name = name;
             this.placeholder = placeholder;
             this.fieldHeight = fieldHeight;
             this.save = save;
             this.finish = finish;
+            this.returnFocus = returnFocus;
+            this.errorChanged = errorChanged;
             this.help = help;
             this.keepText = keepText;
             this.onInput = onInput;
@@ -81,6 +84,10 @@ namespace WorkCalendar
             ((TextBlock)line.Children[1]).Text = hint;
         }
 
+        internal string ErrorMessage { get { return error.Visibility == Visibility.Visible ? error.Text : null; } }
+
+        internal bool Editing { get { return keyboardWindow != null || embedded.IsKeyboardFocusWithin; } }
+
         internal bool IsEmpty
         {
             get { return embedded.Text.Trim().Length == 0 && (desktopInput == null || desktopInput.Text.Trim().Length == 0); }
@@ -112,7 +119,15 @@ namespace WorkCalendar
             hint.TextTrimming = TextTrimming.CharacterEllipsis;
             hint.IsHitTestVisible = false;
             hint.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-            box.PreviewKeyDown += HandleKey;
+            // Let the IME own Enter and Escape until it has committed or cancelled the composing text.
+            bool composing = false;
+            TextCompositionEventHandler started = delegate { composing = true; };
+            TextCompositionEventHandler ended = delegate { composing = false; };
+            box.AddHandler(TextCompositionManager.PreviewTextInputStartEvent, started, true);
+            box.AddHandler(TextCompositionManager.PreviewTextInputUpdateEvent, started, true);
+            box.AddHandler(TextCompositionManager.PreviewTextInputEvent, ended, true);
+            box.LostKeyboardFocus += delegate { composing = false; };
+            box.PreviewKeyDown += delegate(object sender, KeyEventArgs e) { if (!composing) HandleKey(sender, e); };
             box.IsKeyboardFocusWithinChanged += delegate
             {
                 if (error == null || error.Visibility != Visibility.Visible)
@@ -197,6 +212,7 @@ namespace WorkCalendar
                 embedded.Clear();
                 ClearError();
                 if (finish != null) finish();
+                if (returnFocus != null) returnFocus();
                 return;
             }
             try
@@ -219,6 +235,7 @@ namespace WorkCalendar
             {
                 CloseKeyboard(false);
                 finish();
+                if (returnFocus != null) returnFocus();
             }
         }
 
@@ -240,14 +257,17 @@ namespace WorkCalendar
             error.Visibility = Visibility.Visible;
             embedded.BorderBrush = Ui.Warning;
             if (desktopInput != null) desktopInput.BorderBrush = Ui.Warning;
+            if (errorChanged != null) errorChanged();
         }
 
         private void ClearError()
         {
             if (error == null) return;
+            bool shown = error.Visibility == Visibility.Visible;
             error.Visibility = Visibility.Collapsed;
             embedded.BorderBrush = embedded.IsKeyboardFocusWithin ? Ui.Accent : Ui.Line;
             if (desktopInput != null) desktopInput.BorderBrush = desktopInput.IsKeyboardFocusWithin ? Ui.Accent : Ui.Line;
+            if (shown && errorChanged != null) errorChanged();
         }
 
         internal void CloseKeyboard(bool preserveDraft)

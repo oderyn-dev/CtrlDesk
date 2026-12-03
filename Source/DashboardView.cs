@@ -268,6 +268,8 @@ namespace WorkCalendar
             ShowDayDetails(entry.Start.Date);
         }
 
+        internal void FocusCalendar() { calendar.FocusSelectedDay(); }
+
         internal void ShowOverview()
         {
             if (findRequest != null) findRequest.Cancel();

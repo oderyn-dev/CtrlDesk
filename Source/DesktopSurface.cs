@@ -46,6 +46,7 @@ namespace WorkCalendar
             view.ShowOverview();
             Refresh();
             view.InvalidateVisual();
+            view.FocusCalendar();
         }
 
         private void Refresh()

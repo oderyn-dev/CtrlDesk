@@ -50,6 +50,7 @@ namespace WorkCalendar
         private readonly Dictionary<DateTime, StackPanel> previews = new Dictionary<DateTime, StackPanel>();
         private readonly Dictionary<DateTime, string[]> folders = new Dictionary<DateTime, string[]>();
         private InlineEntry quickEntry;
+        private bool renderAfterEntry;
         private DateTime quickDay;
         private Border dropTarget;
         private IDataObject dragData;
@@ -68,7 +69,7 @@ namespace WorkCalendar
         internal void RefreshEvents()
         {
             rangeLoaded = false;
-            Render();
+            RefreshGrid();
         }
 
         private void LoadPeriod(DateTime first, DateTime last)
@@ -215,7 +216,7 @@ namespace WorkCalendar
             monthGrid.Children.Add(dates);
             dates.SizeChanged += delegate
             {
-                if (FitRows()) Render();
+                if (FitRows()) RefreshGrid();
             };
             calendarGrid = new Border
             {
@@ -332,7 +333,7 @@ namespace WorkCalendar
             eventTextSize = size;
             ResizeText();
             FitRows();
-            Render();
+            RefreshGrid();
         }
 
         private void ResizeText()
@@ -356,7 +357,7 @@ namespace WorkCalendar
         {
             if (ReferenceEquals(events, next)) return;
             events = next;
-            Render();
+            RefreshGrid();
         }
 
         internal void UpdateToday()
@@ -365,8 +366,8 @@ namespace WorkCalendar
             if (current == today) return;
             var wasSelected = SelectedDay == today;
             today = current;
-            if (wasSelected) SetDate(today, true);
-            Render();
+            if (wasSelected && quickEntry == null) SetDate(today, true);
+            RefreshGrid();
         }
 
         internal void ShowToday()
@@ -377,7 +378,7 @@ namespace WorkCalendar
 
         internal void WriteOn(DateTime day) { BeginQuickEntry(day); }
 
-        internal void RefreshFolders() { Render(); }
+        internal void RefreshFolders() { RefreshGrid(); }
 
         internal void ShowNotice(string message)
         {
@@ -411,8 +412,13 @@ namespace WorkCalendar
             StackPanel host;
             if (!previews.TryGetValue(day, out host)) return;
             quickDay = day;
-            quickEntry = new InlineEntry(PlannerStore.DayKey(day) + " 일정 입력", "09:30 회의 또는 메모", initial ?? "", 25,
-                commit ?? (text => saveQuickEvent(day, text)), FinishQuickEntry);
+            InlineEntry entry = null;
+            entry = new InlineEntry(PlannerStore.DayKey(day) + " 일정 입력", "09:30 회의 또는 메모", initial ?? "", 25,
+                commit ?? (text => saveQuickEvent(day, text)),
+                delegate { if (quickEntry == entry) FinishQuickEntry(); },
+                returnFocus: delegate { if (SelectedDay == day && quickEntry == null) FocusSelectedDay(); },
+                errorChanged: UpdateFooter);
+            quickEntry = entry;
             quickEntry.Margin = new Thickness(0, 0, 0, 2);
             host.Children.Insert(0, quickEntry);
             quickEntry.Begin();
@@ -430,10 +436,12 @@ namespace WorkCalendar
         private void FinishQuickEntry()
         {
             if (quickEntry == null) return;
-            quickEntry.CloseKeyboard(false);
-            var parent = quickEntry.Parent as Panel;
-            if (parent != null) parent.Children.Remove(quickEntry);
+            var finished = quickEntry;
             quickEntry = null;
+            finished.CloseKeyboard(false);
+            var parent = finished.Parent as Panel;
+            if (parent != null) parent.Children.Remove(finished);
+            if (renderAfterEntry) Render();
         }
 
         private Button Arrow(string glyph, string label, int direction)
@@ -513,6 +521,8 @@ namespace WorkCalendar
 
         private void Render()
         {
+            renderAfterEntry = false;
+            bool refocus = dates.IsKeyboardFocusWithin && Keyboard.FocusedElement is DayCell;
             SetDropTarget(null);
             calendarGrid.Visibility = rangeSettings.DetailView == null ? Visibility.Visible : Visibility.Collapsed;
             alternate.Visibility = rangeSettings.DetailView == null ? Visibility.Collapsed : Visibility.Visible;
@@ -559,6 +569,7 @@ namespace WorkCalendar
                 dates.Children.Add(cell);
             }
             RenderSelection();
+            if (refocus) FocusSelectedDay(false);
         }
 
         internal static int IsoWeek(DateTime day, out int year)
@@ -625,13 +636,16 @@ namespace WorkCalendar
 
         private Border MakeCell(DateTime day, CalendarEntry[] items, string[] stored)
         {
-            var cell = new Border
+            var cell = new DayCell
             {
                 Background = CellBackground(day), AllowDrop = true, Focusable = true, Tag = day,
                 BorderThickness = new Thickness(0, 0, 1, 1), BorderBrush = Ui.CalendarGrid,
                 ClipToBounds = true
             };
             AutomationProperties.SetName(cell, PlannerStore.DayKey(day));
+            KeyboardNavigation.SetTabNavigation(cell, KeyboardNavigationMode.None);
+            cell.GotKeyboardFocus += DayFocusChanged;
+            cell.LostKeyboardFocus += DayFocusChanged;
             cell.MouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e)
             {
                 if (e.ClickCount == 1 && !cells.ContainsKey(day)) return;
@@ -640,14 +654,13 @@ namespace WorkCalendar
                     BeginQuickEntry(day);
                     e.Handled = true;
                 }
-                else if (cells.ContainsKey(day)) { SelectedDay = day; RenderSelection(); if (DaySelected != null) DaySelected(day); }
+                else if (cells.ContainsKey(day))
+                {
+                    SelectedDay = day; FocusSelectedDay(); RenderSelection();
+                    if (DaySelected != null) DaySelected(day);
+                }
             };
-            cell.KeyDown += delegate(object sender, KeyEventArgs e)
-            {
-                if (e.OriginalSource != cell) return;
-                if (e.Key == Key.F2) { BeginQuickEntry(day); e.Handled=true; }
-                if (e.Key == Key.Enter || e.Key == Key.Space) { SelectedDay=day; RenderSelection(); if(DaySelected!=null)DaySelected(day); e.Handled=true; }
-            };
+            cell.KeyDown += DayKeyDown;
             cell.PreviewDragEnter += OnDragOver;
             cell.PreviewDragOver += OnDragOver;
             cell.PreviewDragLeave += delegate(object sender, DragEventArgs e)
@@ -954,10 +967,14 @@ namespace WorkCalendar
         {
             var day = (DateTime)cell.Tag;
             var dragging = cell == dropTarget;
-            var selected = day == SelectedDay && day != today;
+            bool current = day == SelectedDay;
+            bool focused = cell.IsKeyboardFocused;
+            var selected = current && day != today;
+            KeyboardNavigation.SetIsTabStop(cell, current);
+            AutomationProperties.SetItemStatus(cell, current ? (day == today ? "오늘 · 선택됨" : "선택됨") : day == today ? "오늘" : "");
             cell.Background = dragging ? (dropReady ? Ui.DropHighlight : Ui.CalendarSelected) : CellBackground(day);
-            cell.BorderBrush = dragging ? Ui.Accent : selected ? Ui.CloudAccent : Ui.CalendarGrid;
-            cell.BorderThickness = dragging || selected ? new Thickness(1) : new Thickness(0, 0, 1, 1);
+            cell.BorderBrush = dragging || focused ? Ui.Accent : selected ? Ui.CloudAccent : Ui.CalendarGrid;
+            cell.BorderThickness = focused ? new Thickness(2) : dragging || selected ? new Thickness(1) : new Thickness(0, 0, 1, 1);
         }
 
         private void OnDragOver(object sender, DragEventArgs e)
@@ -1159,11 +1176,15 @@ namespace WorkCalendar
             var tasks = entries.Length - count;
             string[] stored;
             folders.TryGetValue(SelectedDay, out stored);
-            var status = importsInProgress > 0 ? "자료 보관 중…" : feedbackDay == SelectedDay ? folderFeedback : notice;
-            selection.Foreground = Ui.Dim;
+            var inputError = quickEntry != null && quickDay == SelectedDay ? quickEntry.ErrorMessage : null;
+            var status = inputError ?? (importsInProgress > 0 ? "자료 보관 중…" : feedbackDay == SelectedDay ? folderFeedback : notice);
+            selection.Foreground = inputError == null ? Ui.Dim : Ui.Warning;
+            var keyboard = Keyboard.FocusedElement is DayCell && dates.IsKeyboardFocusWithin;
+            var first = keyboard ? entries.FirstOrDefault(e => !e.IsTask) : null;
+            var summary = first == null ? "" : (first.AllDay || first.Start.Date != SelectedDay ? "" : first.Start.ToString("HH:mm") + " ") + first.Title;
             selection.Text = UnifiedSearch.Join(SelectedDay.ToString("M월 d일", CultureInfo.InvariantCulture),
                 count > 0 ? "일정 " + count : "", tasks > 0 ? "할 일 " + tasks : "",
-                stored != null && stored.Length > 0 ? "이력 " + stored.Length : "", status);
+                stored != null && stored.Length > 0 ? "이력 " + stored.Length : "", status, summary, keyboard ? "F2 일정 입력" : "");
             selection.ToolTip = feedbackDay == SelectedDay ? folderFeedbackDetail : null;
         }
 

@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([ValidateSet('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks','PortableChecks','MeetingReviewChecks','CalendarMinutesChecks','SubscriptionChecks','DeletedItemsChecks','ReminderFlowChecks','WorkHoursChecks')] [string[]]$Suite = @('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks','PortableChecks','MeetingReviewChecks','CalendarMinutesChecks','SubscriptionChecks','DeletedItemsChecks','ReminderFlowChecks','WorkHoursChecks'))
+param([ValidateSet('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks','PortableChecks','MeetingReviewChecks','CalendarMinutesChecks','SubscriptionChecks','DeletedItemsChecks','ReminderFlowChecks','WorkHoursChecks','CalendarKeysChecks')] [string[]]$Suite = @('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks','PortableChecks','MeetingReviewChecks','CalendarMinutesChecks','SubscriptionChecks','DeletedItemsChecks','ReminderFlowChecks','WorkHoursChecks','CalendarKeysChecks'))
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
