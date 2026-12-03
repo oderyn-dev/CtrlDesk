@@ -23,24 +23,24 @@ struct ConnectionView: View {
                 HStack {
                     Text("PC 연결").font(.title2.bold())
                     Spacer()
-                    Button("닫기") { dismiss() }
+                    Button("닫기") { dismiss() }.accessibilityIdentifier("connection-close")
                 }
                 if let host = model.onlineHost {
                     HStack {
                         Label(host,systemImage:"desktopcomputer").font(.headline)
                         Spacer()
-                        Button("연결 해제",role:.destructive) { removing = true }.disabled(model.busy || model.handoffsBusy)
+                        Button("연결 해제",role:.destructive) { removing = true }.disabled(model.busy || model.handoffsBusy).accessibilityIdentifier("disconnect")
                     }
                     Divider()
                     Text("PC로 보낼 텍스트").font(.headline)
                     TextEditor(text:$model.outgoing)
                         .frame(minHeight:80).padding(5).overlay(RoundedRectangle(cornerRadius:6).stroke(.secondary.opacity(0.45)))
-                        .accessibilityLabel("PC로 보낼 텍스트")
+                        .accessibilityLabel("PC로 보낼 텍스트").accessibilityIdentifier("outgoing-text")
                     HStack {
                         Text("\(model.outgoing.utf16.count)/4000").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button { Task { await model.sendText() } } label: { Label("PC로 보내기",systemImage:"paperplane") }
-                            .buttonStyle(.borderedProminent).disabled(model.handoffsBusy || !DeskHandoff.validText(model.outgoing))
+                            .buttonStyle(.borderedProminent).disabled(model.handoffsBusy || !DeskHandoff.validText(model.outgoing)).accessibilityIdentifier("send-text")
                     }
                     Divider()
                     HStack {
@@ -117,7 +117,7 @@ struct ConnectionView: View {
         }
         #endif
         .confirmationDialog("이 기기에서 연결을 해제할까요?",isPresented:$removing) {
-            Button("연결 해제",role:.destructive) { model.disconnect() }
+            Button("연결 해제",role:.destructive) { model.disconnect() }.accessibilityIdentifier("confirm-disconnect")
             Button("취소",role:.cancel) {}
         } message: {
             Text("저장한 일정과 전송 대기 \(model.cache.pending.count)건을 이 기기에서 지웁니다. PC의 기기 연결에서도 접근 권한을 해제할 수 있습니다.")

@@ -4,6 +4,10 @@ import CryptoKit
 
 private final class PinnedSession: NSObject, URLSessionDelegate, URLSessionTaskDelegate, @unchecked Sendable {
     let endpoint: Endpoint
+    private let rejectionLock = NSLock()
+    private var rejected = false
+    var rejectedCertificate: Bool { rejectionLock.withLock { rejected } }
+    private func rejectCertificate() { rejectionLock.withLock { rejected = true } }
     init(_ endpoint: Endpoint) { self.endpoint = endpoint }
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
@@ -14,6 +18,7 @@ private final class PinnedSession: NSObject, URLSessionDelegate, URLSessionTaskD
               space.port == endpoint.port, let trust = space.serverTrust,
               let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate], let leaf = chain.first,
               Self.fingerprint(SecCertificateCopyData(leaf) as Data) == endpoint.pin else {
+            rejectCertificate()
             completionHandler(.cancelAuthenticationChallenge,nil); return
         }
         // The QR code identifies the exact local certificate even when DHCP changes its IP address.
@@ -21,6 +26,7 @@ private final class PinnedSession: NSObject, URLSessionDelegate, URLSessionTaskD
               SecTrustSetAnchorCertificates(trust, [leaf] as CFArray) == errSecSuccess,
               SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
               SecTrustEvaluateWithError(trust, nil) else {
+            rejectCertificate()
             completionHandler(.cancelAuthenticationChallenge,nil); return
         }
         completionHandler(.useCredential, URLCredential(trust: trust))
@@ -52,11 +58,13 @@ struct DeviceAPI {
         config.httpShouldSetCookies = false
         config.tlsMinimumSupportedProtocolVersion = .TLSv12
         config.timeoutIntervalForResource = 20
-        let session = URLSession(configuration:config,delegate:PinnedSession(endpoint),delegateQueue:nil)
+        let delegate = PinnedSession(endpoint)
+        let session = URLSession(configuration:config,delegate:delegate,delegateQueue:nil)
         defer { session.invalidateAndCancel() }
         let data: Data, response: URLResponse
         do { (data,response) = try await session.data(for:request) }
         catch let error as URLError {
+            if delegate.rejectedCertificate { throw DeskError.certificate }
             switch error.code {
             case .serverCertificateUntrusted,.serverCertificateNotYetValid,.serverCertificateHasBadDate,
                  .serverCertificateHasUnknownRoot,.userCancelledAuthentication,.secureConnectionFailed: throw DeskError.certificate

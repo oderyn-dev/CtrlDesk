@@ -30,8 +30,16 @@ if not cert.is_file() or not key.is_file():
 pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
 token = "fixture-token-6ef2265b"
 entries = {}
-notes = {}
+received_id = "aca85f56-ecc1-4498-9cb6-345ecd6feeb5"
+incoming = {received_id: {"id": received_id, "text": "가상 PC 회의 메모", "createdUtc": datetime.now(timezone.utc).isoformat()}}
+to_pc = {}
 task = {"id": "t1", "title": "가상 도면 승인", "due": "2026-12-03", "done": False, "stamp": "v1"}
+if "--ipad" in sys.argv:
+    day = "2026-12-03"
+    for number, (title, start) in enumerate([("가상 설계 검토", "09:30"), ("도면 회신", "14:00")]):
+        example_id = "demo-" + str(number)
+        entries[example_id] = {"id":example_id, "title":title, "day":day, "endDay":day, "start":start, "end":"",
+                        "allDay":False, "kind":"meeting" if number == 0 else "event"}
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
@@ -59,10 +67,13 @@ class Handler(BaseHTTPRequestHandler):
             return
         if address.path == "/fixture/redirected":
             return self.packet(200, {"redirectFollowed": True})
+        if address.path == "/fixture/to-pc":
+            return self.packet(200, {"items":list(to_pc.values())})
         if address.path == "/v1/agenda":
             q = parse_qs(address.query)
+            events = [item for item in entries.values() if item["endDay"] >= q["from"][0] and item["day"] <= q["to"][0]]
             return self.packet(200, {"version": 1, "from": q["from"][0], "to": q["to"][0],
-                                     "events": list(entries.values()), "tasks": [task]})
+                                     "events": events, "tasks": [task]})
         if address.path == "/v1/entries" and self.command == "POST":
             entries[body["id"]] = {"id": body["id"], "title": body["title"], "day": body["day"],
                                    "endDay": body["day"], "start": body["start"], "end": "",
@@ -72,12 +83,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.packet(409, {})
             task["done"], task["stamp"] = body["done"], "v2"
         elif address.path == "/v1/handoffs" and self.command == "POST":
-            notes[body["id"]] = {"id": body["id"], "text": body["text"],
-                                 "createdUtc": datetime.now(timezone.utc).isoformat()}
+            old = to_pc.get(body["id"])
+            if old and old["text"] != body["text"]:
+                return self.packet(409, {})
+            to_pc[body["id"]] = {"id": body["id"], "text": body["text"],
+                                  "createdUtc": datetime.now(timezone.utc).isoformat()}
+            (root / "sent.txt").write_text(body["text"], encoding="utf-8")
         elif address.path == "/v1/handoffs" and self.command == "GET":
-            return self.packet(200, {"items": list(notes.values())})
+            return self.packet(200, {"items": list(incoming.values())})
         elif address.path.startswith("/v1/handoffs/") and self.command == "DELETE":
-            notes.pop(address.path.split("/")[-1], None)
+            incoming.pop(address.path.split("/")[-1], None)
         else:
             return self.packet(404, {})
         self.packet(200, {"ok": True})

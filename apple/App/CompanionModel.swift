@@ -154,9 +154,11 @@ final class CompanionModel: ObservableObject {
                     $0.save(Page(started:started,agenda:result),month:Days.month(day),acknowledged:acknowledged)
                 }
                 guard credential?.session == account.session else { break }
+                let today = Days.today()
+                let widgetChanged = cache.agenda(for:today) != newState.agenda(for:today)
                 cache = newState
                 message = ""
-                WidgetCenter.shared.reloadAllTimelines()
+                if widgetChanged { WidgetCenter.shared.reloadAllTimelines() }
             } catch {
                 if credential?.session == account.session, let disk = try? CacheDisk.shared(), let saved = try? disk.read(), saved.session == account.session {
                     cache = saved

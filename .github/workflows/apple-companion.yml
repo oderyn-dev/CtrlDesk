@@ -56,7 +56,15 @@ jobs:
         run: |
           bash TestSupport/boot-ipad.sh
           device=$(sed -n 's/^IPAD_UDID=//p' "$GITHUB_ENV" | tail -1)
-          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad-ui.xcresult" CODE_SIGNING_ALLOWED=NO test
+          fixture="$RUNNER_TEMP/ipad-pc"
+          mkdir -p "$fixture"
+          python3 TestSupport/mock_pc.py "$fixture" --ipad > "$RUNNER_TEMP/ipad-pc.log" 2>&1 &
+          pc_pid=$!
+          trap 'kill "$pc_pid" 2>/dev/null || true' EXIT
+          for n in {1..100}; do test ! -s "$fixture/ready.json" || break; sleep 0.1; done
+          python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print("ctrldesk://pair?host=127.0.0.1&port={port}&pin={pin}&code=a-test-grant-123456".format(**c))' "$fixture/ready.json" > UITests/pc-link.txt
+          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad-ui.xcresult" CODE_SIGN_IDENTITY=- test
+          test "$(cat "$fixture/sent.txt")" = "CtrlDesk iPad fixture memo"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-ui.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app" "$RUNNER_TEMP/exports/CtrlDesk-iOS-Simulator.zip"
       - name: Upload iPad screenshots and simulator app

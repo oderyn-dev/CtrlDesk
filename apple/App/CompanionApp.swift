@@ -10,6 +10,13 @@ struct CtrlDeskCompanion: App {
                 .onAppear { model.start() }
                 .onOpenURL { model.open($0) }
                 .onChange(of:phase) { _, value in if value == .active { model.start() } }
+                .task(id:phase == .active ? model.credential?.session : nil) {
+                    guard phase == .active, model.credential != nil else { return }
+                    while !Task.isCancelled {
+                        do { try await Task.sleep(for:.seconds(45)) } catch { return }
+                        await model.refresh()
+                    }
+                }
                 #if os(macOS)
                 .frame(minWidth:480,minHeight:540)
                 #endif
