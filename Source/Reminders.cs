@@ -44,13 +44,22 @@ namespace WorkCalendar
         }
 
         // Items starting within the lead time, or that started moments ago because a tick ran late, which were not announced yet.
-        internal static CalendarEntry[] Due(IEnumerable<CalendarEntry> items, DateTime now, int lead, ICollection<string> announced)
+        internal static CalendarEntry[] Due(IEnumerable<CalendarEntry> items, DateTime now, int lead,
+            ICollection<string> announced, CalendarAudience view = CalendarAudience.All)
         {
             if (lead <= 0) return new CalendarEntry[0];
-            var due = items.Where(item => Timed(item) && item.Start > now - Late && item.Start <= now.AddMinutes(lead) && !announced.Contains(Key(item)))
-                .OrderBy(item => item.Start).ToArray();
-            foreach (var item in due) announced.Add(Key(item));
-            return due;
+            var due = new List<CalendarEntry>();
+            var cutoff = now.AddMinutes(lead);
+            foreach (var item in items.Where(e => Timed(e) && e.Start > now - Late && e.Start <= cutoff).OrderBy(e => e.Start))
+            {
+                var key = Key(item);
+                if (announced.Contains(key)) continue;
+                var visible = CalendarVisibility.ForView(item, view);
+                if (visible == null) continue;
+                announced.Add(key);
+                due.Add(visible);
+            }
+            return due.ToArray();
         }
 
         internal static string Message(CalendarEntry[] due, DateTime now)
@@ -66,11 +75,12 @@ namespace WorkCalendar
             return Fit(String.Join("\n", lines));
         }
 
-        internal static string Briefing(IEnumerable<CalendarEntry> events, IEnumerable<TodoEntry> tasks, DateTime now)
+        internal static string Briefing(IEnumerable<CalendarEntry> events, IEnumerable<TodoEntry> tasks, DateTime now,
+            CalendarAudience view = CalendarAudience.All)
         {
             var day = now.Date;
-            var today = events.Where(e => e != null && e.OccursOn(day) && !e.IsTask && !(e.IsLocal && e.Category == WorkCategory.Note))
-                .OrderBy(e => e.AllDay ? 0 : 1).ThenBy(e => e.Start).ToArray();
+            var appointments = events.Where(e => e != null && e.OccursOn(day) && !e.IsTask && !(e.IsLocal && e.Category == WorkCategory.Note));
+            var today = CalendarVisibility.Grid(appointments, view).OrderBy(e => e.AllDay ? 0 : 1).ThenBy(e => e.Start).ToArray();
             var lines = new List<string>();
             if (today.Length == 0) lines.Add("오늘 일정 없음");
             else
@@ -82,7 +92,7 @@ namespace WorkCalendar
             var late = open.Count(t => !t.WeekOnly && t.Due.Value.Date < day);
             if (dueToday > 0 || late > 0)
                 lines.Add("오늘 마감 할 일 " + dueToday + "건" + (late > 0 ? " · 마감 지난 할 일 " + late + "건" : ""));
-            var free = FreeTime.Find(events, now, TimeSpan.FromHours(1), day + FreeTime.DayEnd);
+            var free = FreeTime.Find(today, now, TimeSpan.FromHours(1), day + FreeTime.DayEnd);
             if (free.HasValue && free.Value.Date == day)
                 lines.Add("가장 빠른 빈 1시간 " + free.Value.ToString("HH:mm", CultureInfo.InvariantCulture));
             return Fit(String.Join("\n", lines));
@@ -213,26 +223,27 @@ namespace WorkCalendar
 
         private IEnumerable<CalendarEntry> Events()
         {
-            return CalendarVisibility.Grid(planner.Events.Concat(cloud.Events ?? new CalendarEntry[0]), currentView());
+            return planner.Events.Concat(cloud.Events ?? new CalendarEntry[0]);
         }
 
-        private IEnumerable<TodoEntry> VisibleTasks()
+        private IEnumerable<TodoEntry> VisibleTasks(CalendarAudience view)
         {
-            var view = currentView();
             return planner.Tasks.Where(t => CalendarVisibility.Includes(view, t.Activity));
         }
 
         private void Announce(DateTime now)
         {
-            var due = Reminders.Due(Events().Concat(Reminders.Deadlines(VisibleTasks())), now, settings.Lead, announced);
+            var view = currentView();
+            var due = Reminders.Due(Events().Concat(Reminders.Deadlines(VisibleTasks(view))), now, settings.Lead, announced, view);
             if (due.Length == 0) return;
             Show(due.Length == 1 ? "곧 시작 · " + due[0].Title : "곧 시작하는 일정 " + due.Length + "건", Reminders.Message(due, now));
         }
 
         private void Brief(DateTime now)
         {
+            var view = currentView();
             Show("오늘 " + now.ToString("M/d", CultureInfo.InvariantCulture) + "(" + AssistantContext.Weekday(now) + ")",
-                Reminders.Briefing(Events(), VisibleTasks(), now));
+                Reminders.Briefing(Events(), VisibleTasks(view), now, view));
         }
 
         private void Show(string title, string text)

@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using WorkCalendar;
 
@@ -57,6 +58,7 @@ internal static class FieldLifeChecks
                 CitiesAndWeather(root, prefs);
                 Questions(root, store);
                 DesktopCalendar(root, prefs, store, cloud);
+                SearchAndReminders(root, cloud);
             }
             app.Shutdown();
             Console.WriteLine(count + " field and life checks passed");
@@ -155,6 +157,114 @@ internal static class FieldLifeChecks
         editor.Task(); WindowProbe.Idle();
         var taskForm = Application.Current.Windows.Cast<Window>().First(w => w.Title == "할 일 추가");
         WindowProbe.Snap(taskForm, root, "할 일 편집"); taskForm.Close();
+    }
+
+    private static UnifiedHit[] WaitForHits(ListBox list, int expected)
+    {
+        var elapsed = System.Diagnostics.Stopwatch.StartNew();
+        while (list.Items.Count != expected && elapsed.Elapsed < TimeSpan.FromSeconds(5))
+        {
+            WindowProbe.Idle();
+            Thread.Sleep(10);
+        }
+        return list.Items.Cast<ListBoxItem>().Select(row => (UnifiedHit)row.Tag).ToArray();
+    }
+
+    private static void SearchAndReminders(string root, CloudLibrary cloud)
+    {
+        const string code = "ECO-QA-417";
+        var day = new DateTime(2026, 12, 7);
+        var archive = Path.Combine(root, "검색 자료");
+        var archiveDay = Path.Combine(archive, "2026-12", "07");
+        Directory.CreateDirectory(archiveDay);
+        var log = Path.Combine(archiveDay, "현장 확인.md");
+        File.WriteAllText(log, code + " 단자대 변경 확인", Encoding.UTF8);
+        var database = Path.Combine(root, "search-planner.json");
+        var store = new PlannerStore(database);
+        store.AddQuickAppointment(day, "09:30 " + code + " 고객 도면 회의");
+        store.AddQuickTask(code + " 도면 수정");
+        store.AddQuickAppointment(day, "[가족] 19:00 " + code + " 가족 저녁 예약");
+        store.AddQuickTask("[가족] " + code + " 부모님 연락");
+        var layout = Path.Combine(root, "search-layout.json");
+        var prefs = new DesktopPreferences(layout);
+        var size = prefs.Size.Copy();
+        size.Audience = CalendarAudience.All;
+        prefs.Apply(size);
+        bool stalePrivateRows;
+        using (var window = new SearchWindow(cloud, store, new PlannerEditor(store, prefs), prefs))
+        {
+            WindowProbe.Isolate(window);
+            window.ArchiveRoot = archive;
+            // Open() normally places this window at the user's desk. Keep this fixture off screen.
+            window.LocationChanged += delegate { if (window.Left != -4800) window.Left = -4800; };
+            window.Open(code);
+            var list = WindowProbe.All<ListBox>(window).Single();
+            var all = WaitForHits(list, 5);
+            Check(all.Count(h => h.Event != null) == 2 && all.Count(h => h.Task != null) == 2 &&
+                all.Count(h => h.FilePath == log && h.Excerpt.Contains("단자대 변경")) == 1,
+                "one equipment-code search finds both appointments, both tasks and text inside the archived field note");
+            window.Hide();
+            size = prefs.Size.Copy(); size.Audience = CalendarAudience.Work; prefs.Apply(size);
+            window.Open(null);
+            stalePrivateRows = list.Items.Cast<ListBoxItem>().Select(row => (UnifiedHit)row.Tag)
+                .Any(h => h.Name.Contains("가족") || h.Name.Contains("부모님"));
+            var work = WaitForHits(list, 3);
+            Check(work.Length == 3 && work.Any(h => h.FilePath == log) && work.Any(h => h.Name.Contains("고객 도면 회의")) &&
+                work.Any(h => h.Name.Contains("도면 수정")), "work search returns exactly the meeting, drawing task and field note");
+            window.Width = 360;
+            WindowProbe.Idle();
+            var rows = list.Items.Cast<ListBoxItem>().ToArray();
+            var meetingRow = rows.Single(row => ((UnifiedHit)row.Tag).Event != null);
+            var title = WindowProbe.All<TextBlock>(meetingRow).Single(t => t.Text == ((UnifiedHit)meetingRow.Tag).Name);
+            var details = WindowProbe.All<TextBlock>(meetingRow).Single(t => t.Text.Contains("09:30"));
+            Check(title.ActualWidth > 250 && title.TranslatePoint(new Point(0, title.ActualHeight), meetingRow).Y <=
+                details.TranslatePoint(new Point(), meetingRow).Y + 1, "a narrow search window gives the meeting title a full line above the time");
+            var fileRow = rows.Single(row => ((UnifiedHit)row.Tag).FilePath == log);
+            Check(((UnifiedHit)fileRow.Tag).Location == "2026-12 › 07" && Equals(fileRow.ToolTip, log),
+                "work archive results show the date folders and keep the full path on hover");
+            UnifiedHit opened = null;
+            window.OpenHit = hit => opened = hit;
+            var query = WindowProbe.Named<TextBox>(window, "일정·할 일 검색어");
+            Keyboard.Focus(query);
+            foreach (var key in new[] { Key.Down, Key.Enter })
+                query.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(query), 0, key)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+            Check(opened != null && opened.Task != null && opened.Name.Contains("도면 수정"),
+                "Down and Enter from the query open the selected drawing task in the same result list");
+            WindowProbe.Snap(window, root, "업무 통합 검색");
+            size = prefs.Size.Copy(); size.Audience = CalendarAudience.Life; prefs.Apply(size); prefs.Save();
+            var life = WaitForHits(list, 2);
+            Check(life.Length == 2 && life.Any(h => h.Name.Contains("가족 저녁")) && life.Any(h => h.Name.Contains("부모님")),
+                "changing an open search to life shows only the household event and task");
+        }
+        var reopened = new PlannerStore(database);
+        var family = reopened.Events.Single(e => e.Activity == DesignActivity.Family);
+        Check(new DesktopPreferences(layout).Size.Audience == CalendarAudience.Life && family.Title.Contains("가족 저녁") &&
+            reopened.Tasks.Length == 2, "fresh planner and preferences restore the private title, both tasks and last selected scope");
+        var tick = family.Start.AddMinutes(-10);
+        var entries = new[] { family };
+        var heard = new HashSet<string>();
+        var workDue = Reminders.Due(entries, tick, 10, heard, CalendarAudience.Work);
+        Check(workDue.Length == 1 && Reminders.Message(workDue, tick).Contains("19:00 개인 일정 · 바쁨") &&
+            !Reminders.Message(workDue, tick).Contains(code), "a 10-minute reminder in work view hides the household title and equipment code");
+        var repeatedInAll = Reminders.Due(entries, tick.AddSeconds(30), 10, heard, CalendarAudience.All);
+        heard.Clear();
+        var lifeDue = Reminders.Due(entries, tick, 10, heard, CalendarAudience.Life);
+        var repeatedInWork = Reminders.Due(entries, tick.AddSeconds(30), 10, heard, CalendarAudience.Work);
+        Check(lifeDue.Length == 1 && Reminders.Message(lifeDue, tick).Contains(family.Title),
+            "the same appointment first announced in life view shows its original title");
+        Console.WriteLine("Scope switch observations: stale household search rows = " + stalePrivateRows +
+            ", repeat reminders work to all = " + repeatedInAll.Length + ", life to work = " + repeatedInWork.Length);
+        Check(!stalePrivateRows, "reopening a hidden search in work view never shows or selects a previous household result");
+        Check(repeatedInAll.Length == 0 && repeatedInWork.Length == 0, "switching between work and personal scopes does not announce the same appointment twice");
+        var memo = new CalendarEntry { Id = "private-memo", Title = "개인 준비 메모", IsLocal = true, Category = WorkCategory.Note,
+            Activity = DesignActivity.Family, Start = family.Start, End = family.Start };
+        Check(Reminders.Due(new[] { memo }, tick, 10, new HashSet<string>(), CalendarAudience.Work).Length == 0 &&
+            Reminders.Briefing(new[] { memo }, new TodoEntry[0], tick, CalendarAudience.Work).Contains("오늘 일정 없음"),
+            "a household memo does not turn into an appointment notification or a morning briefing item in work view");
+        family.Start = family.Start.AddHours(1); family.End = family.Start;
+        Check(Reminders.Due(entries, tick.AddHours(1), 10, heard, CalendarAudience.Work).Length == 1,
+            "rescheduling a previously announced appointment still triggers a reminder at the new time");
     }
 
     private sealed class TestHttp : HttpMessageHandler

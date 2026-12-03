@@ -71,7 +71,8 @@ namespace WorkCalendar
                     count++;
                     if (todoHits.Count < VisibleLimit)
                         todoHits.Add(new UnifiedHit { Task = record, Name = record.Title,
-                            Location = Join(record.CategoryLabel, WorkClassification.ActivityLabel(record.Activity), record.StatusLabel, record.DueLabel),
+                            Location = Join(record.Category == WorkCategory.Task ? null : record.CategoryLabel,
+                                WorkClassification.ActivityLabel(record.Activity), record.StatusLabel, record.DueLabel),
                             Excerpt = CloudText.Preview(record.Description) });
                 }
             }
@@ -110,7 +111,7 @@ namespace WorkCalendar
                 {
                     cancel.ThrowIfCancellationRequested();
                     var name=Path.GetFileName(p); if(name==".pending")continue;
-                    string excerpt=null;bool match;
+                    string excerpt=null;string relativeFolder;bool match;
                     try
                     {
                         var attr=File.GetAttributes(p);
@@ -118,6 +119,7 @@ namespace WorkCalendar
                         var isDir=(attr&FileAttributes.Directory)!=0;
                         if(isDir)folders.Push(p);
                         var relative=p.Substring(root.TrimEnd(Path.DirectorySeparatorChar).Length).TrimStart(Path.DirectorySeparatorChar);
+                        relativeFolder = (Path.GetDirectoryName(relative) ?? "").Replace(Path.DirectorySeparatorChar.ToString(), " › ");
                         match=Matches(terms,relative);
                         var ext=Path.GetExtension(name).ToLowerInvariant();
                         if(!match && !isDir && (ext==".md"||ext==".txt"))
@@ -132,7 +134,7 @@ namespace WorkCalendar
                         }
                     }
                     catch(IOException){continue;}catch(UnauthorizedAccessException){continue;}
-                    if(match)yield return new UnifiedHit{FilePath=p,Name=name,Location=folder,Excerpt=CloudText.Preview(excerpt)};
+                    if(match)yield return new UnifiedHit{FilePath=p,Name=name,Location=relativeFolder,Excerpt=CloudText.Preview(excerpt)};
                 }
             }
         }

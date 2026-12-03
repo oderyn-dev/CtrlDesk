@@ -195,9 +195,8 @@ namespace WorkCalendar
         private CalendarAudience displayedAudience;
         private void OnLayoutChanged(object sender, EventArgs args)
         {
-            if (!IsVisible) return;
-            FitWindow();
-            if (displayedAudience != preferences.Size.Audience) { ShowEmpty(""); UpdateQuery(); }
+            if (IsVisible) FitWindow();
+            if (displayedAudience != preferences.Size.Audience) UpdateQuery();
         }
 
         private void FitWindow()
@@ -226,13 +225,17 @@ namespace WorkCalendar
 
         private void UpdateQuery()
         {
-            displayedAudience = preferences.Size.Audience;
             searchTimer.Stop();
             CancelSearch();
+            if (displayedAudience != preferences.Size.Audience)
+            {
+                displayedAudience = preferences.Size.Audience;
+                ShowEmpty("");
+            }
             placeholder.Visibility = query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
             if (String.IsNullOrWhiteSpace(query.Text))
                 ShowEmpty("");
-            else
+            else if (IsVisible)
                 searchTimer.Start();
         }
 
@@ -345,29 +348,25 @@ namespace WorkCalendar
         private static ListBoxItem MakeResult(UnifiedHit hit)
         {
             var name = Ui.Text(hit.Name, 13, Ui.Ink, true);
+            name.TextWrapping = TextWrapping.Wrap;
             name.TextTrimming = TextTrimming.CharacterEllipsis;
-            var location = Ui.Text(hit.Location, 11, Ui.Accent);
-            location.TextTrimming = TextTrimming.CharacterEllipsis;
-            location.MaxWidth = 172;
-            location.Margin = new Thickness(8, 0, 0, 0);
-            var header = new DockPanel { LastChildFill = true };
-            DockPanel.SetDock(location, Dock.Right);
-            header.Children.Add(location);
-            var source = Ui.Text(hit.Label, 10, Ui.Accent, true);
-            source.Margin = new Thickness(0, 0, 8, 0);
-            DockPanel.SetDock(source, Dock.Left);
-            header.Children.Add(source);
-            header.Children.Add(name);
-
-            var excerpt = Ui.Text(hit.Excerpt, 12, Ui.Dim);
-            excerpt.TextTrimming = TextTrimming.CharacterEllipsis;
-            excerpt.Margin = new Thickness(0, 3, 0, 0);
+            name.LineHeight = 19;
+            name.MaxHeight = 2 * name.LineHeight;
+            var metadata = Ui.Text(UnifiedSearch.Join(hit.Label, hit.Location), 11, Ui.Dim);
+            metadata.Margin = new Thickness(0, 2, 0, 0);
+            metadata.TextTrimming = TextTrimming.CharacterEllipsis;
             var content = new StackPanel();
-            content.Children.Add(header);
+            content.Children.Add(name);
+            content.Children.Add(metadata);
             if (!String.IsNullOrWhiteSpace(hit.Excerpt))
+            {
+                var excerpt = Ui.Text(hit.Excerpt, 12, Ui.Dim);
+                excerpt.Margin = new Thickness(0, 3, 0, 0);
+                excerpt.TextTrimming = TextTrimming.CharacterEllipsis;
                 content.Children.Add(excerpt);
-            var item = new ListBoxItem { Content = content, Tag = hit, ToolTip = hit.Name };
-            AutomationProperties.SetName(item, UnifiedSearch.Join(hit.Label, hit.Name, hit.Location, hit.Excerpt));
+            }
+            var item = new ListBoxItem { Content = content, Tag = hit, ToolTip = hit.FilePath ?? hit.Name };
+            AutomationProperties.SetName(item, UnifiedSearch.Join(hit.Name, hit.Label, hit.Location, hit.Excerpt));
             return item;
         }
 
@@ -409,7 +408,6 @@ namespace WorkCalendar
         public void Dispose()
         {
             exiting = true;
-            displayedAudience = preferences.Size.Audience;
             searchTimer.Stop();
             CancelSearch();
             cloud.Changed -= OnDataChanged;

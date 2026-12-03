@@ -50,15 +50,20 @@ namespace WorkCalendar
             }
             return labels.ToArray();
         }
-        internal static IEnumerable<CalendarEntry> Grid(IEnumerable<CalendarEntry> entries,CalendarAudience view)
+        internal static CalendarEntry ForView(CalendarEntry entry, CalendarAudience view)
         {
-            foreach(var e in entries)
+            if (Includes(view, entry.Activity)) return entry;
+            if (view != CalendarAudience.Work || entry.IsTask || entry.WeekOnly || entry.ShowAsFree) return null;
+            return new CalendarEntry
             {
-                if(Includes(view,e.Activity)) yield return e;
-                else if(view==CalendarAudience.Work && !e.IsTask && !e.WeekOnly && !e.ShowAsFree)
-                    yield return new CalendarEntry {Id="busy-"+e.Id,Title="개인 일정 · 바쁨",Start=e.Start,End=e.End,
-                        AllDay=e.AllDay,IsBusyPlaceholder=true,Category=WorkCategory.Schedule};
-            }
+                Id = "busy-" + entry.Id, Title = "개인 일정 · 바쁨", Start = entry.Start, End = entry.End,
+                AllDay = entry.AllDay, IsBusyPlaceholder = true, Category = WorkCategory.Schedule
+            };
+        }
+
+        internal static IEnumerable<CalendarEntry> Grid(IEnumerable<CalendarEntry> entries, CalendarAudience view)
+        {
+            return entries.Select(entry => ForView(entry, view)).Where(entry => entry != null);
         }
     }
 }
