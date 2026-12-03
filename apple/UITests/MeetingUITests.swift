@@ -1,6 +1,17 @@
 import XCTest
 
 final class MeetingUITests: XCTestCase {
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication, upwards: Bool) {
+        for _ in 0..<6 {
+            if element.exists && element.isHittable { return }
+            if upwards { app.swipeUp() } else { app.swipeDown() }
+        }
+        XCTAssertTrue(element.exists && element.isHittable, app.debugDescription)
+    }
+    private func capture(_ name: String) {
+        let item = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        item.name = name; item.lifetime = .keepAlways; add(item)
+    }
     func testOpenCalendarMeetingWriteReopenAndReadTheSameNote() throws {
         let app = XCUIApplication()
         app.launch()
@@ -43,11 +54,23 @@ final class MeetingUITests: XCTestCase {
         row.tap()
         XCTAssertTrue(note.waitForExistence(timeout: 8))
         XCTAssertTrue((note.value as? String ?? "").contains("Review QA note"))
-        app.buttons["meeting-share-draft"].tap()
+        let decision = app.buttons["결정 후보 문장을 PC로 보내기"].firstMatch
+        reveal(app.buttons["후속 작업 후보 문장을 PC로 보내기"].firstMatch, in: app, upwards: true)
+        for label in ["주요 논의", "현장 설계 기준이 변경되었습니다.", "결정 후보", "도면을 승인했습니다.", "후속 작업 후보", "내일까지 검토 결과를 보내겠습니다."] {
+            XCTAssertTrue(app.staticTexts[label].exists, label)
+        }
+        capture("08-iPad-meeting-summary")
+        decision.tap()
         XCTAssertTrue(chosen.waitForExistence(timeout: 8))
+        XCTAssertEqual(chosen.value as? String, "도면을 승인했습니다.")
         chosen.tap(); chosen.typeKey("a", modifierFlags: .command); chosen.typeText("Review QA note - shared")
+        capture("09-iPad-selected-text")
         app.buttons["send-meeting-share"].tap()
-        XCTAssertTrue(app.staticTexts["선택한 글을 PC로 보냈습니다."].waitForExistence(timeout: 16), app.debugDescription)
+        let sent = app.staticTexts["선택한 글을 PC로 보냈습니다."]
+        if !sent.waitForExistence(timeout: 6) { reveal(sent, in: app, upwards: false) }
+        reveal(decision, in: app, upwards: true)
+        XCTAssertTrue(app.staticTexts["도면을 승인했습니다."].exists)
+        reveal(note, in: app, upwards: false)
         XCTAssertEqual(note.value as? String, "Review QA note")
         app.buttons["close-meeting"].tap()
         app.buttons["pc-connection"].tap()

@@ -153,6 +153,8 @@ ready = {"port":normal.server_port, "pin":pin,
          "oldHost":old_host, "oldPort":moving.server_port, "newHost":new_host,
          "foreignPort":foreign.server_port, "foreignPin":foreign_pin,
          "ports":{role:server.server_port for role,server in servers.items()}}
+if "--ipad" in sys.argv:
+    ready["meetingDay"] = day
 temporary = root / "ready.json.tmp"
 temporary.write_text(json.dumps(ready))
 temporary.rename(root / "ready.json")
