@@ -5,10 +5,20 @@ struct CtrlDeskCompanion: App {
     #if os(iOS)
     @UIApplicationDelegateAdaptor(LinkApplicationDelegate.self) private var linkDelegate
     #endif
+    #if os(macOS)
+    @StateObject private var desktopCalendar = MacDeskPanel()
+    #endif
     @StateObject private var model = CompanionModel()
     @Environment(\.scenePhase) private var phase
+    private func calendarWindows<Content: View>(@ViewBuilder _ content: @escaping () -> Content) -> WindowGroup<Content> {
+        #if os(macOS)
+        return WindowGroup(id: MacDeskPanel.mainSceneID, content: content)
+        #else
+        return WindowGroup(content: content)
+        #endif
+    }
     var body: some Scene {
-        WindowGroup {
+        calendarWindows {
             DeskView(model:model)
                 .onAppear {
                     model.start()
@@ -27,10 +37,18 @@ struct CtrlDeskCompanion: App {
                 }
                 #if os(macOS)
                 .frame(minWidth:480,minHeight:540)
+                .modifier(MacDeskAttachment(model: model, panel: desktopCalendar))
                 #endif
         }
         #if os(macOS)
         .defaultSize(width:960,height:660)
+        .commands {
+            CommandGroup(after: .toolbar) {
+                Button(desktopCalendar.visible ? "바탕화면 달력 숨기기" : "바탕화면 달력 표시") {
+                    desktopCalendar.setVisible(!desktopCalendar.visible)
+                }
+            }
+        }
         #endif
     }
 }

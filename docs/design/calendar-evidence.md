@@ -36,7 +36,7 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 
 ## 선택한 회의 문장을 다른 기기에 보내기
 
-가상 회의록의 결정 사항에서 `R03 승인`만 선택해 **선택한 글 보내기**를 눌렀습니다. 둘째 기기를 골라 보낸 뒤 해당 기기에서 여섯 글자만 받았고, 안건과 후속 할 일의 초안은 그대로 남았습니다. 같은 PC의 Windows TLS 수신기와 Android 11 에뮬레이터를 연결해 PC에서 보낸 회의 메모를 복사하고 Android 공유 메뉴로 돌려보낸 메모가 Windows에 한 번 들어오는 것도 확인했습니다. 등록할 때 틀린 인증서, 연결 해제, 오프라인 중 추가한 작업의 재전송도 가상 데이터로 검사했습니다. [Windows 연결 절차와 프로토콜](device-sync.md) · [Android 실제 화면](../../android/README.md)
+가상 회의록의 결정 사항에서 `R03 승인`만 선택해 **선택한 글 보내기**를 눌렀습니다. 둘째 기기를 골라 보낸 뒤 해당 기기에서 여섯 글자만 받았고, 안건과 후속 할 일의 초안은 그대로 남았습니다. 같은 PC의 Windows TLS 수신기와 Android 11 에뮬레이터를 연결해 PC에서 보낸 회의 메모를 복사하고 Android 공유 메뉴로 돌려보낸 메모가 Windows에 한 번 들어오는 것도 확인했습니다. 등록할 때 틀린 인증서, 연결 해제, 오프라인 중 추가한 작업의 재전송도 가상 데이터로 검사했습니다. Android 8.0과 11 에뮬레이터에서 계측했고, 최소 지원 버전인 Android 8.0에서 최종 서명 APK를 새로 설치해 실행했습니다. [Linux 호스팅 Android 에뮬레이터 검증](https://github.com/oderyn-dev/CtrlDesk/actions/runs/47114719382) [Windows 연결 절차와 프로토콜](device-sync.md) · [Android 실제 화면](../../android/README.md)
 
 TimeTree의 월간 위젯에서 날짜를 골라 들어가는 방식과 Notion Calendar의 모바일 위젯을 참고해 홈에서는 제목과 날짜를 읽고 한 번 눌러 날짜별 업무를 여는 구성을 택했습니다. 같은 업무 일정이 PC, 휴대폰과 태블릿에 이어지고 전체 회의록 중 보낼 문장은 사용자가 선택합니다. [TimeTree 홈 위젯 안내](https://support.timetreeapp.com/hc/en-us/articles/205260849-How-to-display-a-calendar-on-the-Android-home-screen-widget) · [Notion Calendar 앱 안내](https://www.notion.com/help/notion-calendar-apps) · [듀모니 공식 iPad 화면](https://apps.apple.com/kr/app/id6809821165?platform=ipad)
 

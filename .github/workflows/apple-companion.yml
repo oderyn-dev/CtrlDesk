@@ -47,7 +47,10 @@ jobs:
           app_pid=$!
           sleep 5
           kill -0 "$app_pid"
+          swift TestSupport/check-mac-desktop.swift "$app_pid"
           kill "$app_pid"
+          xcrun swiftc -target "$(uname -m)-apple-macosx14.0" -parse-as-library -D CTRLDESK_PORTABLE Shared/*.swift App/CompanionModel.swift App/MacDeskPanel.swift TestSupport/DesktopPanelChecks.swift -o "$RUNNER_TEMP/check-desktop"
+          "$RUNNER_TEMP/check-desktop"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/exports/CtrlDesk-macOS-preview.zip"
       - name: Upload Mac preview
         uses: actions/upload-artifact@v4

@@ -16,7 +16,9 @@ PC의 업무 일정과 할 일, 직접 선택한 텍스트만 연결 대상으�
 
 **CtrlDesk-macOS-preview.zip**은 CI에서 만든 Intel·Apple Silicon 공용 실행 파일입니다. 압축을 풀고 CtrlDesk를 응용 프로그램 폴더에 옮깁니다. 이 프리뷰에는 개발자 ID 공증이 적용되지 않았습니다. 개인 Mac에서 파일의 출처를 확인한 뒤 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**가 필요할 수 있습니다. 회사 관리 기기는 조직 정책을 따릅니다.
 
-프리뷰는 macOS 로그인 키체인과 사용자별 ~/Library/Application Support/CtrlDesk Mac Preview 디렉터리를 사용합니다. 네이티브 바탕화면 위젯은 다음 절의 서명된 **CtrlDesk-macOS** 앱에 포함됩니다. iPhone/iPad용 CI 산출물은 시뮬레이터용이며, 실기기 설치와 TestFlight·스토어 배포에는 개발 팀의 서명이 필요합니다.
+프리뷰를 처음 열면 Finder 바탕화면 오른쪽 위에 작은 월간 달력이 표시됩니다. 달력은 일반 앱 창 아래에 머물며 메인 앱과 같은 일정 캐시를 읽습니다. 월 제목을 드래그해 옮기고 날짜를 누르면 메인 달력에서 그날의 일정과 할 일이 열립니다. **보기 → 바탕화면 달력 숨기기/표시**로 전환할 수 있고 다음 실행에도 위치와 표시 상태를 기억합니다. 월간 패널은 CtrlDesk가 실행되는 동안 사용할 수 있습니다.
+
+프리뷰는 macOS 로그인 키체인과 사용자별 `~/Library/Application Support/CtrlDesk Mac Preview` 폴더를 사용합니다. WidgetKit의 **위젯 편집 → CtrlDesk**는 다음 절의 서명된 **CtrlDesk-macOS** 앱에서 사용할 수 있습니다. iPhone/iPad용 CI 산출물은 시뮬레이터용이며, 실기기 설치와 TestFlight·스토어 배포에는 개발 팀의 서명이 필요합니다.
 
 ## Xcode 빌드
 
