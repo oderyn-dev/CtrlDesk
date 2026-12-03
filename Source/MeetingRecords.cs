@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
+namespace WorkCalendar
+{
+    public sealed class MeetingEvidence
+    {
+        public string FileName { get; set; }
+        public string ArchivedPath { get; set; }
+        public string Revision { get; set; }
+        public string Location { get; set; }
+        public string Digest { get; set; }
+    }
+
+    public sealed class MeetingRecord
+    {
+        public string EventId { get; set; }
+        public string Title { get; set; }
+        public string Day { get; set; }
+        public string Owner { get; set; }
+        public string CheckDay { get; set; }
+        public string Question { get; set; }
+        public string Answer { get; set; }
+        public string DrawingValue { get; set; }
+        public string SheetValue { get; set; }
+        public MeetingEvidence[] Files { get; set; }
+        internal MeetingRecord Copy() { return (MeetingRecord)MemberwiseClone(); }
+    }
+
+    internal enum RepeatScope { One, Following, All }
+
+    internal sealed partial class PlannerStore
+    {
+        internal MeetingRecord[] Meetings { get { return document.Meetings ?? new MeetingRecord[0]; } }
+
+        internal MeetingRecord Meeting(CalendarEntry entry)
+        {
+            var found = Meetings.FirstOrDefault(m => m.EventId == entry.Id);
+            return found != null ? found.Copy() : new MeetingRecord { EventId = entry.Id, Day = DayKey(entry.Start), Title = entry.Title };
+        }
+
+        internal void SaveMeeting(MeetingRecord meeting)
+        {
+            if (String.IsNullOrWhiteSpace(meeting.EventId)) throw new PlannerInputException("먼저 회의를 선택하세요.");
+            if (!String.IsNullOrWhiteSpace(meeting.CheckDay)) ParseDay(meeting.CheckDay);
+            Commit(new PlannerDocument { Appointments = document.Appointments, Tasks = document.Tasks,
+                Meetings = Meetings.Where(x => x.EventId != meeting.EventId).Concat(new[] { meeting.Copy() }).ToArray() });
+        }
+
+        internal void EditOccurrence(string id, DateTime occurrence, PlannerAppointment edit, RepeatScope scope)
+        {
+            var original = Appointment(id);
+            if (original == null) throw new PlannerInputException("일정을 찾을 수 없습니다.");
+            var first = ParseDay(original.Day);
+            bool recurring = RecurringPlan.IsRepeating(original.Repeat);
+            if (!recurring || scope == RepeatScope.Following && occurrence.Date == first) scope = RepeatScope.All;
+            var saved = document.Appointments.Where(x => x.Id != original.Id).ToList();
+            var delta = edit == null ? 0 : (ParseDay(edit.Day) - occurrence.Date).Days;
+            var key = DayKey(occurrence);
+            var previousDays = original.ExcludedDays ?? new string[0];
+            if (scope == RepeatScope.One)
+            {
+                var series = original.Copy();
+                series.ExcludedDays = previousDays.Concat(new[] { key }).Distinct().ToArray();
+                saved.Add(series);
+            }
+            if (scope == RepeatScope.Following)
+            {
+                var past = original.Copy();
+                past.RepeatUntil = DayKey(occurrence.AddDays(-1));
+                past.ExcludedDays = previousDays.Where(x => String.CompareOrdinal(x, key) < 0).ToArray();
+                saved.Add(past);
+            }
+            if (edit != null)
+            {
+                edit = edit.Copy();
+                edit.Id = scope == RepeatScope.All ? original.Id : Guid.NewGuid().ToString("N");
+                if (scope == RepeatScope.One) { edit.Repeat = null; edit.RepeatUntil = null; edit.ExcludedDays = null; }
+                else
+                {
+                    if (scope == RepeatScope.All && recurring)
+                    {
+                        var shift = (first - occurrence.Date).Days;
+                        edit.Day = DayKey(ParseDay(edit.Day).AddDays(shift));
+                        if (!String.IsNullOrEmpty(edit.EndDay)) edit.EndDay = DayKey(ParseDay(edit.EndDay).AddDays(shift));
+                    }
+                    edit.ExcludedDays = previousDays.Where(x => scope == RepeatScope.All || String.CompareOrdinal(x, key) >= 0)
+                        .Select(x => DayKey(ParseDay(x).AddDays(delta))).ToArray();
+                }
+                ValidateAppointment(edit);
+                saved.Add(edit);
+            }
+            var links = Meetings.Select(m =>
+            {
+                DateTime day;
+                if (edit == null || RecurringPlan.SeriesId(m.EventId) != original.Id || !DateTime.TryParseExact(m.Day, "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out day) || (scope == RepeatScope.One && day != occurrence.Date) ||
+                    (scope == RepeatScope.Following && day < occurrence.Date)) return m;
+                var moved = m.Copy();
+                moved.Day = DayKey(day.AddDays(delta));
+                moved.Title = edit.Title;
+                // Historical material and its archived path stay attached when the meeting moves.
+                if (RecurringPlan.IsRepeating(edit.Repeat)) moved.EventId = RecurringPlan.OccurrenceId(edit.Id, ParseDay(moved.Day));
+                else if (!recurring || day == occurrence.Date || scope == RepeatScope.One) moved.EventId = edit.Id;
+                return moved;
+            }).ToArray();
+            var colors = new Dictionary<string,string>(document.Colors ?? new Dictionary<string,string>());
+            string color;
+            if (edit != null && colors.TryGetValue(original.Id, out color)) colors[edit.Id] = color;
+            Commit(new PlannerDocument { Appointments = saved.ToArray(), Tasks = document.Tasks, Meetings = links, Colors = colors });
+        }
+
+        internal static CalendarEntry[] WorkConflicts(IEnumerable<CalendarEntry> calendar, string worker, DateTime start, DateTime end, string except = null)
+        {
+            return calendar.Where(e => !e.ShowAsFree && !e.WeekOnly && e.Id != except && !String.IsNullOrWhiteSpace(e.Worker) &&
+                String.Equals(e.Worker.Trim(), worker.Trim(), StringComparison.CurrentCultureIgnoreCase) && e.Start < end && e.End > start)
+                .OrderBy(e => e.Start).ToArray();
+        }
+
+        private void CheckNewAssignments(PlannerDocument next)
+        {
+            var changes=next.Appointments.Where(a=>!String.IsNullOrWhiteSpace(a.Worker) && !a.ShowAsFree && !a.WeekOnly &&
+                !document.Appointments.Contains(a)).ToArray();
+            if(changes.Length==0)return;
+            var assigned=next.Appointments.Where(a=>!String.IsNullOrWhiteSpace(a.Worker)).SelectMany(a=>Expand(a,DateTime.Today)).ToArray();
+            foreach(var change in changes)
+                foreach(var e in Expand(change,DateTime.Today))
+                {
+                    var hit=WorkConflicts(assigned,e.Worker,e.Start,e.End,e.Id).FirstOrDefault();
+                    if(hit!=null)throw new PlannerInputException(e.Worker+" · "+(e.Start>hit.Start?e.Start:hit.Start).ToString("M.d HH:mm")+"–"+
+                        (e.End<hit.End?e.End:hit.End).ToString("HH:mm")+" 중복 · "+hit.Title);
+                }
+        }
+
+        internal DateTime? NextCrewSlot(string worker, DateTime start, TimeSpan duration)
+        {
+            if (duration <= TimeSpan.Zero) return null;
+            var day = start.Date;
+            for (var t = start; t + duration <= day.AddHours(18); t = t.AddMinutes(15))
+                if (t >= day.AddHours(8) && (t + duration <= day.AddHours(12) || t >= day.AddHours(13)) &&
+                    WorkConflicts(Events, worker, t, t + duration).Length == 0) return t;
+            return null;
+        }
+
+        internal void AssignCrew(string worker, string job, DateTime day, string from, string to)
+        {
+            if (String.IsNullOrWhiteSpace(worker) || String.IsNullOrWhiteSpace(job)) throw new PlannerInputException("담당자와 작업명을 입력하세요.");
+            var a = ParseOptionalTime(from); var b = ParseOptionalTime(to);
+            if (!a.HasValue || !b.HasValue || a >= b) throw new PlannerInputException("종료 시각은 시작 시각보다 늦어야 합니다.");
+            var start = day.Date + a.Value; var end = day.Date + b.Value;
+            var hit = WorkConflicts(Events, worker, start, end).FirstOrDefault();
+            if (hit != null) throw new PlannerInputException(worker.Trim() + " · " + (start > hit.Start ? start : hit.Start).ToString("HH:mm") + "–" +
+                (end < hit.End ? end : hit.End).ToString("HH:mm") + " 중복 · " + hit.Title);
+            Save(new PlannerAppointment { Worker = worker.Trim(), Title = job.Trim(), Day = DayKey(day), StartsAt = from.Trim(), EndsAt = to.Trim(),
+                Category = WorkCategory.Schedule, Activity = DesignActivity.SiteCrew });
+        }
+    }
+}

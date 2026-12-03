@@ -1,0 +1,165 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Threading;
+
+namespace WorkCalendar
+{
+    internal enum SearchSource { All, Calendar, ToDo, Archive }
+
+    internal sealed class UnifiedHit
+    {
+        internal string Name;
+        internal string Location;
+        internal string Excerpt;
+        internal CalendarEntry Event;
+        internal TodoEntry Task;
+        internal string FilePath;
+        internal MeetingRecord Meeting;
+        internal string Label { get { return Meeting != null ? "회의·회신" : FilePath != null ? "자료 이력" : Event == null ? "내 할 일" : Event.IsLocal ? "내 일정" : Event.Calendar; } }
+    }
+
+    internal sealed class UnifiedResult
+    {
+        internal UnifiedHit[] Hits;
+        internal int Count;
+    }
+
+    internal static class UnifiedSearch
+    {
+        private const int VisibleLimit = 60;
+
+        internal static UnifiedResult Find(CalendarEntry[] events, TodoEntry[] tasks,
+            SearchSource filter, string query, CancellationToken cancel, MeetingRecord[] meetings = null, string archiveRoot = null)
+        {
+            var terms = Fold(query).Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            if (terms.Length == 0)
+                return new UnifiedResult { Hits = new UnifiedHit[0] };
+
+            var eventHits = new List<UnifiedHit>();
+            var todoHits = new List<UnifiedHit>();
+            var count = 0;
+            if (filter == SearchSource.All || filter == SearchSource.Calendar)
+            {
+                foreach (var record in events)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var names = terms.Where(term => !MatchesDate(term, record)).ToArray();
+                    if (!Matches(names, record.Title, record.Calendar, record.DateLabel, record.Description, record.Location, record.Worker,
+                        record.CategoryLabel, WorkClassification.ActivityLabel(record.Activity)))
+                        continue;
+                    count++;
+                    if (eventHits.Count < VisibleLimit)
+                        eventHits.Add(new UnifiedHit { Event = record, Name = record.Title,
+                            Location = Join(record.DateLabel, record.Category == WorkCategory.Meeting && record.Activity != DesignActivity.CustomerMeeting ? record.CategoryLabel : "",
+                                WorkClassification.ActivityLabel(record.Activity)),
+                            Excerpt = CloudText.Preview(Join(record.IsLocal ? "" : record.Calendar,
+                                record.Location, record.Description)) });
+                }
+            }
+            if (filter == SearchSource.All || filter == SearchSource.ToDo)
+            {
+                foreach (var record in tasks)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    if (!Matches(terms, record.Title, record.Description, record.DueLabel, record.Planned.HasValue ? PlannerStore.DayKey(record.Planned.Value) : null, record.StatusLabel, record.CategoryLabel,
+                        WorkClassification.ActivityLabel(record.Activity)))
+                        continue;
+                    count++;
+                    if (todoHits.Count < VisibleLimit)
+                        todoHits.Add(new UnifiedHit { Task = record, Name = record.Title,
+                            Location = Join(record.CategoryLabel, WorkClassification.ActivityLabel(record.Activity), record.StatusLabel, record.DueLabel),
+                            Excerpt = CloudText.Preview(record.Description) });
+                }
+            }
+            var resources = new List<UnifiedHit>();
+            if (filter == SearchSource.All || filter == SearchSource.Archive)
+            {
+                foreach (var m in meetings ?? new MeetingRecord[0])
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var refs=String.Join(" ",(m.Files??new MeetingEvidence[0]).Select(f=>Join(f.FileName,f.Revision,f.Location)));
+                    if (!Matches(terms,m.Title,m.Day,m.Owner,m.Question,m.Answer,m.DrawingValue,m.SheetValue,refs)) continue;
+                    count++; if(resources.Count<VisibleLimit) resources.Add(new UnifiedHit { Meeting=m,Name=m.Title,Location=m.Day,Excerpt=CloudText.Preview(Join(m.Question,m.Answer,refs)) });
+                }
+                foreach(var hit in FindFiles(archiveRoot,terms,cancel)) {count++;if(resources.Count<VisibleLimit)resources.Add(hit);}
+            }
+            var groups = new[] { eventHits, todoHits, resources };
+            var visible = new List<UnifiedHit>();
+            for (var index = 0; index < groups.Max(group => group.Count) && visible.Count < VisibleLimit; index++)
+                foreach (var group in groups)
+                    if (index < group.Count && visible.Count < VisibleLimit)
+                        visible.Add(group[index]);
+            return new UnifiedResult { Hits = visible.ToArray(), Count = count };
+        }
+
+        private static IEnumerable<UnifiedHit> FindFiles(string root, string[] terms, CancellationToken cancel)
+        {
+            if (String.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) yield break;
+            var folders=new Stack<string>();folders.Push(root);
+            while(folders.Count>0)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var folder=folders.Pop();string[] children;
+                try {children=Directory.GetFileSystemEntries(folder);}
+                catch(IOException){continue;}catch(UnauthorizedAccessException){continue;}
+                foreach(var p in children)
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var name=Path.GetFileName(p); if(name==".pending")continue;
+                    string excerpt=null;bool match;
+                    try
+                    {
+                        var attr=File.GetAttributes(p);
+                        if((attr&FileAttributes.ReparsePoint)!=0) continue;
+                        var isDir=(attr&FileAttributes.Directory)!=0;
+                        if(isDir)folders.Push(p);
+                        var relative=p.Substring(root.TrimEnd(Path.DirectorySeparatorChar).Length).TrimStart(Path.DirectorySeparatorChar);
+                        match=Matches(terms,relative);
+                        var ext=Path.GetExtension(name).ToLowerInvariant();
+                        if(!match && !isDir && (ext==".md"||ext==".txt"))
+                        {
+                            using(var stream=new FileStream(p,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
+                            using(var reader=new StreamReader(stream,Encoding.UTF8,true))
+                            {
+                                var buffer=new char[64*1024]; var length=reader.ReadBlock(buffer,0,buffer.Length);
+                                var content=new string(buffer,0,length);match=Matches(terms,relative,content);
+                                if(match)excerpt=content.Split('\n').FirstOrDefault(l=>terms.Any(t=>Fold(l).Contains(t)));
+                            }
+                        }
+                    }
+                    catch(IOException){continue;}catch(UnauthorizedAccessException){continue;}
+                    if(match)yield return new UnifiedHit{FilePath=p,Name=name,Location=folder,Excerpt=CloudText.Preview(excerpt)};
+                }
+            }
+        }
+
+        private static bool Matches(string[] terms, params string[] fields)
+        {
+            var text = Fold(String.Join("\n", fields));
+            return terms.All(term => text.IndexOf(term, StringComparison.Ordinal) >= 0);
+        }
+
+        private static string Fold(string text)
+        {
+            return (text ?? "").Normalize(NormalizationForm.FormKC).ToUpperInvariant()
+                .Replace('\u2010', '-').Replace('\u2011', '-').Replace('\u2012', '-')
+                .Replace('\u2013', '-').Replace('\u2014', '-').Replace('\u2212', '-');
+        }
+
+        private static bool MatchesDate(string value, CalendarEntry entry)
+        {
+            DateTime day;
+            return DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out day) && day.Year > 1 && day.Year < 9999 && entry.OccursOn(day);
+        }
+
+        internal static string Join(params string[] parts)
+        {
+            return String.Join(" · ", parts.Where(part => !String.IsNullOrWhiteSpace(part)));
+        }
+    }
+}
