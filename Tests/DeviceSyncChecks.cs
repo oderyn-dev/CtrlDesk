@@ -164,8 +164,8 @@ internal static class DeviceSyncChecks
             var dialog = OpenMinutesComposer(desk,selected);
             Ui(delegate {
                 var destination = WindowProbe.All<ComboBox>(dialog).Single();
-                Check(destination.Items.Cast<DevicePeer>().Select(p=>p.Name).SequenceEqual(new[]{"Android Fixture","Apple Fixture"}) &&
-                    ((DevicePeer)destination.SelectedItem).Name == "Android Fixture","real composer displays the two registered recipients");
+                Check(destination.Items.Cast<DevicePeer>().Select(p=>p.Name).SequenceEqual(new[]{"테스트 Android","테스트 iPad"}) &&
+                    ((DevicePeer)destination.SelectedItem).Name == "테스트 Android","real composer displays the two registered recipients");
                 Check(WindowProbe.All<TextBox>(dialog).Single().Text == selected && dialog.Owner == desk,
                     "real meeting selection opens a preview containing only the selected characters");
                 destination.SelectedIndex=1;
@@ -178,10 +178,19 @@ internal static class DeviceSyncChecks
             dialog = OpenMinutesComposer(desk,selected);
             Ui(delegate {
                 var destination = WindowProbe.All<ComboBox>(dialog).Single();
-                destination.SelectedItem = destination.Items.Cast<DevicePeer>().Single(p => p.Name == "Apple Fixture");
+                destination.SelectedItem = destination.Items.Cast<DevicePeer>().Single(p => p.Name == "테스트 iPad");
                 var send = WindowProbe.All<Button>(dialog).Single(b => Equals(b.Content,"보내기"));
-                Check(send.IsEnabled && ((DevicePeer)destination.SelectedItem).Name == "Apple Fixture" &&
+                Check(send.IsEnabled && ((DevicePeer)destination.SelectedItem).Name == "테스트 iPad" &&
                     WindowProbe.All<TextBox>(dialog).Single().Text == selected,"second recipient and exact text visibly selected before confirmation");
+                var body = WindowProbe.All<TextBox>(dialog).Single();
+                Check(body.AcceptsReturn && body.MaxLength == 0 && body.ActualHeight > 80,
+                    "meeting handoff has a multi-line preview without the calculator's 256-character input limit");
+                body.Text = new string('가',4001);
+                Check(!send.IsEnabled && body.Text.Length == 4001, "over-limit text remains visible for editing and is not sent");
+                body.Text = new string('가',3998) + "\r\n";
+                Check(send.IsEnabled && body.Text.Length == 4000, "a full 4000-character multi-line message can be reviewed and sent");
+                body.Text = selected;
+                WindowProbe.Snap(dialog,folder,"selected-meeting-text");
                 WindowProbe.Click(dialog,"보내기");
                 Check(!dialog.IsVisible && desk.IsVisible,"confirmed send returns to the same meeting draft");
             });
@@ -237,9 +246,9 @@ internal static class DeviceSyncChecks
         Ui(delegate {clock=clock.AddMinutes(6);});
         Check(Call("POST","/v1/pair",new {code=old,name="old"}).Status==403,"link expiry");
         var firstCode=Ui(()=>StartLink());
-        var a=Register(firstCode,"Android Fixture");
+        var a=Register(firstCode,"테스트 Android");
         Check(Call("POST","/v1/pair",new {code=firstCode,name="repeat"}).Status==403,"single-use code");
-        var b=Register(Ui(()=>StartLink()),"Apple Fixture");
+        var b=Register(Ui(()=>StartLink()),"테스트 iPad");
         SelectedMeetingHandoff(a,b);
         Check(Call("GET","/v1/agenda?from=2026-11-01&to=2027-01-02",null,a).Status==400,"62 days enforced");
         Check(Call("GET","/v1/agenda?from=2026-02-30&to=2026-03-02",null,a).Status==400,"strict dates");
@@ -265,7 +274,7 @@ internal static class DeviceSyncChecks
         var bad=new {id=uuid.ToString("D"),day=day,title="다른 내용",start="09:30",kind="event"};
         Check(Call("POST","/v1/entries",bad,a).Status==409,"different request with same id");
         Check(Call("POST","/v1/entries",new {id=Guid.NewGuid().ToString("D"),day=day,title="제목",start="25:00",kind="event"},a).Status==400,"malformed time");
-        var aId=Ui(()=>server.Peers().First(p=>p.Name=="Android Fixture").Id);
+        var aId=Ui(()=>server.Peers().First(p=>p.Name=="테스트 Android").Id);
         Ui(delegate { server.SendText(aId,"선택한 회의 결정사항만\n1. 검토"); });
         var handoffs=Call("GET","/v1/handoffs",null,a).Rows("items");
         Check(handoffs.Length==1 && (string)handoffs[0]["text"]=="선택한 회의 결정사항만\n1. 검토","explicit Windows handoff");
@@ -294,7 +303,7 @@ internal static class DeviceSyncChecks
         Check(Call("POST","/v1/entries",capture,a).Status==200 && Call("GET",range,null,a).Rows("events").Length==1,"receipt survives delete and restart");
         Check(Call("POST","/v1/entries",bad,a).Status==409,"receipt conflicts after restart");
         var tokenDump = Encoding.UTF8.GetString(File.ReadAllBytes(configPath));
-        Check(!tokenDump.Contains(a) && !tokenDump.Contains("Android Fixture") && !tokenDump.Contains("선택한"),"protected configuration only");
+        Check(!tokenDump.Contains(a) && !tokenDump.Contains("테스트 Android") && !tokenDump.Contains("선택한"),"protected configuration only");
         Ui(delegate {server.SendText(aId,"해제 테스트");server.RemovePeer(aId);});
         Check(Call("GET",range,null,a).Status==401 && Call("GET",range,null,b).Status==200,"revoke only selected device");
         Ui(delegate { server.Disable(); server.Dispose(); Make(); Check(!server.Enabled && server.Peers().Length==1,"persistent opt-out");});

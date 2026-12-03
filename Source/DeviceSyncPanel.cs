@@ -143,20 +143,34 @@ namespace WorkCalendar
             var form=new DockPanel { Margin=new Thickness(18) }; dialog.Content=form;
             var top=new StackPanel(); DockPanel.SetDock(top,Dock.Top); form.Children.Add(top);
             var peers=devices == null ? new DevicePeer[0] : devices.Peers();
-            var list=new ComboBox { ItemsSource=peers, DisplayMemberPath="Name",Margin=new Thickness(0,4,0,8) };
+            var list=CalculatorUi.Choice("받을 기기",-1);
+            list.ItemsSource=peers;
+            list.DisplayMemberPath="Name";
+            list.Margin=new Thickness(0,4,0,8);
             list.SelectedItem=peers.FirstOrDefault(p=>p.Id==preferred) ?? peers.FirstOrDefault();
             top.Children.Add(CalculatorUi.Field("받을 기기",list));
-            var actions=new StackPanel { Margin=new Thickness(0,8,0,0) }; DockPanel.SetDock(actions,Dock.Bottom); form.Children.Add(actions);
+            top.Children.Add(CalculatorUi.Paragraph("보낼 텍스트",12,Ui.Dim));
+
+            var actions=new StackPanel { Margin=new Thickness(0,8,0,0) };
+            DockPanel.SetDock(actions,Dock.Bottom); form.Children.Add(actions);
             var status=CalculatorUi.Paragraph("",12,Ui.Dim); actions.Children.Add(status);
-            var input=CalculatorUi.Input("보낼 텍스트",selectedText ?? ""); input.AcceptsReturn=true;
-            input.TextWrapping=TextWrapping.Wrap; input.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
+            var buttons=new StackPanel { Orientation=Orientation.Horizontal, HorizontalAlignment=HorizontalAlignment.Right, Margin=new Thickness(0,4,0,0) };
+            actions.Children.Add(buttons);
+            var cancel=Ui.Button("취소",null,null,Ui.Dim); cancel.IsCancel=true;
+            buttons.Children.Add(cancel);
+            var send=Ui.Button("보내기",null,Ui.Accent,Ui.AccentInk); buttons.Children.Add(send);
+
+            var input=CalculatorUi.Input("보낼 텍스트",selectedText ?? "");
+            input.AcceptsReturn=true; input.TextWrapping=TextWrapping.Wrap;
+            input.Height=Double.NaN; input.MaxLength=0; input.VerticalContentAlignment=VerticalAlignment.Top;
+            input.Padding=new Thickness(9,7,9,7); input.VerticalScrollBarVisibility=ScrollBarVisibility.Auto;
             form.Children.Add(input);
-            var send=Ui.Button("보내기",null,Ui.Accent,Ui.AccentInk); actions.Children.Add(send);
             Action validate=delegate {
                 send.IsEnabled=devices!=null && devices.Enabled && list.SelectedItem!=null && !String.IsNullOrWhiteSpace(input.Text) && input.Text.Length<=4000;
                 status.Text=devices==null || !devices.Enabled || list.SelectedItem==null ?
                     "설정 → 서비스 연결 → 내 기기 연결에서 받을 기기를 등록하세요." :
-                    input.Text.Length.ToString("N0")+" / 4,000자 · 받는 기기에서 24시간 동안 확인할 수 있습니다.";
+                    input.Text.Length > 4000 ? (input.Text.Length-4000).ToString("N0")+"자를 줄이면 보낼 수 있습니다." :
+                    input.Text.Length.ToString("N0")+" / 4,000자 · 받는 기기에 24시간 보관";
             };
             input.TextChanged+=delegate {validate();}; list.SelectionChanged+=delegate {validate();};
             send.Click+=delegate {

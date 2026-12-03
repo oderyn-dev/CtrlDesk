@@ -19,6 +19,7 @@ namespace WorkCalendar
         public string Id { get; set; }
         public string Name { get; set; }
         public string TokenHash { get; set; }
+        public override string ToString() { return Name; }
     }
     internal sealed class DeviceParcel
     {
