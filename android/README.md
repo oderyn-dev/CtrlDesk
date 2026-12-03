@@ -10,6 +10,12 @@ Windows의 업무 일정과 할 일을 Android 달력과 홈 화면 위젯에서
 
 PC에서 이미 수정한 항목은 **전송 확인 필요**에 표시됩니다. 달력은 최근 열어 본 18개월 분량을 기기에 보관합니다. 연결 토큰과 기기 간 메모는 Android Keystore 키로 암호화합니다. 연결 해제 시 이 기기의 캐시와 전송 대기열을 지웁니다.
 
+## 에뮬레이터에서 확인한 화면
+
+가상 일정으로 연 달력과 Android 기본 런처에 추가한 실제 위젯입니다.
+
+[달력 화면](screenshots/calendar.png) · [홈 화면 위젯](screenshots/home-widget.png)
+
 ## 빌드와 검증
 
 JDK 17, Android SDK Platform 35, Build Tools 35.0.0을 설치한 뒤 이 폴더에서 실행합니다.

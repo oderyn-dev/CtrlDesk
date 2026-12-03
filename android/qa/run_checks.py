@@ -1,6 +1,5 @@
 """Run CtrlDesk's device tests on a named, disposable Android emulator."""
 import argparse
-import os
 from pathlib import Path
 import re
 import subprocess

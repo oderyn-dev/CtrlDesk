@@ -1,49 +1,75 @@
 package dev.oderyn.ctrldesk;
 
 import android.content.Context;
-import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+
 import org.json.JSONObject;
+
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
 import javax.net.ssl.SSLException;
 
 final class SyncEngine {
-    static final String UPDATED = "dev.oderyn.ctrldesk.DATA_UPDATED";
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static final java.util.concurrent.CopyOnWriteArraySet<Runnable> observers =
+            new java.util.concurrent.CopyOnWriteArraySet<>();
+
+    static void addObserver(Runnable action) {
+        observers.add(action);
+    }
+
+    static void removeObserver(Runnable action) {
+        observers.remove(action);
+    }
+
     private static final ExecutorService worker = Executors.newSingleThreadExecutor();
     private static final LinkedHashSet<YearMonth> requested = new LinkedHashSet<>();
     private static final List<Runnable> listeners = new ArrayList<>();
     private static boolean scheduled;
 
-    interface PairResult { void finish(String error); }
+    interface PairResult {
+        void finish(String error);
+    }
 
     static void pair(Context ctx, PairEndpoint pc, YearMonth month, PairResult callback) {
         Context c = ctx.getApplicationContext();
-        worker.execute(() -> {
-            DeskStore store = DeskStore.get(c);
-            String error = "";
-            try {
-                if (store.paired() && !store.pin().equals(pc.pin)) {
-                    error = "이전에 연결한 PC를 먼저 해제하세요.";
-                } else {
-                    DeskApi api = new DeskApi(pc);
-                    JSONObject body = new JSONObject().put("code", pc.code).put("name", ("Android · " + Build.MODEL).substring(0, Math.min(48, ("Android · " + Build.MODEL).length())));
-                    store.bind(pc, api.call("POST", "/v1/pair", null, body).getString("token"));
-                    SyncJob.schedule(c);
-                    request(c, month, null);
-                }
-            } catch (Exception problem) { error = failure(problem, true); }
-            final String message = error;
-            new Handler(Looper.getMainLooper()).post(() -> callback.finish(message));
-        });
+        worker.execute(
+                () -> {
+                    DeskStore store = DeskStore.get(c);
+                    String error = "";
+                    try {
+                        if (store.paired() && !store.pin().equals(pc.pin)) {
+                            error = "이전에 연결한 PC를 먼저 해제하세요.";
+                        } else {
+                            DeskApi api = new DeskApi(pc);
+                            String device = "Android · " + Build.MODEL;
+                            JSONObject body =
+                                    new JSONObject()
+                                            .put("code", pc.code)
+                                            .put(
+                                                    "name",
+                                                    device.substring(
+                                                            0, Math.min(48, device.length())));
+                            store.bind(
+                                    pc,
+                                    api.call("POST", "/v1/pair", null, body).getString("token"));
+                            SyncJob.schedule(c);
+                            request(c, month, null);
+                        }
+                    } catch (Exception problem) {
+                        error = failure(problem, true);
+                    }
+                    final String message = error;
+                    main.post(() -> callback.finish(message));
+                });
     }
 
     static void request(Context ctx, YearMonth month, Runnable finished) {
@@ -54,27 +80,31 @@ final class SyncEngine {
             if (scheduled) return;
             scheduled = true;
         }
-        worker.execute(() -> {
-            while (true) {
-                LinkedHashSet<YearMonth> months;
-                synchronized (requested) {
-                    if (requested.isEmpty()) {
-                        scheduled = false;
-                        for (Runnable done : listeners) new Handler(Looper.getMainLooper()).post(done);
-                        listeners.clear();
-                        break;
+        worker.execute(
+                () -> {
+                    while (true) {
+                        LinkedHashSet<YearMonth> months;
+                        synchronized (requested) {
+                            if (requested.isEmpty()) {
+                                scheduled = false;
+                                for (Runnable done : listeners) main.post(done);
+                                listeners.clear();
+                                break;
+                            }
+                            months = new LinkedHashSet<>(requested);
+                            requested.clear();
+                        }
+                        synchronize(c, months);
+                        changed(c);
                     }
-                    months = new LinkedHashSet<>(requested);
-                    requested.clear();
-                }
-                synchronize(c, months);
-                changed(c);
-            }
-        });
+                });
     }
 
     static void changed(Context c) {
-        c.sendBroadcast(new Intent(UPDATED).setPackage(c.getPackageName()));
+        main.post(
+                () -> {
+                    for (Runnable observer : observers) observer.run();
+                });
         CalendarWidget.refreshAll(c);
     }
 
@@ -85,55 +115,84 @@ final class SyncEngine {
             session = s.session();
             if (session == null) return;
             DeskApi api = new DeskApi(session.pc);
+            boolean delayed = false;
             for (DeskStore.Op op : s.operations()) {
                 if (!s.same(session.key)) return;
                 if (op.type.equals("entry") && !op.state.equals("issue")) {
                     months.add(YearMonth.from(LocalDate.parse(op.body.getString("day"))));
                 }
                 if (!op.state.equals("waiting")) continue;
-                transmit(api, s, session, op);
+                try {
+                    transmit(api, s, session, op);
+                } catch (DeskApi.Rejected e) {
+                    if (e.status != 429) throw e;
+                    delayed = true;
+                }
             }
             months.add(YearMonth.now());
             months.addAll(CalendarWidget.months(c));
             for (YearMonth month : months) {
                 if (!s.same(session.key)) return;
-                s.storeMonth(session.key, month, api.agenda(Agenda.first(month), Agenda.last(month), session.token));
+                s.storeMonth(
+                        session.key,
+                        month,
+                        api.agenda(Agenda.first(month), Agenda.last(month), session.token));
             }
             if (!s.same(session.key)) return;
-            s.storeMemos(session.key, api.call("GET", "/v1/handoffs", session.token, null).getJSONArray("items"));
-            s.notice(session.key, "");
+            s.storeMemos(
+                    session.key,
+                    api.call("GET", "/v1/handoffs", session.token, null).getJSONArray("items"));
+            s.notice(session.key, delayed ? "전송이 지연되고 있어요. PC에서 받은 메모를 정리하거나 잠시 후 확인하세요." : "");
         } catch (Exception e) {
             if (session != null) s.notice(session.key, failure(e, false));
         }
     }
 
-    private static void transmit(DeskApi api, DeskStore s, DeskStore.Session session, DeskStore.Op op) throws Exception {
+    private static void transmit(
+            DeskApi api, DeskStore s, DeskStore.Session session, DeskStore.Op op) throws Exception {
         String method = "POST", path;
         JSONObject body = op.body;
         switch (op.type) {
-            case "entry": path = "/v1/entries"; break;
+            case "entry":
+                path = "/v1/entries";
+                break;
             case "toggle":
-                method = "PUT"; path = DeskApi.taskPath(body.getString("task"));
-                body = new JSONObject().put("done", body.getBoolean("done")).put("stamp", body.getString("stamp"));
+                method = "PUT";
+                path = DeskApi.taskPath(body.getString("task"));
+                body =
+                        new JSONObject()
+                                .put("done", body.getBoolean("done"))
+                                .put("stamp", body.getString("stamp"));
                 break;
             case "send":
                 if (System.currentTimeMillis() - op.created >= DeskStore.DAY) {
                     s.mark(session.key, op.id, "issue");
                     return;
                 }
-                path = "/v1/handoffs"; break;
-            case "remove":
-                method = "DELETE"; path = "/v1/handoffs/" + java.util.UUID.fromString(body.getString("id")); body = null;
+                path = "/v1/handoffs";
                 break;
-            default: s.mark(session.key, op.id, "issue"); return;
+            case "remove":
+                method = "DELETE";
+                path = "/v1/handoffs/" + java.util.UUID.fromString(body.getString("id"));
+                body = null;
+                break;
+            default:
+                s.mark(session.key, op.id, "issue");
+                return;
         }
         try {
-            if (!api.call(method, path, session.token, body).getBoolean("ok")) throw new java.io.IOException("Not acknowledged");
-            if (op.type.equals("entry") || op.type.equals("toggle")) s.mark(session.key, op.id, "sent");
+            if (!api.call(method, path, session.token, body).getBoolean("ok"))
+                throw new java.io.IOException("Not acknowledged");
+            if (op.type.equals("entry") || op.type.equals("toggle"))
+                s.mark(session.key, op.id, "sent");
             else s.drop(session.key, op.id);
         } catch (DeskApi.Rejected e) {
             if (e.status == 404 && op.type.equals("remove")) s.drop(session.key, op.id);
-            else if (e.status == 400 || e.status == 404 || e.status == 409 || e.status == 413 || e.status == 422) s.mark(session.key, op.id, "issue");
+            else if (e.status == 400
+                    || e.status == 404
+                    || e.status == 409
+                    || e.status == 413
+                    || e.status == 422) s.mark(session.key, op.id, "issue");
             else throw e;
         }
     }
@@ -146,7 +205,8 @@ final class SyncEngine {
             if (status == 429) return "잠시 후 다시 동기화하세요.";
         }
         if (error instanceof SSLException) return "PC 인증서를 확인할 수 없어요. PC에서 새 연결 링크를 확인하세요.";
-        if (error instanceof org.json.JSONException) return "PC 응답 형식이 달라요. 두 기기의 CtrlDesk 버전을 확인하세요.";
+        if (error instanceof org.json.JSONException)
+            return "PC 응답 형식이 달라요. 두 기기의 CtrlDesk 버전을 확인하세요.";
         return "PC에 닿지 않아요. 같은 네트워크에서 PC 연결 상태를 확인하세요.";
     }
 }

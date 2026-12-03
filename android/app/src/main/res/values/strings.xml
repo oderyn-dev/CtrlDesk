@@ -2,4 +2,7 @@
     <string name="next_month">다음 달</string>
     <string name="preview_month">CtrlDesk 월간 달력</string>
     <string name="preview_days">1　　2　　3　　4　　5　　6　　7\n8　　9　 10　 11　 12　 13　 14\n15　 16　 17　 18　 19　 20　 21</string>
+    <string name="previous_symbol">‹</string>
+    <string name="next_symbol">›</string>
+    <string name="preview_week">월　 화　 수　 목　 금　 토　 일</string>
 </resources>
