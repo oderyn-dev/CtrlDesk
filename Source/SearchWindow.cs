@@ -123,7 +123,7 @@ namespace WorkCalendar
                 BorderThickness = new Thickness(0),
                 Foreground = Ui.Ink,
                 Padding = new Thickness(0),
-                ItemContainerStyle = MakeResultStyle()
+                ItemContainerStyle = Ui.SelectableListRowStyle()
             };
             AutomationProperties.SetName(results, "일정·할 일 검색 결과");
             ScrollViewer.SetHorizontalScrollBarVisibility(results, ScrollBarVisibility.Disabled);
@@ -372,27 +372,6 @@ namespace WorkCalendar
             var item = new ListBoxItem { Content = content, Tag = hit, ToolTip = hit.FilePath ?? hit.Name };
             AutomationProperties.SetName(item, UnifiedSearch.Join(hit.Name, hit.Label, hit.Location, hit.Excerpt));
             return item;
-        }
-
-        private static Style MakeResultStyle()
-        {
-            var style = new Style(typeof(ListBoxItem));
-            style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
-            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(11, 7, 11, 8)));
-            style.Setters.Add(new Setter(Control.MarginProperty, new Thickness(0, 0, 0, 4)));
-            var chrome = new FrameworkElementFactory(typeof(Border), "Result");
-            chrome.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
-            chrome.SetValue(Border.BackgroundProperty, Ui.Raised);
-            chrome.SetBinding(Border.PaddingProperty, Ui.FromParent("Padding"));
-            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
-            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
-            chrome.AppendChild(presenter);
-            var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = chrome };
-            var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
-            selected.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Hover, "Result"));
-            template.Triggers.Add(selected);
-            style.Setters.Add(new Setter(Control.TemplateProperty, template));
-            return style;
         }
 
         private static void Place(Grid layout, UIElement control, int row)

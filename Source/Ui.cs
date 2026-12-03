@@ -138,6 +138,29 @@ namespace WorkCalendar
             return icon;
         }
 
+        internal static Style SelectableListRowStyle()
+        {
+            var style = new Style(typeof(ListBoxItem));
+            style.Setters.Add(new Setter(Control.HorizontalContentAlignmentProperty, HorizontalAlignment.Stretch));
+            style.Setters.Add(new Setter(Control.PaddingProperty, new Thickness(11, 7, 11, 8)));
+            style.Setters.Add(new Setter(Control.MarginProperty, new Thickness(0, 0, 0, 4)));
+            var chrome = new FrameworkElementFactory(typeof(Border), "Result");
+            chrome.SetValue(Border.CornerRadiusProperty, new CornerRadius(8));
+            chrome.SetValue(Border.BackgroundProperty, Ui.Raised);
+            chrome.SetValue(Border.BorderThicknessProperty, new Thickness(2, 0, 0, 0));
+            chrome.SetBinding(Border.PaddingProperty, Ui.FromParent("Padding"));
+            var presenter = new FrameworkElementFactory(typeof(ContentPresenter));
+            presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, HorizontalAlignment.Stretch);
+            chrome.AppendChild(presenter);
+            var template = new ControlTemplate(typeof(ListBoxItem)) { VisualTree = chrome };
+            var selected = new Trigger { Property = ListBoxItem.IsSelectedProperty, Value = true };
+            selected.Setters.Add(new Setter(Border.BackgroundProperty, Ui.Hover, "Result"));
+            selected.Setters.Add(new Setter(Border.BorderBrushProperty, Ui.Accent, "Result"));
+            template.Triggers.Add(selected);
+            style.Setters.Add(new Setter(Control.TemplateProperty, template));
+            return style;
+        }
+
         internal static Button IconButton(string glyph, string label, RoutedEventHandler click)
         {
             var button = Button("", click, null, Dim);

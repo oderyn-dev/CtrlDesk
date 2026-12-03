@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CtrlDesk")]
 [assembly: AssemblyDescription("일정과 할 일, 날짜별 이력을 모은 Windows 바탕화면 달력")]
 [assembly: AssemblyProduct("CtrlDesk")]
-[assembly: AssemblyVersion("1.8.10.0")]
-[assembly: AssemblyFileVersion("1.8.10.0")]
+[assembly: AssemblyVersion("1.8.11.0")]
+[assembly: AssemblyFileVersion("1.8.11.0")]
 #if CTRLDESK_RELEASE
 [assembly: AssemblyMetadata("CtrlDesk.Channel", "Release")]
 #endif
@@ -123,6 +123,17 @@ namespace WorkCalendar
 
         private const string UpdateTitle = "CtrlDesk 새 버전";
 
+        internal static void BindNotificationClick(Forms.NotifyIcon tray, Action openInbox, Action showUpdate, Action showCalendar)
+        {
+            // Legacy tray callbacks have no occurrence argument. Opening a picker keeps actions tied to the user's selection.
+            tray.BalloonTipClicked += delegate
+            {
+                if (tray.BalloonTipTitle == ReminderClock.AgendaBalloon) openInbox();
+                else if (tray.BalloonTipTitle == UpdateTitle) showUpdate();
+                else showCalendar();
+            };
+        }
+
         internal static void StartUpdate()
         {
             try { AppUpdate.Start(); }
@@ -190,11 +201,10 @@ namespace WorkCalendar
                 {
                     if (e.Button == Forms.MouseButtons.Left) revealCalendar();
                 };
-                tray.BalloonTipClicked += delegate
-                {
-                    if (tray.BalloonTipTitle == UpdateTitle) StartUpdate(); else revealCalendar();
-                };
                 var updateItem = new Forms.ToolStripMenuItem("새 버전 업데이트", null, delegate { StartUpdate(); }) { Visible = false };
+                BindNotificationClick(tray, reminders.OpenInbox,
+                    delegate { menu.Show(Forms.Cursor.Position); updateItem.Select(); }, revealCalendar);
+                preferences.Changed += reminders.SourceChanged;
                 string offered = null;
                 Func<Task> checkUpdate = async delegate
                 {
@@ -203,7 +213,8 @@ namespace WorkCalendar
                     offered = newer;
                     updateItem.Text = "새 버전 업데이트 (" + newer.Substring(0, Math.Min(7, newer.Length)) + ")";
                     updateItem.Visible = true;
-                    tray.ShowBalloonTip(10000, UpdateTitle, "여기를 누르면 업데이트하고 다시 시작해요. 일정과 설정은 그대로예요.", Forms.ToolTipIcon.Info);
+                    tray.BalloonTipTitle = UpdateTitle;
+                    tray.ShowBalloonTip(10000, UpdateTitle, "알림을 누른 뒤 새 버전 업데이트를 선택하세요.", Forms.ToolTipIcon.Info);
                 };
                 var updateTimer = new DispatcherTimer { Interval = TimeSpan.FromHours(1) };
                 updateTimer.Tick += async delegate { await checkUpdate(); };
@@ -261,6 +272,7 @@ namespace WorkCalendar
                     calendarActivation.Unregister(null);
                     exitActivation.Unregister(null);
                     exitRequest.Dispose();
+                    preferences.Changed -= reminders.SourceChanged;
                     updateTimer.Stop();
                     tray.Visible = false;
                 }

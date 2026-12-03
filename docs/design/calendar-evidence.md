@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.10입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.10)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.11입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.11)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,20 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 회의 알림 하나만 10분 미루기
+
+1.8.10 설치 파일에서 가상 09:30 고객 회의를 09:20에 알림 대상으로 선택한 뒤 09:21에 재시작하자 같은 회의가 다시 선택됐습니다. 이전 확인 시각과 이미 알린 회차를 기록해 두지 않아 09:35에 복귀한 경우에는 해당 회의를 건너뛰었습니다.
+
+1.8.11에서는 Windows 일정 알림을 누르면 **받은 알림**이 열립니다. 목록에서 한 건을 고르고 **10분 미루기** 또는 **알림 해제**를 누릅니다. 방향키로 선택하고 Enter로 미루며 Esc로 목록을 닫을 수 있습니다. 트레이 아이콘의 **일정 알림 → 받은 알림 열기**에서도 같은 목록을 엽니다.
+
+![기존 Windows 트레이에서 연 받은 알림 목록과 회의의 다시 알릴 시각](native-1.8/reminder-inbox-1.8.11.png)
+
+모의 시계에서 09:20에 미룬 회의는 09:21에 다시 시작한 뒤 09:30에 한 번 돌아왔습니다. 다른 회의와 제출 마감은 각각 09:22와 09:26에 알림이 왔습니다. 같은 회차를 취소하거나 새 시각으로 옮기면 옛 알림은 멈췄습니다. 자정과 시차 변경을 거친 10분, 320픽셀 창의 키보드 조작, 파일 쓰기 실패 후 재시도, 업무 보기로 바꾼 뒤 비공개 제목 숨김도 확인했습니다. 운영체제 알림 발생 시각은 모의 전송기로 측정했고, 클릭 동작은 Windows Forms 알림 콜백과 실제 WPF 창으로 확인했습니다. 공개판 프로그램 검사 563개와 설치 검사 11개가 통과했습니다. [Windows 알림 회귀 검사](../../Tests/ReminderFlowChecks.cs)
+
+앱이 알림을 추적하기 시작한 뒤 절전을 거치면 최근 24시간 범위에서 놓친 회의와 마감을 한 번에 보여줍니다. 연결한 Google 달력이 뒤늦게 들어오는 경우도 따로 검사했습니다. 알림 처리 파일에는 회차 식별자의 해시와 시각을 저장하고, 제목과 장소는 사용 중인 달력에서 다시 읽습니다.
+
+Outlook에서는 열린 알림에서 항목 하나를 골라 미루거나 해제합니다. Thunderbird의 공개 코드에서는 반복 일정의 회차 식별자에 미룬 시각을 연결합니다. Thunderbird에 접수된 재시작 사례에서 착안해 CtrlDesk는 창을 닫은 경우와 사용자가 직접 미룬 경우를 각각 시험했습니다. Windows의 알림 설계 지침에 따라 알림을 눌렀을 때 해당 작업을 할 수 있는 목록을 엽니다. [Outlook 알림 미루기](https://support.microsoft.com/en-us/outlook/turn-off-or-postpone-a-reminder) · [Thunderbird의 회차별 미루기](https://github.com/mozilla/releases-comm-central/blob/573ff7f427d7f350d09a26c15c97a2fbf0a605e6/calendar/base/src/CalAlarmService.sys.mjs#L314-L349) · [Thunderbird 재시작 제보](https://bugzilla.mozilla.org/show_bug.cgi?id=2092184) · [Windows 알림 설계](https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/app-notifications-ux-guidance)
 
 ## 지운 회의와 할 일 복구
 
@@ -105,6 +119,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 알림 한 건을 10분 미루기 | 재시작과 절전을 거쳤을 때 미룬 알림의 시각과 중복 여부를 확인할 필요가 있습니다. | 가상 회의 알림을 10분 미룬 뒤 다시 열면 지정 시각에 한 번 울립니다. |
+| 출장지 근무시간 안에서 빈 시간 찾기 | 빈 시간 제안은 현재 고정된 근무일과 점심시간을 사용합니다. | 박닌 근무시간과 한국 본사 회의가 겹치는 가상 일정에서 점심·휴무를 건너뛰고 실제로 쓸 수 있는 1시간을 제안합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

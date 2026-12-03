@@ -14,7 +14,12 @@ namespace WorkCalendar
         public bool Briefing { get; set; }
         public string LastBriefing { get; set; }
 
-        public ReminderSettings() { Lead = 10; Briefing = true; }
+        public long LastCheckUtc { get; set; }
+        public long LastGoogleCheckUtc { get; set; }
+        public ReminderReceipt[] Receipts { get; set; }
+
+        public ReminderSettings() { Lead = 10; Briefing = true; Receipts = new ReminderReceipt[0]; }
+        internal ReminderSettings Copy() { return (ReminderSettings)MemberwiseClone(); }
     }
 
     internal static class Reminders
@@ -30,7 +35,8 @@ namespace WorkCalendar
 
         internal static string Key(CalendarEntry item)
         {
-            return (item.Id ?? item.Title) + "|" + item.Start.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture);
+            var start = item.Start.Kind == DateTimeKind.Unspecified ? item.Start : item.Start.ToUniversalTime();
+            return CalendarSource.KeyFor("alarm", (item.Id ?? item.Title ?? "") + "|" + start.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture));
         }
 
         // Tasks with a due time are announced like appointments, ahead of the deadline.
@@ -52,22 +58,30 @@ namespace WorkCalendar
             return CalendarVisibility.ForView(entry, view);
         }
 
+        internal static IEnumerable<ReceivedReminder> Candidates(IEnumerable<CalendarEntry> items, DateTime first, DateTime until, CalendarAudience view)
+        {
+            var seen = new HashSet<string>();
+            foreach (var item in items.Where(e => Timed(e) && e.Start >= first && e.Start <= until).OrderBy(e => e.Start))
+            {
+                var visible = ForNotification(item, view);
+                if (visible == null) continue;
+                var key = Key(item);
+                if (seen.Add(key)) yield return new ReceivedReminder(key, visible, 0,
+                    item.SubscriptionKey != null && item.SubscriptionKey.StartsWith("google-", StringComparison.Ordinal));
+            }
+        }
+
         internal static CalendarEntry[] Due(IEnumerable<CalendarEntry> items, DateTime now, int lead,
             ICollection<string> announced, CalendarAudience view = CalendarAudience.All)
         {
             if (lead <= 0) return new CalendarEntry[0];
-            var due = new List<CalendarEntry>();
-            var cutoff = now.AddMinutes(lead);
-            foreach (var item in items.Where(e => Timed(e) && e.Start > now - Late && e.Start <= cutoff).OrderBy(e => e.Start))
+            var result = new List<CalendarEntry>();
+            foreach (var row in Candidates(items, now - Late, now.AddMinutes(lead), view))
             {
-                var key = Key(item);
-                if (announced.Contains(key)) continue;
-                var visible = ForNotification(item, view);
-                if (visible == null) continue;
-                announced.Add(key);
-                due.Add(visible);
+                if (announced.Contains(row.Key)) continue;
+                announced.Add(row.Key); result.Add(row.Entry);
             }
-            return due.ToArray();
+            return result.ToArray();
         }
 
         internal static string Message(CalendarEntry[] due, DateTime now)
@@ -76,8 +90,10 @@ namespace WorkCalendar
             foreach (var item in due.Take(3))
             {
                 var minutes = (int)Math.Ceiling((item.Start - now).TotalMinutes);
-                lines.Add(item.Start.ToString("HH:mm", CultureInfo.InvariantCulture) + " " + item.Title + " · " +
-                    (minutes <= 0 ? "지금" : minutes + "분 후") + (String.IsNullOrWhiteSpace(item.Location) ? "" : " @" + item.Location.Trim()));
+                var when = minutes > 0 ? minutes + "분 후" : minutes >= -1 ? "지금" :
+                    minutes > -60 ? (-minutes) + "분 전" : "지난 일정";
+                lines.Add(item.Start.ToString(item.Start.Date == now.Date ? "HH:mm" : "M/d HH:mm", CultureInfo.InvariantCulture) + " " + item.Title + " · " +
+                    when + (String.IsNullOrWhiteSpace(item.Location) ? "" : " @" + item.Location.Trim()));
             }
             if (due.Length > 3) lines.Add("외 " + (due.Length - 3) + "건");
             return Fit(String.Join("\n", lines));
@@ -159,7 +175,7 @@ namespace WorkCalendar
     }
 
     // Shows a Windows notification shortly before appointments and task deadlines, and a short summary each morning.
-    internal sealed class ReminderClock : IDisposable
+    internal sealed partial class ReminderClock : IDisposable
     {
         private readonly string path;
         private readonly PlannerStore planner;
@@ -167,39 +183,59 @@ namespace WorkCalendar
         private readonly Forms.NotifyIcon tray;
         private readonly Func<CalendarAudience> currentView;
         private readonly DispatcherTimer timer;
-        private readonly HashSet<string> announced = new HashSet<string>();
-        private readonly ReminderSettings settings;
+        private readonly Func<DateTimeOffset> clock;
+        private readonly Action<string,string> notify;
+        private ReminderSettings settings;
+        private bool loaded;
 
-        internal ReminderClock(string path, PlannerStore planner, CloudLibrary cloud, Forms.NotifyIcon tray, Func<CalendarAudience> currentView = null)
+        internal ReminderClock(string path, PlannerStore planner, CloudLibrary cloud, Forms.NotifyIcon tray, Func<CalendarAudience> currentView = null,
+            Func<DateTimeOffset> clock = null, Action<string,string> notify = null)
         {
             this.path = path;
             this.planner = planner;
             this.cloud = cloud;
             this.tray = tray;
             this.currentView = currentView ?? (() => CalendarAudience.All);
-            settings = Load(path);
+            this.clock = clock ?? (() => DateTimeOffset.Now);
+            this.notify = notify;
+            settings = new ReminderSettings();
+            EnsureLoaded();
+            planner.Changed += SourceChanged;
+            cloud.Changed += SourceChanged;
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-            timer.Tick += delegate { Tick(DateTime.Now); };
+            timer.Tick += delegate { Tick(this.clock()); };
         }
 
         internal ReminderSettings Settings { get { return settings; } }
 
+        internal DateTimeOffset Now { get { return clock(); } }
+
         internal void Start()
         {
             timer.Start();
-            Announce(DateTime.Now);
+            Announce(Now);
+            SetNextTick(Now);
         }
 
         internal Forms.ToolStripMenuItem Menu()
         {
             var root = new Forms.ToolStripMenuItem("일정 알림");
+            root.DropDownItems.Add("받은 알림 열기", null, delegate { OpenInbox(); });
+            root.DropDownItems.Add(new Forms.ToolStripSeparator());
             foreach (var lead in Reminders.Leads)
             {
                 var item = new Forms.ToolStripMenuItem(lead == 0 ? "끄기" : lead + "분 전") { Tag = lead, Checked = settings.Lead == lead };
                 item.Click += delegate(object sender, EventArgs e)
                 {
-                    settings.Lead = (int)((Forms.ToolStripMenuItem)sender).Tag;
-                    Save();
+                    if (!EnsureLoaded()) { Show("일정 알림", "기존 알림 기록을 읽을 수 없습니다. 잠시 후 다시 시도하세요."); return; }
+                    var next = settings.Copy(); next.Lead = (int)((Forms.ToolStripMenuItem)sender).Tag;
+                    var now = Now;
+                    if (settings.Lead == 0 || next.Lead == 0) next.LastGoogleCheckUtc = next.LastCheckUtc = now.UtcDateTime.Ticks;
+                    if (next.Lead == 0)
+                        next.Receipts = Receipts(now).Values.Select(r => new ReminderReceipt { Key=r.Key, ChangedUtc=now.UtcDateTime.Ticks, Dismissed=true }).ToArray();
+                    if (!TrySave(next)) { Show("일정 알림", "설정을 저장하지 못했습니다. 데이터 폴더를 확인하세요."); return; }
+                    if (next.LastCheckUtc == now.UtcDateTime.Ticks) lastGoogleScan = lastScan = next.LastCheckUtc;
+                    SourceChanged(this, EventArgs.Empty);
                     foreach (var choice in root.DropDownItems.OfType<Forms.ToolStripMenuItem>().Where(c => c.Tag is int))
                         choice.Checked = (int)choice.Tag == settings.Lead;
                 };
@@ -209,23 +245,28 @@ namespace WorkCalendar
             var morning = new Forms.ToolStripMenuItem("아침 요약 알림") { Checked = settings.Briefing };
             morning.Click += delegate
             {
-                settings.Briefing = !settings.Briefing;
+                if (!EnsureLoaded()) { Show("아침 요약", "기존 알림 기록을 읽을 수 없습니다. 잠시 후 다시 시도하세요."); return; }
+                var next = settings.Copy(); next.Briefing = !settings.Briefing;
+                if (!TrySave(next)) { Show("아침 요약", "설정을 저장하지 못했습니다. 데이터 폴더를 확인하세요."); return; }
                 morning.Checked = settings.Briefing;
-                Save();
             };
             root.DropDownItems.Add(morning);
-            root.DropDownItems.Add("오늘 요약 지금 보기", null, delegate { Brief(DateTime.Now); });
+            root.DropDownItems.Add("오늘 요약 지금 보기", null, delegate { Brief(Now.DateTime); });
             return root;
         }
 
-        private void Tick(DateTime now)
+        private void Tick(DateTimeOffset now)
         {
-            Announce(now);
-            if (settings.Briefing && now.TimeOfDay >= new TimeSpan(6, 0, 0) && settings.LastBriefing != PlannerStore.DayKey(now))
+            if (!EnsureLoaded()) return;
+            bool delivered = Announce(now);
+            SetNextTick(now);
+            if (delivered) return;
+            if (inbox != null) inbox.Refresh();
+            var day = PlannerStore.DayKey(now.DateTime);
+            if (settings.Briefing && now.TimeOfDay >= TimeSpan.FromHours(6) && settings.LastBriefing != day)
             {
-                settings.LastBriefing = PlannerStore.DayKey(now);
-                Save();
-                Brief(now);
+                var next = settings.Copy(); next.LastBriefing = day;
+                if (TrySave(next)) Brief(now.DateTime);
             }
         }
 
@@ -239,15 +280,6 @@ namespace WorkCalendar
             return planner.Tasks.Where(t => CalendarVisibility.Includes(view, t.Activity));
         }
 
-        private void Announce(DateTime now)
-        {
-            var view = currentView();
-            if (settings.Lead <= 0) return;
-            var due = Reminders.Due(Events(now - Reminders.Late, now.AddMinutes(settings.Lead)).Concat(Reminders.Deadlines(VisibleTasks(view))), now, settings.Lead, announced, view);
-            if (due.Length == 0) return;
-            Show(due.Length == 1 ? "곧 시작 · " + due[0].Title : "곧 시작하는 일정 " + due.Length + "건", Reminders.Message(due, now));
-        }
-
         private void Brief(DateTime now)
         {
             var view = currentView();
@@ -255,37 +287,56 @@ namespace WorkCalendar
                 Reminders.Briefing(Events(now, now), VisibleTasks(view), now, view));
         }
 
-        private void Show(string title, string text)
+        private void Show(string title, string text, bool agenda = false)
         {
+            tray.BalloonTipTitle = agenda ? AgendaBalloon : "";
+            if (notify != null) { notify(title, text); return; }
             if (!tray.Visible) return;
             tray.ShowBalloonTip(10000, title.Length > 60 ? title.Substring(0, 59) + "…" : title, text, Forms.ToolTipIcon.Info);
         }
 
         private static ReminderSettings Load(string path)
         {
-            var settings = new ReminderSettings();
-            try
-            {
-                if (File.Exists(path)) settings = CloudJson.Read<ReminderSettings>(File.ReadAllText(path)) ?? settings;
-            }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
-            catch (InvalidOperationException) { }
-            catch (ArgumentException) { }
+            ReminderSettings settings;
+            try { settings = CloudJson.Read<ReminderSettings>(File.ReadAllText(path)); }
+            catch (FileNotFoundException) { return new ReminderSettings(); }
+            catch (DirectoryNotFoundException) { return new ReminderSettings(); }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (InvalidOperationException) { return null; }
+            catch (ArgumentException) { return null; }
+            if (settings == null) return null;
             if (Array.IndexOf(Reminders.Leads, settings.Lead) < 0) settings.Lead = 10;
+            settings.Receipts = settings.Receipts ?? new ReminderReceipt[0];
+            if (settings.LastCheckUtc < 0 || settings.LastCheckUtc > DateTime.MaxValue.Ticks) settings.LastCheckUtc = 0;
             return settings;
         }
 
-        private void Save()
+        internal bool EnsureLoaded()
         {
-            try { LocalFile.Write(path, settings); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            if (loaded) return true;
+            var previous = Load(path);
+            if (previous == null) return false;
+            settings = previous; lastScan = previous.LastCheckUtc;
+            lastGoogleScan = previous.LastGoogleCheckUtc > 0 && previous.LastGoogleCheckUtc <= DateTime.MaxValue.Ticks
+                ? previous.LastGoogleCheckUtc : lastScan;
+            loaded = true;
+            return true;
+        }
+
+        private bool TrySave(ReminderSettings next)
+        {
+            try { LocalFile.Write(path, next); settings = next; return true; }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
         }
 
         public void Dispose()
         {
             timer.Stop();
+            planner.Changed -= SourceChanged;
+            cloud.Changed -= SourceChanged;
+            if (inbox != null) inbox.Close();
         }
     }
 }
