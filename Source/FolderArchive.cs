@@ -144,9 +144,14 @@ namespace WorkCalendar
                     return imported;
                 }
             });
-            var changed = Changed;
-            if (result.Added > 0 && changed != null) changed(this, EventArgs.Empty);
+            if (result.Added > 0) NotifyStoredFile();
             return result;
+        }
+
+        internal void NotifyStoredFile()
+        {
+            var changed = Changed;
+            if (changed != null) changed(this, EventArgs.Empty);
         }
 
         internal void OpenDay(DateTime day)
@@ -165,6 +170,37 @@ namespace WorkCalendar
             int year;
             var group = byWeek ? CalendarView.IsoWeek(day, out year) + "W" : day.ToString("M월 d일", Invariant);
             return group + (link ? " · 원본 바로가기" : " · 사본 보관");
+        }
+
+        internal string KeepDrawing(DateTime day, string source, MeetingEvidence reference, System.Threading.CancellationToken cancel, out bool created)
+        {
+            lock (copyLock)
+            {
+                created = false;
+                if (IsWithin(source, Root))
+                {
+                    for (var dir = new FileInfo(source).Directory; dir != null && IsWithin(dir.FullName,Root); dir = dir.Parent)
+                    {
+                        if (String.Equals(dir.Name, PendingFolder, StringComparison.OrdinalIgnoreCase))
+                            throw new IOException("임시 보관 중인 파일은 연결할 수 없습니다.");
+                        CheckLink(dir);
+                    }
+                    return source;
+                }
+                var folder = EnsureFolder(day, ByWeek);
+                foreach (var file in folder.EnumerateFiles())
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    if (!DrawingFiles.RelatedName(file.Name, reference) &&
+                        !String.Equals(DrawingFiles.OriginalName(file.Name), DrawingFiles.OriginalName(source), StringComparison.OrdinalIgnoreCase)) continue;
+                    try { using (DrawingFiles.OpenVerified(reference,file.FullName,cancel)) return file.FullName; }
+                    catch (Exception e) { if (!DrawingFiles.ReadFailure(e)) throw; }
+                }
+                cancel.ThrowIfCancellationRequested();
+                var destination = CopyOne(day, source, ByWeek, false);
+                created = true;
+                return destination;
+            }
         }
 
         private DirectoryInfo EnsureFolder(DateTime day, bool byWeek)

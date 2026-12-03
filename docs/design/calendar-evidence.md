@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.16입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.16)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.17입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.17)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,27 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 회의에 고정한 도면을 옮겼을 때
+
+가상 회의에서 R02 도면의 시트 E-07, PDF 12쪽을 고정했습니다. 그 파일을 탐색기에서 옮기고 원래 위치에 이름이 같은 R03을 두었습니다. 1.8.16 설치판의 회의 자료 버튼을 눌렀더니 파일이 없거나 판본이 다르다는 문구에서 작업이 끝났습니다.
+
+1.8.17에서는 정상 도면을 한 번 누르면 지정한 쪽이 열립니다. 기록된 파일이 사라졌거나 내용이 바뀌면 보관 이력에서 같은 이름의 후보를 찾고, 회의 때 저장한 SHA-256과 내용이 같은 파일을 보여 줍니다. 같은 사본이 두 곳에 있으면 연결할 위치를 고릅니다. 다른 폴더로 옮겼으면 **폴더 선택…**, 이름까지 바꿨으면 **파일 선택…**으로 지정합니다. 외부에서 선택한 파일은 회의의 이력 폴더에 복사해 다음 백업에 포함합니다.
+
+| 실제로 해 본 작업 | 확인한 결과 |
+| --- | --- |
+| R02 두 개, 동명 R03 한 개, 읽기 권한이 없는 폴더와 잠긴 파일을 둠 | 동일한 두 사본의 경로가 나왔습니다. 다른 판본과 읽기 실패 개수를 따로 표시했습니다. |
+| 연결 창에서 회신을 저장하지 않고 Esc로 나감 | 기존 도면 위치와 회의 창의 입력 내용이 유지됐습니다. |
+| 미리 본 파일을 R03으로 바꾼 뒤 연결 | 다시 검사해 변경된 파일을 거절했습니다. R02를 선택하고 Enter를 누르면 PDF 12쪽의 E-07 표기가 열렸습니다. |
+| 외부에서 이름을 바꾼 도면을 선택한 뒤 회사·집 사이 ZIP 복원 | 선택한 도면이 이력에 보관됐고, 다른 PC를 나타내는 폴더에서도 이전 검토 기록에서 같은 판본과 쪽을 열었습니다. 외부 원본 옆의 다른 파일은 ZIP에 들어가지 않았습니다. |
+
+Zotero는 끊어진 첨부에서 새 위치를 지정할 수 있고, 구현에서는 가장 가까운 기존 디렉터리에서 선택기를 엽니다. InDesign은 누락된 링크와 바뀐 파일을 구분합니다. CtrlDesk에서는 두 경우 모두 사용자가 보려던 **회의 당시 내용**과 일치해야 연결됩니다. [Zotero 첨부 복원 안내](https://www.zotero.org/support/kb/missing_linked_file) · [Zotero 파일 선택 구현](https://github.com/zotero/zotero/blob/14c988cdff07efa7a2d09eb0b5ca4a0317d0c381/chrome/content/zotero/zoteroPane.js#L6725-L6775) · [InDesign 링크 복원](https://helpx.adobe.com/indesign/desktop/add-graphics-and-media/manage-links/update-restore-replace-links.html) · [CtrlDesk 재연결 검사](../../Tests/DrawingRelinkChecks.cs)
+
+두 배포본과 이 PC에 설치한 1.8.17 실행 파일에서 각각 가상 회의의 자료 버튼을 눌러 확인했습니다. 재연결 전용 검사 34개를 포함해 개인판 870개·공개판 848개를 통과했고 설치 검사와 Explorer 입력 검사도 두 배포본에서 각각 11개·41개를 통과했습니다. 업데이트 전후 실제 일정과 AI 연결 파일의 해시가 일치했습니다.
+
+![동명인 R03을 제외하고 R02가 있는 두 폴더를 표시한 370픽셀 너비의 재연결 창](native-1.8/drawing-relink-1.8.17.png)
+
+![연결한 R02 도면의 실제 12쪽과 인쇄된 시트 E-07](native-1.8/relinked-drawing-1.8.17.png)
 
 ## 저장된 일정 파일이 손상됐을 때
 
@@ -211,6 +232,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 이력 폴더에서 옮긴 도면 다시 연결 | 회의 당시 보관했던 파일이 탐색기에서 옮겨지면 자료 이름을 눌러도 사본을 찾을 수 없다고 표시합니다. | 새 위치에서 해시가 같은 판본을 확인해 다시 연결하고, 동명인 다른 리비전은 원래 도면으로 열리지 않아야 합니다. |
+| 서울·박닌 회의 후보 복사 | 할 일에서 한두 시간의 작업을 잡을 수 있습니다. 고객에게 보낼 짧은 회의 후보와 양국 시각은 직접 작성해야 합니다. | 업무시간과 바쁜 일정을 고려한 30분 후보를 골라, 양쪽 날짜·시각이 적힌 문구를 복사합니다. 고객명·가족 일정 제목은 문구에 포함되지 않아야 합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

@@ -54,6 +54,7 @@ namespace WorkCalendar
             status.TextWrapping = TextWrapping.Wrap; DockPanel.SetDock(status,Dock.Bottom); main.Children.Add(status);
             main.Children.Add(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Content = main;
+            IsVisibleChanged += delegate { if (!IsVisible) CancelDrawing(); };
             planner.Changed += OnPlannerChanged;
             cloud.DisclosureChanged += OnDisclosureChanged;
             Closed += delegate { planner.Changed -= OnPlannerChanged; cloud.DisclosureChanged -= OnDisclosureChanged; };
@@ -98,6 +99,7 @@ namespace WorkCalendar
 
         private void Render()
         {
+            CancelDrawing();
             newMeetingTitle = null;
             page.Children.Clear(); tabs.Children.Clear(); status.Text = ""; status.Foreground = Ui.Warning; dirty = false; saveDraft = null; saveMeetingButton = null;
             bool minutes = section == "회의록" && meetingId != null;
@@ -310,21 +312,62 @@ namespace WorkCalendar
             using (var sha = SHA256.Create()) return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "");
         }
 
-        private async void InspectEvidence(MeetingEvidence evidence)
+        private void InspectEvidence(MeetingEvidence evidence)
         {
+            CancelDrawing();
+            var record = planner.Meetings.FirstOrDefault(m => m.EventId == meetingId);
+            var current = record == null ? null : MeetingReview.Match(record,evidence);
+            if (current == null) { status.Text = "회의의 고정 판본을 다시 선택하세요."; return; }
+            var request = drawingRequest = new System.Threading.CancellationTokenSource();
+            var eventId = meetingId;
+            EvidenceOpening = Dispatcher.InvokeAsync(() => OpenDrawing(eventId, current, request)).Task.Unwrap();
+        }
+
+        internal Task EvidenceOpening { get; private set; }
+        private System.Threading.CancellationTokenSource drawingRequest;
+        private DrawingRelinkWindow relinkWindow;
+
+        private void CancelDrawing()
+        {
+            if (drawingRequest != null) drawingRequest.Cancel();
+            if (relinkWindow != null) relinkWindow.Close();
+        }
+
+        private async Task OpenDrawing(string eventId, MeetingEvidence evidence, System.Threading.CancellationTokenSource request)
+        {
+            FileStream verified = null;
             try
             {
-                if (!File.Exists(evidence.ArchivedPath)) { status.Text = "보관 사본을 찾을 수 없습니다. " + evidence.FileName; return; }
-                if (String.Equals(Path.GetExtension(evidence.ArchivedPath), ".pdf", StringComparison.OrdinalIgnoreCase))
+                verified = await Task.Run(() => DrawingFiles.OpenVerified(evidence,evidence.ArchivedPath,request.Token),request.Token);
+                if (request.IsCancellationRequested || !IsVisible) return;
+                if (String.Equals(Path.GetExtension(evidence.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
                 {
-                    new PinnedPdfWindow(evidence) { Owner = this }.Show();
-                    return;
+                    var viewer = new PinnedPdfWindow(evidence, verified) { Owner = this };
+                    viewer.Show(); verified = null;
                 }
-                var hash = await Task.Run(() => Digest(evidence.ArchivedPath));
-                status.Text = hash == evidence.Digest ? "회의 당시 판본과 일치합니다." : "보관 파일의 내용이 회의 당시와 달라졌습니다.";
-                RevealPath(evidence.ArchivedPath);
+                else { RevealPath(evidence.ArchivedPath); status.Text = "회의 당시 판본과 일치합니다."; }
             }
-            catch (Exception e) { status.Text = e.Message; }
+            catch (OperationCanceledException) { }
+            catch (PlannerInputException e) { if (!request.IsCancellationRequested) status.Text = e.Message; }
+            catch (Exception e)
+            {
+                if (!DrawingFiles.ReadFailure(e)) throw;
+                if (request.IsCancellationRequested || !IsVisible) return;
+                var reason = e is DrawingDifferentException ? "기존 위치의 파일은 회의 당시 판본과 다릅니다." :
+                    e is FileNotFoundException || e is DirectoryNotFoundException ? "기존 위치에서 도면을 찾을 수 없습니다." :
+                    "기존 도면을 읽을 수 없습니다. 사용 중이거나 읽기 권한이 필요합니다.";
+                var dialog = new DrawingRelinkWindow(planner, archive, eventId, evidence, reason,
+                    linked => { if (IsVisible && meetingId == eventId) InspectEvidence(linked); }) { Owner = this };
+                relinkWindow = dialog;
+                dialog.Closed += delegate { if (relinkWindow == dialog) relinkWindow = null; };
+                dialog.Show();
+            }
+            finally
+            {
+                if (verified != null) verified.Dispose();
+                if (drawingRequest == request) drawingRequest = null;
+                request.Dispose();
+            }
         }
 
         internal static void RevealPath(string path)

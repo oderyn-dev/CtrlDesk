@@ -27,13 +27,15 @@ namespace WorkCalendar
         private readonly Button previous, next, open;
         private PdfDocument pdf;
         private FileStream guard;
+        private IRandomAccessStream pdfStream;
         private int current, renderGeneration;
         private bool closed;
         internal Task Ready { get; private set; }
 
-        internal PinnedPdfWindow(MeetingEvidence item)
+        internal PinnedPdfWindow(MeetingEvidence item, FileStream verified = null)
         {
             evidence = item;
+            guard = verified;
             Title = "CtrlDesk · " + item.FileName;
             Width = Math.Min(1020, SystemParameters.WorkArea.Width); Height = Math.Min(760, SystemParameters.WorkArea.Height);
             MinWidth = Math.Min(370, Width); MinHeight = Math.Min(280, Height);
@@ -77,7 +79,11 @@ namespace WorkCalendar
                 else if (e.Key == Key.Escape) { e.Handled = true; Close(); }
             };
             Loaded += delegate { if (Ready == null) Ready = LoadDrawing(); };
-            Closed += delegate { closed = true; renderGeneration++; if (guard != null) guard.Dispose(); };
+            Closed += delegate {
+                closed = true; renderGeneration++; pdf = null; drawing.Source = null;
+                if (pdfStream != null) pdfStream.Dispose();
+                if (guard != null) guard.Dispose();
+            };
         }
 
         internal static int RequestedPage(MeetingEvidence item)
@@ -94,15 +100,23 @@ namespace WorkCalendar
             try
             {
                 message.Text = "고정한 판본을 확인하는 중…";
-                guard = File.OpenRead(evidence.ArchivedPath);
-                var hash = await Task.Run(() => ProjectDesk.Digest(evidence.ArchivedPath));
-                if (closed) return;
-                if (!String.Equals(hash, evidence.Digest, StringComparison.OrdinalIgnoreCase))
-                { message.Text = "보관 파일의 내용이 회의 당시 판본과 다릅니다. 이력 폴더에서 사본을 확인하세요."; return; }
+                if (guard == null)
+                {
+                    guard = File.OpenRead(evidence.ArchivedPath);
+                    var hash = await Task.Run(() => ProjectDesk.Digest(evidence.ArchivedPath));
+                    if (closed) return;
+                    if (!String.Equals(hash, evidence.Digest, StringComparison.OrdinalIgnoreCase))
+                    { message.Text = "보관 파일의 내용이 회의 당시 판본과 다릅니다. 이력 폴더에서 사본을 확인하세요."; return; }
+                }
                 open.IsEnabled = true;
                 var file = await Complete(StorageFile.GetFileFromPathAsync(evidence.ArchivedPath));
-                pdf = await Complete(PdfDocument.LoadFromFileAsync(file));
                 if (closed) return;
+                var stream = await Complete(file.OpenAsync(FileAccessMode.Read));
+                if (closed) { stream.Dispose(); return; }
+                pdfStream = stream;
+                var loaded = await Complete(PdfDocument.LoadFromStreamAsync(pdfStream));
+                if (closed) return;
+                pdf = loaded;
                 if (pdf.PageCount == 0) { message.Text = "표시할 PDF 쪽이 없습니다."; return; }
                 pageInput.IsEnabled = true; total.Text = "/ " + pdf.PageCount + "쪽";
                 var requested = RequestedPage(evidence);

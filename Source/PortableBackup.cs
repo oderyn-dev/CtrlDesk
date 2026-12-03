@@ -185,8 +185,7 @@ namespace WorkCalendar
                         if (Paths.Equals(child.Name, FolderArchive.PendingFolder)) continue;
                         var sub = child as DirectoryInfo;
                         if (sub != null) { queue.Push(sub); continue; }
-                        var originalName = System.Text.RegularExpressions.Regex.Replace(Path.GetFileNameWithoutExtension(child.Name),
-                            @" \((?:\d+|복원-[0-9A-Fa-f]{8}(?:-\d+)?)\)$", "") + Path.GetExtension(child.Name);
+                        var originalName = DrawingFiles.OriginalName(child.Name);
                         if ((!names.Contains(child.Name) && !names.Contains(originalName)) || IsShortcut(child.Name)) continue;
                         FolderArchive.CheckLink(child);
                         candidates.Add(new PortableFile { Path = Relative(archive.Root, child.FullName), Hash = ProjectDesk.Digest(child.FullName) });

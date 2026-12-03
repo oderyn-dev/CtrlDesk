@@ -139,7 +139,7 @@ internal static class MeetingReviewChecks
         Check(oldPin != null && MeetingReview.Match(reopened, receipt.Evidence).ArchivedPath == copy,
             "the original R02 and its physical page can be reopened from the review history");
         oldPin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); WindowProbe.Idle();
-        var viewer = Application.Current.Windows.OfType<PinnedPdfWindow>().Single(); Wait(viewer.Ready); WindowProbe.Idle();
+        Wait(desk.EvidenceOpening); var viewer = Application.Current.Windows.OfType<PinnedPdfWindow>().Single(); Wait(viewer.Ready); WindowProbe.Idle();
         Check(WindowProbe.Named<TextBox>(viewer, "PDF 쪽").Text == "12" && WindowProbe.Named<Image>(viewer, "고정 판본 도면").Source != null,
             "opening the earlier decision renders the actual twelfth page of R02"); viewer.Close();
         desk.Width=720;desk.Height=700;expander.BringIntoView();WindowProbe.Idle();

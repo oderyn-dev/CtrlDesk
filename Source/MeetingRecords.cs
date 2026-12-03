@@ -13,6 +13,12 @@ namespace WorkCalendar
         public string Location { get; set; }
         public int? PdfPage { get; set; }
         public string Digest { get; set; }
+        internal MeetingEvidence WithPath(string path)
+        {
+            var copy = (MeetingEvidence)MemberwiseClone();
+            copy.ArchivedPath = path;
+            return copy;
+        }
         internal bool SameReference(MeetingEvidence other)
         {
             return other != null && FileName == other.FileName && Revision == other.Revision &&

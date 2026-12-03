@@ -158,6 +158,7 @@ internal static class PortableChecks
         desk.Open("회의·회신",date,"meet");WindowProbe.Idle();
         var pin=WindowProbe.All<Button>(desk).Single(b=>b.Content is string && ((string)b.Content).Contains("PDF 12쪽"));
         pin.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));WindowProbe.Idle();
+        Wait(desk.EvidenceOpening);
         var viewer=Application.Current.Windows.OfType<PinnedPdfWindow>().Single();
         Wait(viewer.Ready);WindowProbe.Idle();
         var image=WindowProbe.Named<Image>(viewer,"고정 판본 도면");
