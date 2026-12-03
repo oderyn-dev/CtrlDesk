@@ -57,6 +57,8 @@ internal static class FieldLifeChecks
                 WorkAndLife(root, prefs, database, store, cloud);
                 CitiesAndWeather(root, prefs);
                 Questions(root, store);
+                OllamaPreview(root);
+                WeekPreview(root);
                 DesktopCalendar(root, prefs, store, cloud);
                 SearchAndReminders(root, cloud);
                 ConflictBoundaries();
@@ -490,6 +492,80 @@ internal static class FieldLifeChecks
         cell.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(cell), 0, Key.Space)
             { RoutedEvent = Keyboard.KeyDownEvent });
         WindowProbe.Idle();
+    }
+
+    private static void WeekPreview(string root)
+    {
+        var monday = new DateTime(2026, 12, 7);
+        var path = Path.Combine(root, "week-preview.json");
+        var tasks = Enumerable.Range(1, 61).Select(i => new PlannerTask { Id = "qa-" + i, Title = "가상 조치 " + i }).ToArray();
+        File.WriteAllText(path, CloudJson.Write(new PlannerDocument { Appointments = new PlannerAppointment[0], Tasks = tasks }));
+        var store = new PlannerStore(path);
+        var events = new[] {
+            new CalendarEntry { Title = "야간 인수인계", Start = monday.AddHours(-1), End = monday.AddHours(1) },
+            new CalendarEntry { Title = "지난주 종료", Start = monday.AddHours(-2), End = monday },
+            new CalendarEntry { Title = "주간 점검", AllDay = true, Start = monday.AddDays(-2), End = monday.AddDays(2) },
+            new CalendarEntry { Title = "가족 약속", Start = monday.AddHours(-1), End = monday.AddHours(2), Activity = DesignActivity.Family }
+        };
+        var text = AssistantContext.Build(store, monday, AssistantScope.ThisWeek | AssistantScope.OpenTasks, events);
+        Check(text.Contains("12/7(월) 00:00~01:00 · 이전 주부터 계속 야간 인수인계") && !text.Contains("지난주 종료") && !text.Contains("가족 약속"),
+            "weekly AI context includes only the shared portion of the overnight shift and respects the midnight boundary and audience");
+        Check(text.Contains("12/7(월)~12/8(화) 종일") && text.Contains("미완료 할 일 (61건 중 60건 포함)") &&
+            text.Split('\n').Count(line => line.StartsWith("- 가상 조치 ")) == 60, "AI preview reports how many tasks are included and clips all-day spans to the selected week");
+    }
+
+    private static void OllamaPreview(string root)
+    {
+        var planner = new PlannerStore(Path.Combine(root, "ollama-planner.json"));
+        planner.AddQuickAppointment(DateTime.Today, "09:30 가상 설계 검토");
+        planner.AddQuickAppointment(DateTime.Today, "[가족] 19:00 가상 가족 식사");
+        var sent = new List<string>();
+        var local = new TestHttp { Reply = (request, body) =>
+        {
+            if (request.RequestUri.AbsolutePath == "/api/tags")
+                return Response("{\"models\":[{\"name\":\"site-review\",\"remote_model\":\"model-fixture\",\"remote_host\":\"https://cloud.example.invalid\"},{\"name\":\"legacy:latest\"}]}");
+            sent.Add(body);
+            return Response("{\"message\":{\"content\":\"가상 응답\"}}");
+        }};
+        var remote = new TestHttp { Reply = (request, body) => { throw new InvalidOperationException("Unexpected outbound client"); } };
+        using (var ai = new AiAssistant(Path.Combine(root, "ollama.dat"), remote, local))
+        {
+            var options = ai.Options.Copy(); options.LocalModel = "site-review"; ai.Save(options); ai.Planner = planner;
+            var names = Await(ai.InstalledModels(CancellationToken.None));
+            Check(names.Contains("site-review") && ai.OllamaRoute("site-review") == "원격 실행 모델" &&
+                ai.OllamaRoute("legacy").Contains("원격 표시 없음") && ai.OllamaRoute("unlisted").Contains("미확인"),
+                "Ollama route uses reported model metadata and treats unknown aliases separately");
+            var chat = new AiAnswerWindow(ai, QueryMode.Ollama);
+            WindowProbe.Isolate(chat); chat.Show(); WindowProbe.Idle();
+            chat.Submit(QueryMode.Ollama, "일반 질문");
+            Check(sent.Count == 0 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text == "일반 질문", "Ollama previews the first plain question");
+            WindowProbe.Click(chat, "취소");
+            options = ai.Options.Copy(); options.SetSkipPreview(QueryMode.Ollama, true); ai.Save(options);
+            var scope = WindowProbe.Named<CheckBox>(chat, "이번 주 일정 포함"); scope.IsChecked = true;
+            chat.Submit(QueryMode.Ollama, "일정 정리");
+            var preview = WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text;
+            Check(sent.Count == 0 && preview.Contains("가상 설계 검토") && !preview.Contains("가상 가족 식사") &&
+                WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text.Contains("원격 실행 모델") && t.Text.Contains("site-review")),
+                "a hosted Ollama alias previews selected work data and recipient even when plain questions skip preview");
+            WindowProbe.Snap(chat, root, "Ollama 원격 모델 전송 전 확인");
+            WindowProbe.Click(chat, "취소");
+            Check(sent.Count == 0, "cancelling the preview sends no Ollama chat request");
+            scope.IsChecked = false; chat.Submit(QueryMode.Ollama, "단순 질문"); WindowProbe.Idle();
+            Check(sent.Count == 1 && sent[0].Contains("단순 질문") && !sent[0].Contains("가상 설계 검토"), "an opted-in plain question sends only its own text");
+            WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "문서 검토")).IsChecked = true; WindowProbe.Idle();
+            WindowProbe.Named<TextBox>(chat, "현지 팀 문서 내용").Text = "가상 도면 NXTEST-R02";
+            chat.Submit(QueryMode.Ollama, "도면 검토");
+            Check(sent.Count == 1 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("NXTEST-R02"), "document review always previews its actual content");
+            options = ai.Options.Copy(); options.LocalModel = "new-alias"; ai.Save(options);
+            WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            Check(sent.Count == 1 && WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text.Contains("new-alias")), "a different model must be shown before it receives a pending document");
+            WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            Check(sent.Count == 2 && sent.Last().Contains("NXTEST-R02") && remote.Bodies.Count == 0, "confirmation sends the document once to the chosen Ollama endpoint");
+            WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "대화")).IsChecked = true;
+            chat.Submit(QueryMode.Ollama, "이어 묻기");
+            Check(sent.Count == 2 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("NXTEST-R02"), "history containing a document gets another preview on a follow-up");
+            chat.Close();
+        }
     }
 
     private static void Questions(string root, PlannerStore store)

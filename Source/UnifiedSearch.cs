@@ -83,8 +83,14 @@ namespace WorkCalendar
                 {
                     cancel.ThrowIfCancellationRequested();
                     var refs=String.Join(" ",(m.Files??new MeetingEvidence[0]).Select(f=>Join(f.FileName,f.Revision,f.Location)));
-                    if (!Matches(terms,m.Title,m.Day,m.Owner,m.Question,m.Answer,m.DrawingValue,m.SheetValue,refs)) continue;
-                    count++; if(resources.Count<VisibleLimit) resources.Add(new UnifiedHit { Meeting=m,Name=m.Title,Location=m.Day,Excerpt=CloudText.Preview(Join(m.Question,m.Answer,refs)) });
+                    if (!Matches(terms, m.Title, m.Project, m.Day, m.CheckDay, m.Owner, m.Question, m.Answer, m.DrawingValue, m.SheetValue, refs)) continue;
+                    count++;
+                    if (resources.Count < VisibleLimit)
+                    {
+                        var followUp = String.IsNullOrWhiteSpace(m.CheckDay) ? null : "회신 확인 " + m.CheckDay;
+                        resources.Add(new UnifiedHit { Meeting = m, Name = m.Title, Location = Join(m.Project, m.Day),
+                            Excerpt = CloudText.Preview(Join(followUp, m.Question, m.Answer, refs)) });
+                    }
                 }
                 foreach(var hit in FindFiles(archiveRoot,terms,cancel)) {count++;if(resources.Count<VisibleLimit)resources.Add(hit);}
             }

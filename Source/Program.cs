@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CtrlDesk")]
 [assembly: AssemblyDescription("일정과 할 일, 날짜별 이력을 모은 Windows 바탕화면 달력")]
 [assembly: AssemblyProduct("CtrlDesk")]
-[assembly: AssemblyVersion("1.8.2.0")]
-[assembly: AssemblyFileVersion("1.8.2.0")]
+[assembly: AssemblyVersion("1.8.3.0")]
+[assembly: AssemblyFileVersion("1.8.3.0")]
 #if CTRLDESK_RELEASE
 [assembly: AssemblyMetadata("CtrlDesk.Channel", "Release")]
 #endif

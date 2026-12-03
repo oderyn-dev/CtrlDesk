@@ -56,11 +56,34 @@ internal static class EquipmentChecks
     {
         var saturday=new DateTime(2026,11,28);string kind,rest;DateTime first;
         Check(RecurringPlan.Match("매주 월 09:00 주간회의",saturday,out kind,out first,out rest)&&kind==RecurringPlan.Weekly&&first==new DateTime(2026,11,30)&&rest=="09:00 주간회의","weekly repeat starts on the next Monday");
-        Check(RecurringPlan.Match("매월 31일 경비 정산",saturday,out kind,out first,out rest)&&first==new DateTime(2026,12,31)&&
-            RecurringPlan.Days(first,kind,null,new DateTime(2027,2,1),new DateTime(2027,2,28)).Single()==new DateTime(2027,2,28)&&
-            RecurringPlan.Days(first,kind,null,new DateTime(2027,3,1),new DateTime(2027,3,31)).Single()==new DateTime(2027,3,31)&&
-            RecurringPlan.Match("매월 말일 정산",saturday,out kind,out first,out rest)&&first==new DateTime(2026,12,31)&&
-            RecurringPlan.Match("매월 5일 급여 확인",saturday,out kind,out first,out rest)&&first==new DateTime(2026,12,5),"monthly repeat keeps its date and clamps short months");
+        Check(RecurringPlan.Match("매월 31일 경비 정산",saturday,out kind,out first,out rest) && first==new DateTime(2026,12,31) &&
+            RecurringPlan.Days(first,kind,null,new DateTime(2027,2,1),new DateTime(2027,3,31)).SequenceEqual(new[]{new DateTime(2027,3,31)}),
+            "an explicit 31st skips February and appears on March 31");
+        Check(RecurringPlan.Days(new DateTime(2026,12,31),"monthly",null,new DateTime(2027,2,1),new DateTime(2027,2,28)).Single()==new DateTime(2027,2,28) &&
+            RecurringPlan.Match("매월 5일 급여 확인",saturday,out kind,out first,out rest)&&first==new DateTime(2026,12,5),
+            "existing monthly records retain their short-month adjustment; an explicit fifth starts on the next fifth");
+        var april = new DateTime(2027,4,10);
+        Check(RecurringPlan.Match("매월 말일 본사 보고",april,out kind,out first,out rest) && first==new DateTime(2027,4,30) &&
+            RecurringPlan.Days(first,kind,new DateTime(2027,6,30),april,new DateTime(2027,8,1)).SequenceEqual(new[]{
+                new DateTime(2027,4,30),new DateTime(2027,5,31),new DateTime(2027,6,30)}), "month-end starts this April and honors the inclusive end date");
+        Check(RecurringPlan.Days(first,kind,null,new DateTime(2028,2,1),new DateTime(2028,2,29)).Single()==new DateTime(2028,2,29) &&
+            RecurringPlan.Match("매달 말일 본사 보고",new DateTime(2027,11,30),out kind,out first,out rest)&&first==new DateTime(2027,11,30),
+            "month-end includes leap day and a reference date already on the last day");
+        var monthlyPath=Path.Combine(root,"month-end.json"); var months=new PlannerStore(monthlyPath);
+        var report=new PlannerAppointment{Title="본사 보고",Day="2027-04-10",EndDay="2027-04-11",StartsAt="16:00",EndsAt="09:00",Repeat=RecurringPlan.MonthEnd};
+        months.Save(report);
+        var restored=new PlannerStore(monthlyPath).Appointment(report.Id);
+        Check(restored.Day=="2027-04-30" && restored.EndDay=="2027-05-01" && restored.Repeat==RecurringPlan.MonthEnd &&
+            PlannerStore.Expand(restored,april).Any(e=>e.Start==new DateTime(2027,5,31,16,0,0)&&e.End==new DateTime(2027,6,1,9,0,0)),
+            "saving and reopening a month-end meeting preserves the rule and its overnight duration");
+        var may=new DateTime(2027,5,31);
+        var linked=new MeetingRecord{EventId=RecurringPlan.OccurrenceId(restored.Id,may),Day=PlannerStore.DayKey(may),Title=restored.Title,Project="가상 월말"};
+        months.SaveMeeting(linked);
+        var movedMonth=restored.Copy(); movedMonth.Day="2027-05-10"; movedMonth.EndDay="2027-05-11";
+        months.EditOccurrence(restored.Id,new DateTime(2027,4,30),movedMonth,RepeatScope.All);
+        Check(months.Appointment(restored.Id).Day=="2027-05-31" && months.Meetings.Single().Day=="2027-06-30" &&
+            months.Meetings.Single().EventId==RecurringPlan.OccurrenceId(restored.Id,new DateTime(2027,6,30)),
+            "moving a month-end series shifts its linked meeting by a calendar month, including a shorter destination month");
         Check(RecurringPlan.Match("평일 08:30 조회",saturday,out kind,out first,out rest)&&first==new DateTime(2026,11,30)&&
             RecurringPlan.Days(first,kind,null,first,first.AddDays(6)).Count()==5&&!RecurringPlan.Match("평일 근무표 작성",saturday,out kind,out first,out rest)&&
             !RecurringPlan.Match("매주",saturday,out kind,out first,out rest),"weekday repeat needs a time and a title");

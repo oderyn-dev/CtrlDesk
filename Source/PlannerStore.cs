@@ -234,6 +234,14 @@ namespace WorkCalendar
             if (String.IsNullOrEmpty(item.Id)) item.Id = Guid.NewGuid().ToString("N");
             item.Id = RecurringPlan.SeriesId(item.Id);
             item.Repeat = item.WeekOnly ? null : RecurringPlan.Normalize(item.Repeat);
+            if (item.Repeat == RecurringPlan.MonthEnd)
+            {
+                var entered = ParseDay(item.Day);
+                var first = RecurringPlan.LastOfMonth(entered);
+                if (!String.IsNullOrEmpty(item.EndDay))
+                    item.EndDay = DayKey(ParseDay(item.EndDay).AddDays((first - entered).Days));
+                item.Day = DayKey(first);
+            }
             if (String.IsNullOrEmpty(item.Repeat)) { item.Repeat = null; item.RepeatUntil = null; }
             if (String.IsNullOrWhiteSpace(item.RepeatUntil)) item.RepeatUntil = null;
             else if (ParseDay(item.RepeatUntil.Trim()) < ParseDay(item.Day)) throw new PlannerInputException("반복 종료일은 시작일 이후로 입력하세요.");

@@ -49,6 +49,7 @@ namespace WorkCalendar
 
         private CancellationTokenSource active;
         private ChatTurn pending;
+        private string previewModel;
 
         private static readonly ControlTemplate Pill = (ControlTemplate)XamlReader.Parse(
             @"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='CheckBox'>
@@ -300,7 +301,7 @@ namespace WorkCalendar
             var ready = service.Ready(Provider);
             linkState.Text = ready ? Provider + " · " + ModelName : Provider + " 연결 필요";
             if (!ready) { Say(Provider + " 연결 필요 · 오른쪽 위 ⚙ 연결 설정을 먼저 저장하세요.", true); return; }
-            Say(AiProviders.Destination(Provider)+" · "+ModelName,false);
+            Say(service.Destination(Provider)+" · "+ModelName,false);
         }
 
         private void Say(string text, bool warning)
@@ -387,16 +388,21 @@ namespace WorkCalendar
                 Display = review ? "문서 검토 요청" + (String.IsNullOrWhiteSpace(prompt) ? "" : " · " + prompt.Trim()) + "\n(문서 " + document.Text.Trim().Length.ToString("N0") + "자)" : prompt.Trim() };
             if (history.Sum(t => t.Text.Length) + turn.Text.Length > AssistantContext.MaxConversation)
             { Say("대화가 너무 길어졌어요. 오른쪽 위 새 대화로 다시 시작하세요.", true); return; }
-            if (mode != QueryMode.Ollama && (!service.Options.SkipPreview(mode) || review || Scopes!=AssistantScope.None || history.Any(t=>t.Text!=t.Display))) { ShowPreview(turn); return; }
+            if (!service.Options.SkipPreview(mode) || review || Scopes != AssistantScope.None || history.Any(t => t.Text != t.Display))
+            {
+                ShowPreview(turn);
+                return;
+            }
             Send(mode, turn);
         }
 
         private void ShowPreview(ChatTurn turn)
         {
             pending = turn;
+            previewModel = ModelName;
             var earlier = history.Count;
             skipPreview.IsChecked=service.Options.SkipPreview(Provider);
-            previewTitle.Text = AiProviders.Destination(Provider)+"에 전송 · " + turn.Text.Length.ToString("N0") + "자" + (earlier > 0 ? " + 앞선 대화 " + earlier + "건" : "");
+            previewTitle.Text = service.Destination(Provider) + " · " + previewModel + " · " + turn.Text.Length.ToString("N0") + "자" + (earlier > 0 ? " + 앞선 대화 " + earlier + "건" : "");
             preview.Text = turn.Text;
             if(earlier>0)preview.AppendText("\n\n이 서비스의 이전 대화\n"+String.Join("\n\n",history.Select(t=>(t.Role=="user"?"나":"AI")+" · "+t.Text)));
             previewPanel.Visibility = Visibility.Visible;
@@ -407,13 +413,19 @@ namespace WorkCalendar
 
         private void ClosePreview()
         {
-            pending = null; previewPanel.Visibility = Visibility.Collapsed; preview.Clear();
+            pending = null; previewModel = null; previewPanel.Visibility = Visibility.Collapsed; preview.Clear();
             composer.Visibility = Visibility.Visible;
         }
 
         private void Confirm()
         {
             var turn = pending;
+            if (turn != null && !String.Equals(previewModel, ModelName, StringComparison.Ordinal))
+            {
+                ShowPreview(turn);
+                Say("선택한 모델이 바뀌었어요. 새 수신 모델을 확인하세요.", true);
+                return;
+            }
             if (turn != null && (skipPreview.IsChecked==true)!=service.Options.SkipPreview(Provider))
             {
                 var next = service.Options.Copy(); next.SetSkipPreview(Provider,skipPreview.IsChecked==true);

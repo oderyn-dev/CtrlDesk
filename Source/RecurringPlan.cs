@@ -11,8 +11,9 @@ namespace WorkCalendar
     internal static class RecurringPlan
     {
         internal const string Daily = "daily", Weekdays = "weekdays", Weekly = "weekly", Monthly = "monthly";
-        internal static readonly string[] Kinds = { "", Daily, Weekdays, Weekly, Monthly };
-        internal static readonly string[] Labels = { "반복 안 함", "매일", "평일 (월~금)", "매주", "매월" };
+        internal const string MonthlyDate = "monthly-date", MonthEnd = "month-end";
+        internal static readonly string[] Kinds = { "", Daily, Weekdays, Weekly, Monthly, MonthlyDate, MonthEnd };
+        internal static readonly string[] Labels = { "반복 안 함", "매일", "평일 (월~금)", "매주", "매월 (짧은 달은 말일)", "매월 같은 날짜 (없는 달 건너뜀)", "매월 말일" };
         private const int Limit = 600;
         private static readonly Regex Prefix = new Regex(
             @"^(?:(?<daily>매일)|(?<weekdays>평일|주중\s*매일)|(?<weekly>매주)\s*(?<weekday>[월화수목금토일])?(?:요일|욜)?|(?<monthly>매월|매달)\s*(?:(?<date>\d{1,2})\s*일|(?<last>말일))?)(?:에|마다)?(?=\s|$)\s*");
@@ -71,29 +72,31 @@ namespace WorkCalendar
             else
             {
                 kind = Monthly;
-                int date = 31;
-                var dated = m.Groups["last"].Success;
-                if (!dated && m.Groups["date"].Success)
+                if (m.Groups["last"].Success)
                 {
-                    if (!Int32.TryParse(m.Groups["date"].Value, out date)) return false;
-                    dated = true;
+                    kind = MonthEnd;
+                    first = LastOfMonth(first);
                 }
-                if (dated)
+                else if (m.Groups["date"].Success)
                 {
-                    // The series starts in the first month that has that date, so later months keep it ("31일", "말일").
-                    if (date < 1 || date > 31) return false;
+                    int date;
+                    if (!Int32.TryParse(m.Groups["date"].Value, out date) || date < 1 || date > 31) return false;
+                    kind = MonthlyDate;
                     var month = new DateTime(first.Year, first.Month, 1);
                     while (date > DateTime.DaysInMonth(month.Year, month.Month) || new DateTime(month.Year, month.Month, date) < first)
+                    {
+                        if (month.Year == 9999 && month.Month == 12) return false;
                         month = month.AddMonths(1);
+                    }
                     first = new DateTime(month.Year, month.Month, date);
                 }
             }
             return true;
         }
 
-        private static DateTime OnDay(int year, int month, int day)
+        internal static DateTime LastOfMonth(DateTime date)
         {
-            return new DateTime(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
+            return new DateTime(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month));
         }
 
         internal static IEnumerable<DateTime> Days(DateTime first, string kind, DateTime? until, DateTime from, DateTime to)
@@ -101,16 +104,33 @@ namespace WorkCalendar
             kind = Normalize(kind);
             if (kind.Length == 0) { if (first >= from && first <= to) yield return first; yield break; }
             var last = until.HasValue && until.Value < to ? until.Value : to;
+            if (last < from || last < first) yield break;
             var count = 0;
-            for (var step = 0; count < Limit; step++)
+            if (kind == Monthly || kind == MonthlyDate || kind == MonthEnd)
             {
-                DateTime day;
-                if (kind == Monthly) day = OnDay(first.AddMonths(step).Year, first.AddMonths(step).Month, first.Day);
-                else if (kind == Weekly) day = first.AddDays(7 * step);
-                else day = first.AddDays(step);
-                if (day > last) yield break;
+                var lower = from > first ? from : first;
+                var month = new DateTime(lower.Year, lower.Month, 1);
+                var months = (last.Year - month.Year) * 12 + last.Month - month.Month;
+                for (var offset = 0; offset <= months && count < Limit; offset++)
+                {
+                    var current = month.AddMonths(offset);
+                    var end = DateTime.DaysInMonth(current.Year, current.Month);
+                    if (kind == MonthlyDate && first.Day > end) continue;
+                    var day = current.AddDays((kind == MonthEnd ? end : Math.Min(first.Day, end)) - 1);
+                    if (day < lower || day > last) continue;
+                    count++;
+                    yield return day;
+                }
+                yield break;
+            }
+            var stride = kind == Weekly ? 7 : 1;
+            var elapsed = Math.Max(0, (from.Date - first.Date).Days);
+            var offsetDays = ((elapsed + stride - 1) / stride) * stride;
+            for (; offsetDays <= (last.Date - first.Date).Days && count < Limit; offsetDays += stride)
+            {
+                var day = first.AddDays(offsetDays);
                 if (kind == Weekdays && (day.DayOfWeek == DayOfWeek.Saturday || day.DayOfWeek == DayOfWeek.Sunday)) continue;
-                if (day < from) continue;
+                if (day < from || day > last) continue;
                 count++;
                 yield return day;
             }

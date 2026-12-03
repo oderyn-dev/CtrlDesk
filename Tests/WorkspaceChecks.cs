@@ -48,8 +48,12 @@ internal static class WorkspaceChecks
         var pinned2=archive.ImportAsync(day,new[]{original},false).GetAwaiter().GetResult().Paths.Single();
         Check(pinned!=pinned2 && revA==ProjectDesk.Digest(pinned) && revA!=ProjectDesk.Digest(pinned2),"colliding drawings preserve both filed revisions");
         note.Files=new[]{new MeetingEvidence{ArchivedPath=pinned,FileName="도면.txt",Revision="A1",Location="2쪽",Digest=revA}};
-        note.Question="도면 확인";note.Owner="검토자";note.CheckDay=key;
+        note.Question="도면 확인";note.Owner="검토자";note.Project="NXARCH-630";note.CheckDay="2027-03-18";
         db.SaveMeeting(note);
+        var results=UnifiedSearch.Find(new CalendarEntry[0],new TodoEntry[0],SearchSource.All,
+            "NXARCH-630 2027-03-18",CancellationToken.None,db.WorkMeetings);
+        Check(results.Count==1 && results.Hits[0].Meeting.EventId==note.EventId && results.Hits[0].Location.Contains(note.Project) &&
+            results.Hits[0].Excerpt.Contains("회신 확인 2027-03-18"),"combined project and reply-check dates find the meeting and explain the matched fields");
         var task=db.Task("old").Copy();task.PlannedDay=key;task.DueDay=PlannerStore.DayKey(day.AddDays(3));db.Save(task);
         db.RenameTask(task.Id,"도면 검토");db.SetDone(task.Id,true);
         var again=new PlannerStore(path);

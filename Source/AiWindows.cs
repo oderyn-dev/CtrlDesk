@@ -105,17 +105,28 @@ namespace WorkCalendar
                 if(mode==QueryMode.Claude)form.Children.Add(CalculatorUi.Field("워크스페이스 ID · 선택",workspace));
                 if(mode==QueryMode.Ollama)
                 {
-                    var list=Ui.Button("설치된 모델 불러오기",async delegate {
+                    var route=CalculatorUi.Paragraph("",12,Ui.Dim);
+                    Action<string> showRoute=delegate(string name) {
+                        route.Text=String.IsNullOrWhiteSpace(name) ? "이 PC의 Ollama에 연결합니다. 클라우드 모델은 원격에서 실행됩니다." :
+                            service.OllamaRoute(name) + " · 이 PC의 Ollama를 통해 연결";
+                    };
+                    showRoute(model.Text);
+                    model.AddHandler(TextBox.TextChangedEvent,new TextChangedEventHandler(delegate(object sender, TextChangedEventArgs e) {
+                        var input=e.OriginalSource as TextBox;
+                        if(input!=null)showRoute(input.Text);
+                    }));
+                    var list=Ui.Button("Ollama 모델 목록 불러오기",async delegate {
                         try {var names=await service.InstalledModels(cancel.Token);if(cancel.IsCancellationRequested)return;
                             var previous=model.Text;model.ItemsSource=names;model.Text=names.Contains(previous)?previous:names.FirstOrDefault()??"";
-                            status.Text=names.Length==0?"설치된 모델이 없습니다.":"";}
+                            showRoute(model.Text); status.Text=names.Length==0?"모델 목록이 비어 있어요.":"";}
                         catch(Exception){if(!cancel.IsCancellationRequested)status.Text="이 PC에서 Ollama를 실행하고 다시 시도하세요.";}
                     },Ui.Raised); form.Children.Add(list);
+                    form.Children.Add(route);
                 }
-                else
+                var check=previews[i]=new CheckBox{Content="일반 질문을 보내기 전에 확인",IsChecked=!starting.SkipPreview(mode),Foreground=Ui.Ink,Margin=new Thickness(0,12,0,8)};
+                form.Children.Add(check);
+                if (mode != QueryMode.Ollama)
                 {
-                    var check=previews[i]=new CheckBox{Content="일반 질문을 보내기 전에 확인",IsChecked=!starting.SkipPreview(mode),Foreground=Ui.Ink,Margin=new Thickness(0,12,0,8)};
-                    form.Children.Add(check);
                     var url=mode==QueryMode.GPT?"https://platform.openai.com/api-keys":mode==QueryMode.Gemini?"https://aistudio.google.com/apikey":"https://platform.claude.com/settings/keys";
                     form.Children.Add(Ui.Button(AiProviders.Destination(mode)+" API 키 관리 ↗",delegate {
                         try{DesktopLink.Open(new Uri(url));}catch(PlannerInputException ex){status.Text=ex.Message;}

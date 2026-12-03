@@ -138,10 +138,11 @@ namespace WorkCalendar
             if ((scope & AssistantScope.NextWeek) != 0) Week(text, events, "다음 주 일정", monday.AddDays(7));
             if ((scope & AssistantScope.OpenTasks) != 0)
             {
-                var open = planner.Tasks.Where(t => !t.Completed && !CalendarVisibility.Personal(t.Activity)).Take(60).ToArray();
-                text.AppendLine("■ 미완료 할 일 (" + open.Length + "건)");
+                const int limit = 60;
+                var open = planner.Tasks.Where(t => !t.Completed && !CalendarVisibility.Personal(t.Activity)).ToArray();
+                text.AppendLine("■ 미완료 할 일 (" + open.Length + "건" + (open.Length > limit ? " 중 " + limit + "건 포함" : "") + ")");
                 if (open.Length == 0) text.AppendLine("- 없음");
-                foreach (var task in open)
+                foreach (var task in open.Take(limit))
                 {
                     var due = task.Due.HasValue ? Short(task.Due.Value) + (task.WeekOnly ? " 주중" : "") +
                         (task.DueTime.HasValue ? " " + task.DueTime.Value.ToString("hh\\:mm") : "") + " 마감" : "마감 없음";
@@ -153,19 +154,46 @@ namespace WorkCalendar
 
         private static void Week(StringBuilder text, CalendarEntry[] events, string title, DateTime monday)
         {
-            var sunday = monday.AddDays(7);
-            var items = events.Where(e => e.Start >= monday && e.Start < sunday).OrderBy(e => e.WeekOnly).ThenBy(e => e.Start).ToArray();
-            text.AppendLine("■ " + title + " (" + Short(monday) + "~" + Short(sunday.AddDays(-1)) + ", " + items.Length + "건)");
+            var nextMonday = monday.AddDays(7);
+            var items = events.Where(e => e.Start < nextMonday && (e.Start >= monday || e.End > monday))
+                .OrderBy(e => e.WeekOnly).ThenBy(e => e.Start).ToArray();
+            text.AppendLine("■ " + title + " (" + Short(monday) + "~" + Short(nextMonday.AddDays(-1)) + ", " + items.Length + "건)");
             if (items.Length == 0) text.AppendLine("- 없음");
             foreach (var item in items)
             {
-                var when = item.WeekOnly ? "요일 미정" : Short(item.Start) + (item.AllDay ? " 종일" : " " + item.Start.ToString("HH:mm", CultureInfo.InvariantCulture) +
-                    (item.End > item.Start ? "~" + item.End.ToString("HH:mm", CultureInfo.InvariantCulture) : ""));
+                var when = item.WeekOnly ? "요일 미정" : WeekTime(item, monday, nextMonday);
                 var label = item.CategoryLabel;
                 text.AppendLine("- " + when + " " + item.Title + (String.IsNullOrEmpty(label) ? "" : " [" + label + "]") +
                     (String.IsNullOrWhiteSpace(item.Location) ? "" : " @" + item.Location.Trim()));
             }
             text.AppendLine();
+        }
+
+        private static string WeekTime(CalendarEntry item, DateTime monday, DateTime nextMonday)
+        {
+            var start = item.Start < monday ? monday : item.Start;
+            var end = item.End > nextMonday ? nextMonday : item.End;
+            var label = Short(start);
+            if (item.AllDay)
+            {
+                var last = end > start ? end.AddTicks(-1).Date : start.Date;
+                if (last > start.Date) label += "~" + Short(last);
+                label += " 종일";
+            }
+            else
+            {
+                label += " " + start.ToString("HH:mm", CultureInfo.InvariantCulture);
+                if (end > start)
+                {
+                    var midnight = end.TimeOfDay == TimeSpan.Zero;
+                    var endDay = midnight ? end.Date.AddDays(-1) : end.Date;
+                    label += "~" + (endDay == start.Date ? "" : Short(endDay) + " ") +
+                        (midnight ? "24:00" : end.ToString("HH:mm", CultureInfo.InvariantCulture));
+                }
+            }
+            if (item.Start < monday) label += " · 이전 주부터 계속";
+            if (item.End > nextMonday) label += " · 다음 주로 계속";
+            return label;
         }
 
         private static string Short(DateTime day)

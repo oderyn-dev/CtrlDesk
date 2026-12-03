@@ -24,6 +24,7 @@ namespace WorkCalendar
         public string PreferredService { get; set; }
         public bool SkipOpenAIPreview { get; set; }
         public bool SkipGeminiPreview { get; set; }
+        public bool SkipOllamaPreview { get; set; }
         public bool ModelChosen { get; set; }
         // After the first confirmed send the person can skip the preview; each sent message still shows what went out.
         public bool SendWithoutPreview { get; set; }
@@ -38,13 +39,21 @@ namespace WorkCalendar
         }
         internal bool SkipPreview(QueryMode mode)
         {
-            return mode==QueryMode.Claude ? SendWithoutPreview : mode==QueryMode.GPT ? SkipOpenAIPreview : mode==QueryMode.Gemini && SkipGeminiPreview;
+            switch (mode)
+            {
+                case QueryMode.Claude: return SendWithoutPreview;
+                case QueryMode.GPT: return SkipOpenAIPreview;
+                case QueryMode.Gemini: return SkipGeminiPreview;
+                case QueryMode.Ollama: return SkipOllamaPreview;
+                default: return false;
+            }
         }
         internal void SetSkipPreview(QueryMode mode, bool skip)
         {
             if(mode==QueryMode.Claude) SendWithoutPreview=skip;
             else if(mode==QueryMode.GPT) SkipOpenAIPreview=skip;
             else if(mode==QueryMode.Gemini) SkipGeminiPreview=skip;
+            else if(mode==QueryMode.Ollama) SkipOllamaPreview=skip;
         }
         internal AiOptions Copy() { return (AiOptions)MemberwiseClone(); }
     }
@@ -67,10 +76,16 @@ namespace WorkCalendar
         private sealed class Block { public string type { get; set; } public string text { get; set; } }
         private sealed class Message { public string content { get; set; } }
         private sealed class Reply { public Block[] content { get; set; } public Message message { get; set; } public string stop_reason { get; set; } public bool done { get; set; } public string done_reason { get; set; } }
-        private sealed class Model { public string name { get; set; } }
+        private sealed class Model
+        {
+            public string name { get; set; }
+            public string remote_model { get; set; }
+            public string remote_host { get; set; }
+        }
         private sealed class Inventory { public Model[] models { get; set; } }
         private readonly string path;
         private readonly HttpClient remote, local;
+        private Model[] ollamaModels = new Model[0];
         private AiSettingsWindow settings;
         private AiAnswerWindow answer;
         internal AiOptions Options { get; private set; }
@@ -183,8 +198,24 @@ namespace WorkCalendar
             {
                 if(!response.IsSuccessStatusCode)throw new PlannerInputException("Ollama의 모델 목록을 읽지 못했어요.");
                 var list = CloudJson.Read<Inventory>(await response.Content.ReadAsStringAsync());
-                return list == null || list.models == null ? new string[0] : list.models.Where(m=>m!=null && !String.IsNullOrWhiteSpace(m.name)).Select(m=>m.name).ToArray();
+                ollamaModels = (list == null || list.models == null ? new Model[0] : list.models)
+                    .Where(m => m != null && !String.IsNullOrWhiteSpace(m.name)).ToArray();
+                return ollamaModels.Select(m => m.name).ToArray();
             }
+        }
+
+        internal string OllamaRoute(string model)
+        {
+            var selected = ollamaModels.FirstOrDefault(m => m.name == model || m.name == model + ":latest");
+            if (selected == null) return "처리 위치 미확인";
+            if (!String.IsNullOrWhiteSpace(selected.remote_model) || !String.IsNullOrWhiteSpace(selected.remote_host))
+                return "원격 실행 모델";
+            return "모델 목록에 원격 표시 없음";
+        }
+
+        internal string Destination(QueryMode mode)
+        {
+            return mode == QueryMode.Ollama ? "Ollama · " + OllamaRoute(Options.LocalModel) : AiProviders.Destination(mode);
         }
 
         internal async Task<string> Query(QueryMode mode, string prompt, CancellationToken cancel)

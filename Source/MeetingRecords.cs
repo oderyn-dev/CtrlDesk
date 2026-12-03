@@ -90,7 +90,13 @@ namespace WorkCalendar
             bool recurring = RecurringPlan.IsRepeating(original.Repeat);
             if (!recurring || scope == RepeatScope.Following && occurrence.Date == first) scope = RepeatScope.All;
             var saved = document.Appointments.Where(x => x.Id != original.Id).ToList();
-            var delta = edit == null ? 0 : (ParseDay(edit.Day) - occurrence.Date).Days;
+            var enteredDay = edit == null ? occurrence.Date : ParseDay(edit.Day);
+            var delta = (enteredDay - occurrence.Date).Days;
+            var moveMonthEnd = scope != RepeatScope.One && original.Repeat == RecurringPlan.MonthEnd &&
+                edit != null && edit.Repeat == RecurringPlan.MonthEnd;
+            var months = (enteredDay.Year - occurrence.Year) * 12 + enteredDay.Month - occurrence.Month;
+            Func<DateTime, DateTime> moveDay = day => moveMonthEnd
+                ? RecurringPlan.LastOfMonth(day.AddMonths(months)) : day.AddDays(delta);
             var key = DayKey(occurrence);
             var previousDays = original.ExcludedDays ?? new string[0];
             if (scope == RepeatScope.One)
@@ -113,14 +119,20 @@ namespace WorkCalendar
                 if (scope == RepeatScope.One) { edit.Repeat = null; edit.RepeatUntil = null; edit.ExcludedDays = null; }
                 else
                 {
-                    if (scope == RepeatScope.All && recurring)
+                    if (moveMonthEnd)
+                    {
+                        var anchor = moveDay(scope == RepeatScope.All ? first : occurrence.Date);
+                        if (!String.IsNullOrEmpty(edit.EndDay)) edit.EndDay = DayKey(anchor + (ParseDay(edit.EndDay) - enteredDay));
+                        edit.Day = DayKey(anchor);
+                    }
+                    else if (scope == RepeatScope.All && recurring)
                     {
                         var shift = (first - occurrence.Date).Days;
                         edit.Day = DayKey(ParseDay(edit.Day).AddDays(shift));
                         if (!String.IsNullOrEmpty(edit.EndDay)) edit.EndDay = DayKey(ParseDay(edit.EndDay).AddDays(shift));
                     }
                     edit.ExcludedDays = previousDays.Where(x => scope == RepeatScope.All || String.CompareOrdinal(x, key) >= 0)
-                        .Select(x => DayKey(ParseDay(x).AddDays(delta))).ToArray();
+                        .Select(x => DayKey(moveDay(ParseDay(x)))).ToArray();
                 }
                 ValidateAppointment(edit);
                 saved.Add(edit);
@@ -132,7 +144,7 @@ namespace WorkCalendar
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out day) || (scope == RepeatScope.One && day != occurrence.Date) ||
                     (scope == RepeatScope.Following && day < occurrence.Date)) return m;
                 var moved = m.Copy();
-                moved.Day = DayKey(day.AddDays(delta));
+                moved.Day = DayKey(moveDay(day));
                 moved.Title = edit.Title;
                 // Historical material and its archived path stay attached when the meeting moves.
                 if (RecurringPlan.IsRepeating(edit.Repeat)) moved.EventId = RecurringPlan.OccurrenceId(edit.Id, ParseDay(moved.Day));
