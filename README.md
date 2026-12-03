@@ -20,13 +20,17 @@ CtrlDesk는 장비 전장 설계자를 위한 Windows x64 바탕화면 달력입
 
 ## 휴대폰·태블릿·Mac과 연결하기
 
-**[Android 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.19/CtrlDesk-Android.apk)** · **[Mac 프리뷰](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.19/CtrlDesk-macOS-preview.zip)** · [iPhone·iPad 및 Mac 위젯 안내](apple/README.md) · [Android 달력·위젯 화면](android/README.md)
+**[Android 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-Android.apk)** · **[Mac 프리뷰](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-macOS-preview.zip)** · [iPhone·iPad 및 Mac 위젯 안내](apple/README.md) · [Android 달력·위젯 화면](android/README.md)
 
 **Code → Download ZIP**으로 받았다면 압축의 첫 폴더에 있는 **CtrlDesk-Android.apk**를 Android 기기에서 여세요.
+
+휴대폰에서 회의 일정을 열면 녹음과 필기를 시작할 수 있습니다. 기기 내 음성 인식이 지원되면 확정된 발화에서 주요 논의와 후속 작업을 추려 보여줍니다. **명함첩**에서는 촬영하거나 고른 사진의 이름·회사·연락처를 확인하고 저장할 수 있습니다. [Android 회의·명함 사용법](android/README.md) · [iPhone·iPad 사용법](apple/README.md)
 
 1. PC와 사용할 기기를 같은 사설 네트워크에 연결하세요. Windows의 **⚙ 설정 → 서비스 연결 → 내 기기 연결 → 기기 연결 켜기 → 새 기기 등록**을 누릅니다.
 2. 기기에서 QR을 열거나 CtrlDesk의 **PC 연결**에 등록 링크를 붙여넣고 연결을 확인합니다. Android 홈 화면에 **CtrlDesk 업무 달력** 위젯을 추가하면 날짜를 눌러 그날의 일정과 할 일을 열 수 있습니다.
 3. PC 회의를 눌러 회의록을 엽니다. 안건·결정 사항·할 일에서 보낼 문장을 선택한 뒤 **선택한 글 보내기 → 받을 기기 → 보내기**를 누르세요. Android의 **받은 메모** 또는 Apple 앱의 **PC 연결 → PC에서 받은 글**에서 내용을 복사할 수 있습니다. 휴대기기에서 PC로 보낸 문장은 Windows 트레이의 **받은 텍스트**에서 엽니다. [Windows 전송창 화면](docs/design/native-1.8/selected-meeting-text.png)
+
+출장지에서 PC 주소가 바뀌면 같은 설정에서 **선택한 주소 적용 → 기존 기기 주소 갱신**을 열고, 등록된 휴대기기의 **PC 주소 변경**에서 QR이나 링크를 확인하세요. 이전에 등록한 기기와 그 기기에 남은 작업을 이어갑니다.
 
 Windows가 켜져 있어야 변경 사항이 양쪽에 반영됩니다. 연결이 끊긴 동안에는 마지막으로 받아 둔 달력을 보고 새 일정과 할 일을 입력할 수 있습니다. 사용자에게 전송한 메모는 보낸 때부터 24시간 동안 받을 수 있습니다. PC의 방화벽에서 네트워크 접근을 물으면 연결에 쓸 개인 네트워크를 선택하세요. [동기화 범위와 연결 해제](docs/design/device-sync.md)
 

@@ -1,5 +1,7 @@
 package dev.oderyn.ctrldesk;
 
+import static android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON;
+
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -397,6 +399,7 @@ public final class MeetingRecorderActivity extends Activity {
                             live ? speech : null,
                             message -> {
                                 if (token != generation || isDestroyed()) return;
+                                getWindow().clearFlags(FLAG_KEEP_SCREEN_ON);
                                 capture = null;
                                 finalizing = false;
                                 main.removeCallbacks(tick);
@@ -409,6 +412,7 @@ public final class MeetingRecorderActivity extends Activity {
                                 renderClips();
                             });
             capture.start();
+            getWindow().addFlags(FLAG_KEEP_SCREEN_ON);
             began = android.os.SystemClock.elapsedRealtime();
             elapsed.setVisibility(View.VISIBLE);
             tick.run();
@@ -416,6 +420,7 @@ public final class MeetingRecorderActivity extends Activity {
             status.setText(
                     live ? "녹음 중 · 기기 내 한국어 전사" : "녹음 중 · 한국어 실시간 전사를 사용할 수 없어 직접 메모로 기록합니다.");
         } catch (Exception error) {
+            getWindow().clearFlags(FLAG_KEEP_SCREEN_ON);
             if (speech != null) speech.close();
             capture = null;
             record.setText("녹음 시작");
@@ -428,6 +433,7 @@ public final class MeetingRecorderActivity extends Activity {
     }
 
     private void halt(boolean leaving, String why) {
+        getWindow().clearFlags(FLAG_KEEP_SCREEN_ON);
         if (leaving && speech != null) {
             speech.close();
             speech = null;
@@ -624,7 +630,7 @@ public final class MeetingRecorderActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused && resumed && capture != null && !finalizing)
+        if (!focused && resumed && (preparing || capture != null) && !finalizing)
             halt(true, "다른 화면이 열려 녹음을 저장했어요.");
     }
 

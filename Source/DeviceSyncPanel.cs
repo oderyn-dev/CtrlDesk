@@ -17,25 +17,33 @@ namespace WorkCalendar
         private readonly StackPanel controls = new StackPanel();
         private readonly DispatcherTimer timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         private string link;
-        private bool watching;
+        internal Action<string> CopyText { private get; set; }
+        private bool watching, showingAddress;
         internal DeviceSyncPanel(DeviceSyncService devices)
         {
             this.devices = devices;
+            CopyText = Clipboard.SetText;
             Children.Add(CalculatorUi.Paragraph("같은 네트워크에서 업무 일정과 할 일을 보고, 선택한 텍스트를 주고받습니다.",12,Ui.Dim));
             Children.Add(controls); Children.Add(message);
             Loaded += delegate {
                 if (!watching) { devices.Changed += Refresh; watching = true; }
-                Render();
+                devices.RefreshNetwork(); Render();
             };
-            Unloaded += delegate {
-                devices.Changed -= Refresh; watching = false; timer.Stop();
-                if (link != null) { devices.CancelLink(); link = null; }
-            };
-            IsVisibleChanged += delegate { if (!IsVisible && link != null) { devices.CancelLink(); link = null; timer.Stop(); Render(); } };
-            timer.Tick += delegate { if (!devices.PairAvailable) { link = null; timer.Stop(); Render(); } };
+            Unloaded += delegate { devices.Changed -= Refresh; watching = false; CloseLink(); };
+            IsVisibleChanged += delegate { if (!IsVisible && (link != null || showingAddress)) { CloseLink(); Render(); } };
+            timer.Tick += delegate { if (!devices.IsPairLink(link)) { CloseLink(); Render(); } };
             Render();
         }
-        private void Refresh(object sender,EventArgs e) { if (!devices.PairAvailable) link=null; Render(); }
+        private void CloseLink()
+        {
+            if (link != null) devices.CancelLink(link);
+            link = null; showingAddress = false; timer.Stop();
+        }
+        private void Refresh(object sender,EventArgs e)
+        {
+            if (!devices.Enabled || link != null && !devices.IsPairLink(link)) CloseLink();
+            Render();
+        }
         private Button Button(string name,Action action)
         {
             var button = Ui.Button(name,delegate { Run(action); },Ui.Raised);
@@ -55,36 +63,72 @@ namespace WorkCalendar
         private void Render()
         {
             controls.Children.Clear();
-            if (!String.IsNullOrEmpty(devices.Problem)) message.Text = devices.Problem;
-            if (!devices.Enabled)
+            var peers = devices.Peers();
+            var addresses = devices.Addresses();
+            bool enabled = devices.Enabled;
+            if (enabled)
             {
-                var addresses = DeviceSyncService.Addresses().Select(a => a.ToString()).ToArray();
-                var network = new ComboBox { ItemsSource = addresses, MinWidth = 132, Margin = new Thickness(0,4,8,4) };
-                if (addresses.Length > 0) network.SelectedIndex = Math.Max(0,Array.IndexOf(addresses,devices.Host));
-                var actions = new WrapPanel(); controls.Children.Add(actions); actions.Children.Add(network);
-                var enable = Button("기기 연결 켜기",delegate { devices.Enable(IPAddress.Parse((string)network.SelectedItem)); });
-                enable.IsEnabled = addresses.Length != 0; actions.Children.Add(enable);
-                if (devices.Requested) actions.Children.Add(Button("연결 끄기",devices.Disable));
-                if (!enable.IsEnabled) controls.Children.Add(CalculatorUi.Paragraph("사설 Wi-Fi 또는 유선 네트워크에 연결하세요.",12,Ui.Dim));
-            }
-            else
-            {
-                var row = new WrapPanel(); controls.Children.Add(row);
-                row.Children.Add(Button(link == null ? "새 기기 등록" : "새 코드",delegate { link = devices.NewLink(); Render(); timer.Start(); }));
-                row.Children.Add(Button("연결 끄기",delegate { devices.Disable(); link = null; Render(); }));
-                controls.Children.Add(CalculatorUi.Paragraph(devices.Host + " · TCP " + devices.Port,11,Ui.Dim));
-                if (link != null && devices.PairAvailable)
+                controls.Children.Add(CalculatorUi.Paragraph("연결 중 · " + devices.Host + " · TCP " + devices.Port,12,Ui.Dim));
+                var actions = new WrapPanel(); controls.Children.Add(actions);
+                if (peers.Length > 0) actions.Children.Add(Button("기존 기기 주소 갱신",delegate {
+                    CloseLink(); showingAddress = true; Render();
+                }));
+                actions.Children.Add(Button(link == null ? "새 기기 등록" : "등록 코드 재발급",delegate {
+                    CloseLink(); link = devices.NewLink(); timer.Start(); Render();
+                }));
+                string shown = showingAddress ? devices.ReconnectLink() : (devices.IsPairLink(link) ? link : null);
+                if (shown != null)
                 {
-                    controls.Children.Add(new Image { Source = Qr(link), Width=174,Height=174, HorizontalAlignment=HorizontalAlignment.Left,
+                    controls.Children.Add(CalculatorUi.Paragraph(showingAddress ?
+                        "이미 등록한 기기에서 이 QR을 열면 새 PC 주소를 확인합니다." :
+                        "처음 연결하는 기기에서 등록하세요. " + devices.PairExpiry.ToLocalTime().ToString("HH:mm") + "까지 한 번 사용할 수 있습니다.",
+                        12,Ui.Ink));
+                    controls.Children.Add(new Image { Source = Qr(shown), Width=160, Height=160, HorizontalAlignment=HorizontalAlignment.Left,
                         Margin=new Thickness(0,6,0,3), SnapsToDevicePixels=true });
-                    var actions = new WrapPanel(); controls.Children.Add(actions);
-                    actions.Children.Add(Button("등록 링크 복사",delegate { Clipboard.SetText(link); message.Text="등록 링크를 복사했습니다."; }));
-                    actions.Children.Add(Button("취소",delegate { devices.CancelLink(); link=null; timer.Stop(); Render(); }));
-                    controls.Children.Add(CalculatorUi.Paragraph("폰이나 Mac의 CtrlDesk에서 등록하세요. " +
-                        devices.PairExpiry.ToLocalTime().ToString("HH:mm") + "까지 한 번 사용할 수 있습니다.",12,Ui.Dim));
+                    var links = new WrapPanel(); controls.Children.Add(links);
+                    links.Children.Add(Button(showingAddress ? "주소 갱신 링크 복사" : "등록 링크 복사",delegate {
+                        bool current = showingAddress ? shown == devices.ReconnectLink() : devices.IsPairLink(shown);
+                        if (!current) { CloseLink(); Render(); return; }
+                        CopyText(shown); message.Text="링크를 복사했습니다.";
+                    }));
+                    links.Children.Add(Button("닫기",delegate { CloseLink(); Render(); }));
                 }
             }
-            var peers = devices.Peers();
+            else if (!String.IsNullOrEmpty(devices.Problem))
+                controls.Children.Add(CalculatorUi.Paragraph(devices.Problem,12,Ui.Warning));
+
+            if (!enabled || addresses.Length > 1)
+            {
+                var addressRow = new WrapPanel(); controls.Children.Add(addressRow);
+                var field = new Grid { MinWidth=152, Margin=new Thickness(0,4,8,4) };
+                var network = CalculatorUi.Choice("연결할 PC 주소",-1);
+                network.ItemsSource=addresses; field.Children.Add(network);
+                var hint=Ui.Text("PC 주소 선택",12,Ui.Dim);
+                hint.Margin=new Thickness(8,0,26,0); hint.VerticalAlignment=VerticalAlignment.Center;
+                hint.IsHitTestVisible=false; field.Children.Add(hint); addressRow.Children.Add(field);
+                var apply = Button(devices.Requested ? "선택한 주소 적용" : "기기 연결 켜기",delegate {
+                    devices.Enable((IPAddress)network.SelectedItem,devices.Port);
+                    CloseLink(); showingAddress = peers.Length > 0; Render();
+                });
+                apply.IsEnabled = false;
+                network.SelectionChanged += delegate {
+                    hint.Visibility=network.SelectedItem==null?Visibility.Visible:Visibility.Collapsed;
+                    apply.IsEnabled = network.SelectedItem != null && (!enabled || network.SelectedItem.ToString() != devices.Host);
+                };
+                network.SelectedItem = addresses.FirstOrDefault(ip => ip.ToString() == devices.Host);
+                if (!devices.Requested && network.SelectedItem == null && addresses.Length == 1) network.SelectedIndex=0;
+                addressRow.Children.Add(apply);
+                if (addresses.Length == 0)
+                {
+                    controls.Children.Add(CalculatorUi.Paragraph("사설 Wi-Fi 또는 유선 네트워크에 연결하세요.",12,Ui.Dim));
+                    addressRow.Children.Add(Button("주소 새로고침",delegate { devices.RefreshNetwork(); Render(); }));
+                }
+            }
+            if (devices.Requested)
+            {
+                var stop = Button("연결 끄기",delegate { devices.Disable(); CloseLink(); Render(); });
+                stop.HorizontalAlignment=HorizontalAlignment.Left; controls.Children.Add(stop);
+            }
             foreach (var peer in peers)
             {
                 var chosen=peer;
@@ -112,7 +156,7 @@ namespace WorkCalendar
                     preview.IsReadOnly=true; preview.TextWrapping=TextWrapping.Wrap; preview.MaxHeight=90;
                     preview.VerticalScrollBarVisibility=ScrollBarVisibility.Auto; controls.Children.Add(preview);
                     var buttons=new WrapPanel(); controls.Children.Add(buttons);
-                    buttons.Children.Add(Button("복사",delegate { Clipboard.SetText(note.Text); message.Text="텍스트를 복사했습니다."; }));
+                    buttons.Children.Add(Button("복사",delegate { CopyText(note.Text); message.Text="텍스트를 복사했습니다."; }));
                     buttons.Children.Add(Button("보관함에서 지우기",delegate {devices.DismissText(note.Device,note.Id);}));
                 }
             }

@@ -358,6 +358,79 @@ public final class MeetingRecorderTest {
         }
     }
 
+    @Test
+    public void realWindowsHandshakeSendsOnlyConfirmedMeetingText() throws Exception {
+        assumeTrue(!store.paired());
+        File fixture = new File(ctx.getFilesDir(), "qa-recorder-pair.txt");
+        assumeTrue("Optional Windows loopback fixture", fixture.isFile());
+        PairEndpoint pc =
+                PairEndpoint.parse(
+                        new String(
+                                Files.readAllBytes(fixture.toPath()),
+                                java.nio.charset.StandardCharsets.UTF_8));
+        Files.delete(fixture.toPath());
+        assertEquals("Dedicated emulator bridge", "127.0.0.1", pc.host);
+        java.time.YearMonth month = java.time.YearMonth.now();
+        try {
+            java.util.concurrent.CountDownLatch paired = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.atomic.AtomicReference<String> error =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            SyncEngine.pair(
+                    ctx,
+                    pc,
+                    month,
+                    message -> {
+                        error.set(message);
+                        paired.countDown();
+                    });
+            assertTrue(paired.await(20, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals("", error.get());
+            java.util.concurrent.CountDownLatch cached = new java.util.concurrent.CountDownLatch(1);
+            SyncEngine.request(ctx, month, cached::countDown);
+            assertTrue(cached.await(20, java.util.concurrent.TimeUnit.SECONDS));
+            Agenda.Entry meeting =
+                    store.view(month).events.stream()
+                            .filter(e -> "meeting".equals(e.kind))
+                            .findFirst()
+                            .orElseThrow(AssertionError::new);
+            files = new MeetingFiles(ctx.getNoBackupFilesDir(), pc.pin, meeting.id);
+            scene =
+                    ActivityScenario.launch(
+                            new Intent(ctx, MeetingRecorderActivity.class)
+                                    .putExtra("meeting", meeting.id)
+                                    .putExtra("pc", pc.pin)
+                                    .putExtra("day", meeting.day.toString())
+                                    .putExtra("title", meeting.title));
+            final String source = "어제 발언. 단자 번호 확인. 내부 메모는 이 기기에만.";
+            final String picked = "단자 번호 확인";
+            scene.onActivity(
+                    a -> {
+                        View root = a.getWindow().getDecorView();
+                        EditText text = editor(root, "직접 메모");
+                        text.setText(source);
+                        text.requestFocus();
+                        text.setSelection(
+                                source.indexOf(picked), source.indexOf(picked) + picked.length());
+                        assertTrue(named(root, "선택한 글 PC로").performClick());
+                    });
+            waitFor("only selected words", () -> dialogContains(picked));
+            assertEquals(0, store.pendingCount());
+            assertTrue(dialogButton("보내기"));
+            java.util.concurrent.CountDownLatch sent = new java.util.concurrent.CountDownLatch(1);
+            SyncEngine.request(ctx, month, sent::countDown);
+            assertTrue(sent.await(20, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals("", store.view(month).status);
+            assertEquals(0, store.pendingCount());
+            assertEquals(source, files.read().memo);
+        } finally {
+            if (scene != null) {
+                scene.close();
+                scene = null;
+            }
+            if (pc.pin.equals(store.pin())) store.unlink();
+        }
+    }
+
     private boolean dialogButton(String wanted) {
         final AtomicBoolean ok = new AtomicBoolean();
         waitFor(
@@ -518,6 +591,27 @@ public final class MeetingRecorderTest {
         assertEquals(0, files.clips().length);
     }
 
+    private boolean keepsDisplayAwake() {
+        AtomicBoolean held = new AtomicBoolean();
+        scene.onActivity(
+                a ->
+                        held.set(
+                                (a.getWindow().getAttributes().flags
+                                                & android.view.WindowManager.LayoutParams
+                                                        .FLAG_KEEP_SCREEN_ON)
+                                        != 0));
+        return held.get();
+    }
+
+    private void emulatorDisplay(String command) throws Exception {
+        try (android.os.ParcelFileDescriptor.AutoCloseInputStream result =
+                new android.os.ParcelFileDescriptor.AutoCloseInputStream(
+                        inst.getUiAutomation().executeShellCommand(command))) {
+            byte[] ignored = new byte[128];
+            while (result.read(ignored) != -1) {}
+        }
+    }
+
     @Test
     public void realVirtualMicStopsWhenDisplayLeavesAndNeverRestartsOnRotation() throws Exception {
         assumeTrue("granted".equals(InstrumentationRegistry.getArguments().getString("mic")));
@@ -525,14 +619,17 @@ public final class MeetingRecorderTest {
                 ctx.checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                         == PackageManager.PERMISSION_GRANTED);
         launch();
+        assertFalse("idle meeting page respects screen timeout", keepsDisplayAwake());
         click("녹음 시작");
         waitFor("real recorder must start on the simulator", () -> shown("녹음 중지"));
+        assertTrue("only the active capture keeps its own window on", keepsDisplayAwake());
         if (android.os.Build.VERSION.SDK_INT < 33)
             assertTrue(shown("녹음 중 · 한국어 실시간 전사를 사용할 수 없어 직접 메모로 기록합니다."));
         SystemClock.sleep(1100);
         scene.recreate();
         waitFor("rotation finishes the old WAV", () -> files.clips().length == 1);
         assertTrue(shown("녹음 시작"));
+        assertFalse(keepsDisplayAwake());
         File clip = files.clips()[0];
         assertTrue(clip.length() > 44);
         long size = clip.length();
@@ -540,9 +637,30 @@ public final class MeetingRecorderTest {
         assertEquals(size, clip.length());
         click("녹음 시작");
         waitFor("second explicit start", () -> shown("녹음 중지"));
+        assertTrue(keepsDisplayAwake());
         SystemClock.sleep(900);
         click("녹음 중지");
         waitFor("explicit stop saves second file", () -> files.clips().length == 2);
         assertTrue(shown("녹음 시작"));
+        assertFalse(keepsDisplayAwake());
+
+        if (!ctx.getSystemService(android.app.KeyguardManager.class).isDeviceSecure()) {
+            click("녹음 시작");
+            waitFor("active before manual screen lock", () -> shown("녹음 중지"));
+            SystemClock.sleep(650);
+            assertTrue(keepsDisplayAwake());
+            try {
+                emulatorDisplay("input keyevent KEYCODE_SLEEP");
+                waitFor(
+                        "power key stops recording despite the keep-on flag",
+                        () -> files.clips().length == 3);
+            } finally {
+                emulatorDisplay("input keyevent KEYCODE_WAKEUP");
+                emulatorDisplay("wm dismiss-keyguard");
+            }
+            waitFor("return from lock stays idle", () -> shown("녹음 시작"));
+            assertFalse(keepsDisplayAwake());
+            assertTrue(files.clips()[0].length() > 44);
+        }
     }
 }

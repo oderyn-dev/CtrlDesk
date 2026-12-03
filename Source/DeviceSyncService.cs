@@ -70,6 +70,9 @@ namespace WorkCalendar
         private readonly CloudLibrary cloud;
         private readonly Dispatcher ui;
         private readonly Func<DateTime> utc;
+        private readonly Func<IPAddress[]> testNetwork;
+        private IPAddress[] lastAddresses = new IPAddress[0];
+        private bool watchingNetwork;
         private DeviceConfig config;
         private TcpListener listener;
         private X509Certificate2 certificate;
@@ -82,10 +85,12 @@ namespace WorkCalendar
         internal string Problem { get; private set; }
         internal event EventHandler Changed;
 
-        internal DeviceSyncService(PlannerStore planner, CloudLibrary cloud, Dispatcher ui, string path, Func<DateTime> clock = null)
+        internal DeviceSyncService(PlannerStore planner, CloudLibrary cloud, Dispatcher ui, string path, Func<DateTime> clock = null,
+            Func<IPAddress[]> addressSource = null)
         {
             this.planner = planner; this.cloud = cloud; this.ui = ui; this.path = path;
             utc = clock ?? (() => DateTime.UtcNow);
+            testNetwork = addressSource;
             config = Empty();
             if (!File.Exists(path)) return;
             try
@@ -97,9 +102,7 @@ namespace WorkCalendar
                     throw new InvalidDataException();
                 if (config.Enabled)
                 {
-                    IPAddress address;
-                    if (!IPAddress.TryParse(config.Address,out address) || !Permitted(address)) throw new InvalidDataException();
-                    Start(address,config.Port,config);
+                    RefreshNetwork();
                 }
             }
             catch (Exception)
@@ -114,19 +117,25 @@ namespace WorkCalendar
         {
             return new DeviceConfig { Peers = new List<DevicePeer>(), Parcels = new List<DeviceParcel>(), Port = DefaultPort };
         }
-        internal static IEnumerable<IPAddress> Addresses()
+        internal IPAddress[] Addresses()
         {
-            return NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up &&
-                n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
-                .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address)
-                .Where(a => Permitted(a) && !IPAddress.IsLoopback(a)).Distinct().ToArray();
+            try
+            {
+                IEnumerable<IPAddress> source = testNetwork != null ? testNetwork() :
+                    NetworkInterface.GetAllNetworkInterfaces().Where(n => n.OperationalStatus == OperationalStatus.Up &&
+                        n.NetworkInterfaceType != NetworkInterfaceType.Loopback)
+                    .SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address);
+                return source.Where(a => PrivateAddress(a) ||
+                    testNetwork != null && a != null && a.AddressFamily == AddressFamily.InterNetwork && IPAddress.IsLoopback(a))
+                    .Distinct().OrderBy(a => a.ToString(),StringComparer.Ordinal).ToArray();
+            }
+            catch (NetworkInformationException) { return new IPAddress[0]; }
         }
-        private static bool Permitted(IPAddress ip)
+        internal static bool PrivateAddress(IPAddress ip)
         {
             if (ip == null || ip.AddressFamily != AddressFamily.InterNetwork) return false;
             var a = ip.GetAddressBytes();
-            return IPAddress.IsLoopback(ip) || a[0] == 10 || a[0] == 192 && a[1] == 168 ||
-                a[0] == 172 && a[1] >= 16 && a[1] <= 31 || a[0] == 169 && a[1] == 254;
+            return a[0] == 10 || a[0] == 192 && a[1] == 168 || a[0] == 172 && a[1] >= 16 && a[1] <= 31;
         }
         internal bool Enabled { get { lock (gate) return listener != null; } }
         internal bool Requested { get { lock (gate) return config.Enabled && !pendingDisable; } }
@@ -174,6 +183,21 @@ namespace WorkCalendar
         private void ScheduleMaintenance()
         {
             if (disposed) return;
+            bool watch = config.Enabled && !pendingDisable && testNetwork == null;
+            if (watch != watchingNetwork)
+            {
+                if (watch)
+                {
+                    NetworkChange.NetworkAddressChanged += NetworkChanged;
+                    NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
+                }
+                else
+                {
+                    NetworkChange.NetworkAddressChanged -= NetworkChanged;
+                    NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
+                }
+                watchingNetwork = watch;
+            }
             if (!config.Enabled && config.Parcels.Count == 0)
             {
                 if (maintenance != null) maintenance.Dispose();
@@ -193,16 +217,38 @@ namespace WorkCalendar
                         var next = Copy(); next.Enabled = false; Save(next); pendingDisable = false; Notify();
                     }
                     if (config.Parcels.Any(p => p.Utc <= utc().AddHours(-24).Ticks)) { Save(Copy()); Notify(); }
-                    if (config.Enabled && listener == null)
-                    {
-                        IPAddress address;
-                        if (IPAddress.TryParse(config.Address,out address) && Permitted(address) &&
-                            (IPAddress.IsLoopback(address) || Addresses().Contains(address)))
-                        { Start(address,config.Port,config); Problem = null; Notify(); }
-                    }
+                    if (config.Enabled && !pendingDisable) RefreshNetwork();
                 }
                 catch (Exception) { /* A missing interface or locked store is retried on the next tick. */ }
                 ScheduleMaintenance();
+            }
+        }
+
+        private void NetworkChanged(object sender, EventArgs args) { RefreshNetwork(); }
+
+        // Windows may keep AcceptTcpClient pending after DHCP drops the selected address.
+        // Recover only that saved endpoint. A move to another network requires an explicit selection.
+        internal void RefreshNetwork()
+        {
+            lock (gate)
+            {
+                if (disposed || !config.Enabled || pendingDisable) return;
+                var addresses = Addresses();
+                bool changed = !addresses.SequenceEqual(lastAddresses);
+                lastAddresses = addresses;
+                var previous = Problem;
+                IPAddress selected;
+                if (!IPAddress.TryParse(config.Address,out selected) || !addresses.Contains(selected))
+                {
+                    if (listener != null) { StopTransport(); changed = true; }
+                    Problem = "선택한 PC 주소가 사라졌습니다. 원래 네트워크를 기다리거나 새 주소를 선택하세요.";
+                }
+                else if (listener == null)
+                {
+                    try { Start(selected,config.Port,config,false); Problem = null; changed = true; }
+                    catch (Exception) { Problem = "선택한 주소에서 연결을 열 수 없습니다. 주소와 포트를 확인하세요."; }
+                }
+                if (changed || Problem != previous) Notify();
             }
         }
 
@@ -220,26 +266,22 @@ namespace WorkCalendar
 
         internal void Enable(IPAddress address, int port = DefaultPort)
         {
-            if (!Permitted(address) || port < 0 || port > 65535) throw new ArgumentException("사설 네트워크 주소를 선택하세요.");
             lock (gate)
             {
+                if (disposed) throw new ObjectDisposedException("DeviceSyncService");
+                if (port < 0 || port > 65535 || !Addresses().Contains(address))
+                    throw new ArgumentException("현재 PC에서 사용할 수 있는 사설 네트워크 주소를 선택하세요.");
+                if (listener != null && ((IPEndPoint)listener.LocalEndpoint).Equals(new IPEndPoint(address,port))) return;
                 var next = Copy();
                 if (String.IsNullOrEmpty(next.IdentityKey)) next.IdentityKey = DeviceSecrets.RandomToken();
                 if (String.IsNullOrEmpty(next.Certificate)) next.Certificate = Convert.ToBase64String(CreateCertificate());
                 next.Enabled = true; next.Address = address.ToString(); next.Port = port;
-                StopTransport();
-                try
-                {
-                    Start(address,port,next);
-                    next.Port = Port;
-                    Save(next);
-                    pendingDisable = false; ScheduleMaintenance(); Problem = null;
-                }
-                catch { StopTransport(); throw; }
+                Start(address,port,next,true);
+                pendingDisable = false; ScheduleMaintenance(); Problem = null;
             }
             Notify();
         }
-        private void Start(IPAddress address, int port, DeviceConfig saved)
+        private void Start(IPAddress address, int port, DeviceConfig saved, bool persist)
         {
             var cert = new X509Certificate2(Convert.FromBase64String(saved.Certificate), (string)null,X509KeyStorageFlags.UserKeySet);
             var server = new TcpListener(address,port);
@@ -247,10 +289,19 @@ namespace WorkCalendar
             {
                 server.ExclusiveAddressUse = true;
                 server.Start(12);
+                var nextData = new DeviceSyncData(planner,cloud,saved.IdentityKey);
+                var fingerprint = DeviceSecrets.Hash(cert.RawData);
+                if (persist)
+                {
+                    // Only switch a live server after both binding and atomic DPAPI persistence succeed.
+                    saved.Port = ((IPEndPoint)server.LocalEndpoint).Port;
+                    Save(saved);
+                }
+                StopTransport();
                 certificate = cert;
-                pin = DeviceSecrets.Hash(cert.RawData);
+                pin = fingerprint;
                 listener = server;
-                data = new DeviceSyncData(planner,cloud,saved.IdentityKey);
+                data = nextData;
                 ThreadPool.QueueUserWorkItem(delegate { Accept(server); });
             }
             catch { server.Stop(); cert.Dispose(); throw; }
@@ -282,16 +333,33 @@ namespace WorkCalendar
             lock (gate)
             {
                 disposed = true;
+                if (watchingNetwork)
+                {
+                    NetworkChange.NetworkAddressChanged -= NetworkChanged;
+                    NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
+                    watchingNetwork = false;
+                }
                 if (maintenance != null) maintenance.Dispose();
                 maintenance = null; StopTransport();
             }
             if (Object.ReferenceEquals(Current,this)) Current = null;
         }
 
+        internal string ReconnectLink()
+        {
+            lock (gate)
+            {
+                RefreshNetwork();
+                if (listener == null) return null;
+                return "ctrldesk://reconnect?host=" + config.Address + "&port=" + Port.ToString(CultureInfo.InvariantCulture) + "&pin=" + pin;
+            }
+        }
+
         internal string NewLink()
         {
             lock (gate)
             {
+                RefreshNetwork();
                 if (listener == null) throw new InvalidOperationException("기기 연결을 먼저 켜세요.");
                 string code = DeviceSecrets.RandomToken();
                 grantHash = DeviceSecrets.Hash(Encoding.UTF8.GetBytes(code));
@@ -300,7 +368,17 @@ namespace WorkCalendar
                     "&pin=" + pin + "&code=" + code;
             }
         }
-        internal void CancelLink() { lock (gate) grantHash = null; }
+        internal bool IsPairLink(string link)
+        {
+            lock (gate)
+            {
+                if (!PairAvailable || String.IsNullOrEmpty(link)) return false;
+                int marker = link.LastIndexOf("&code=",StringComparison.Ordinal);
+                return marker >= 0 && DeviceSecrets.Equal(grantHash,
+                    DeviceSecrets.Hash(Encoding.UTF8.GetBytes(link.Substring(marker+6))));
+            }
+        }
+        internal void CancelLink(string link) { lock (gate) { if (IsPairLink(link)) grantHash = null; } }
         internal void RemovePeer(string id)
         {
             lock (gate)
@@ -338,6 +416,7 @@ namespace WorkCalendar
                     string digest = DeviceSecrets.Hash(Encoding.UTF8.GetBytes(request.Bearer));
                     var peer = config.Peers.FirstOrDefault(p => DeviceSecrets.Equal(p.TokenHash,digest));
                     if (peer == null) throw new DeviceSyncError(401);
+                    if (request.Method == "GET" && request.Path == "/v1/device") return new { version = 1 };
                     if (request.Method == "GET" && request.Path == "/v1/agenda")
                     {
                         string from,to;

@@ -33,6 +33,8 @@ internal static class DeviceSyncChecks
     private static PlannerStore planner;
     private static string folder, planPath, configPath;
     private static string pin;
+    private static IPAddress clientAddress = IPAddress.Loopback;
+    private static IPAddress[] networks = { IPAddress.Loopback };
     private static int port;
     private static DateTime clock = DateTime.UtcNow;
     private static int assertions;
@@ -43,13 +45,13 @@ internal static class DeviceSyncChecks
     private static void Make()
     {
         planner = new PlannerStore(planPath);
-        server = new DeviceSyncService(planner,null,dispatcher,configPath,()=>clock);
+        server = new DeviceSyncService(planner,null,dispatcher,configPath,()=>clock,()=>networks);
     }
     private static string StartLink()
     {
         var uri = new Uri(server.NewLink());
         var q = HttpUtility.ParseQueryString(uri.Query);
-        port = Int32.Parse(q["port"],CultureInfo.InvariantCulture); pin=q["pin"];
+        port = Int32.Parse(q["port"],CultureInfo.InvariantCulture); pin=q["pin"]; clientAddress=IPAddress.Parse(q["host"]);
         Check(pin.Length == 64 && q["code"].Length >= 40 && uri.Host == "pair","pairing URL shape");
         return q["code"];
     }
@@ -57,7 +59,7 @@ internal static class DeviceSyncChecks
     {
         using (var client=new TcpClient())
         {
-            client.Connect(IPAddress.Loopback,port);
+            client.Connect(clientAddress,port);
             client.ReceiveTimeout=6000; client.SendTimeout=6000;
             using (var tls=new SslStream(client.GetStream(),false,(s,cert,chain,errors)=>
                 cert!=null && DeviceSecrets.Equal(DeviceSecrets.Hash(cert.GetRawCertData()),otherPin??pin)))
@@ -225,6 +227,155 @@ internal static class DeviceSyncChecks
         }
     }
 
+    private static bool Refuses(IPAddress address,int wantedPort)
+    {
+        using(var c=new TcpClient())
+        {
+            try { c.Connect(address,wantedPort); return false; }
+            catch(SocketException e) { return e.SocketErrorCode == SocketError.ConnectionRefused; }
+        }
+    }
+
+    private static Button NamedButton(Window window,string name)
+    {
+        return WindowProbe.All<Button>(window).Single(b=>b.IsVisible && Equals(b.Content,name));
+    }
+
+    private static void ReconnectChecks(string a,string b)
+    {
+        const string device="/v1/device", queue="/v1/handoffs";
+        var first=IPAddress.Loopback; var second=IPAddress.Parse("127.0.0.2");
+        var publicAddress=IPAddress.Parse("203.0.113.40");
+        var oldPort=port; var expectedPin=pin;
+        var peers=Ui(()=>server.Peers());
+        var aId=peers[0].Id; var bId=peers[1].Id;
+        var createdAt=clock;
+        var inbound=new { id=Guid.NewGuid().ToString("D"),text="합성 출장 메모" };
+        Ui(delegate {
+            networks=new[]{first,first,second,publicAddress,IPAddress.Any,IPAddress.IPv6Any,IPAddress.Parse("169.254.10.10")};
+            server.RefreshNetwork();
+            Check(server.Addresses().SequenceEqual(new[]{first,second}),"only explicit test loopbacks and private network candidates");
+            Check(DeviceSyncService.PrivateAddress(IPAddress.Parse("172.16.0.1")) && DeviceSyncService.PrivateAddress(IPAddress.Parse("172.31.255.255")) &&
+                !DeviceSyncService.PrivateAddress(IPAddress.Parse("172.15.255.254")) && !DeviceSyncService.PrivateAddress(IPAddress.Parse("172.32.0.1")) &&
+                !DeviceSyncService.PrivateAddress(IPAddress.Loopback),"production address choices require RFC1918 IPv4");
+            foreach (var rejected in new[]{publicAddress,IPAddress.Any,IPAddress.Parse("10.91.24.87")})
+            {
+                bool refused=false;
+                try { server.Enable(rejected,oldPort); } catch(ArgumentException) { refused=true; }
+                Check(refused && server.Host==first.ToString(),"foreign, wildcard and unassigned addresses cannot take the listener");
+            }
+            server.SendText(aId,"A에게 전달"); server.SendText(bId,"B에게 전달");
+        });
+        var ar=Call("GET",queue,null,a).Rows("items").Single();
+        var br=Call("GET",queue,null,b).Rows("items").Single();
+        Check(Call("POST",queue,inbound,a).Status==200,"capture a pending inbound message before Wi-Fi changes");
+        var cleared=new {id=Guid.NewGuid().ToString("D"),text="승인한 합성 메모"};
+        Check(Call("POST",queue,cleared,a).Status==200,"capture a second receipt before switching");
+        Ui(()=>server.DismissText(aId,cleared.id));
+        var response=Call("GET",device,null,a);
+        Check(response.Status==200 && response.Json.Count==1 && (int)response.Json["version"]==1 &&
+            Call("GET",device,null,b).Status==200 && Call("GET",device).Status==401 && Call("GET",device,null,new string('0',43)).Status==401,
+            "identity probe authenticates both registered peers and discloses only protocol version");
+        var initialUrl=Ui(()=>server.ReconnectLink());
+        Check(initialUrl!=null && !Ui(()=>server.PairAvailable),"viewing the reconnect URI issues no registration grant");
+        var grant=Ui(()=>StartLink());
+        var saved=File.ReadAllBytes(configPath);
+        Ui(delegate {
+            var occupied=new TcpListener(second,0);
+            occupied.ExclusiveAddressUse=true; occupied.Start();
+            bool busy=false;
+            try { server.Enable(second,((IPEndPoint)occupied.LocalEndpoint).Port); } catch (SocketException) { busy=true; }
+            finally { occupied.Stop(); }
+            Check(busy && server.Enabled && server.IsPairLink(initialUrl.Replace("://reconnect?","://pair?")+"&code="+grant) && server.Host==first.ToString() &&
+                File.ReadAllBytes(configPath).SequenceEqual(saved),"occupied candidate leaves active endpoint, grant and protected state intact");
+            bool denied=false;
+            using(File.Open(configPath,FileMode.Open,FileAccess.Read,FileShare.Read))
+            {
+                try { server.Enable(second,oldPort); } catch(IOException) { denied=true; } catch(UnauthorizedAccessException) { denied=true; }
+            }
+            Check(denied && server.Host==first.ToString() && server.PairAvailable && File.ReadAllBytes(configPath).SequenceEqual(saved),
+                "protected store write failure rolls back migration and preserves the original grant");
+        });
+        Check(Call("GET",device,null,a).Status==200 && Refuses(second,oldPort),"rollback keeps authenticated original and closes staged listener");
+
+        // The OS socket itself still works on loopback. The injected interface list alone loses the selected address.
+        Ui(delegate {
+            networks=new[]{second}; server.RefreshNetwork();
+            Check(!server.Enabled && server.Requested && server.Host==first.ToString() && server.Problem!=null &&
+                !server.PairAvailable && server.ReconnectLink()==null && server.Peers().Length==2,"missing active IP closes listener, revokes grant and preserves opt-in and device identities");
+        });
+        Check(Refuses(first,oldPort) && Refuses(second,oldPort),"lost IP never falls back to another available interface");
+        Ui(delegate {
+            networks=new[]{first,second}; server.RefreshNetwork();
+            Check(server.Enabled && server.Host==first.ToString() && server.Problem==null,"return of selected IP restores saved listener without new registration");
+        });
+        Check(Call("GET",device,null,a).Status==200 && Call("GET",device,null,b).Status==200 &&
+            Call("POST","/v1/pair",new {code=grant,name="사용한 주소"}).Status==403,
+            "returning address accepts existing bearers while the old grant stays invalid");
+
+        var abandoned=Ui(()=>StartLink());
+        Ui(delegate {
+            networks=new[]{second}; server.RefreshNetwork(); server.Dispose(); Make();
+            Check(!server.Enabled && server.Requested && server.Peers().Select(p=>p.Id).SequenceEqual(new[]{aId,bId}),
+                "restart on another network retains registrations while waiting for the selected address");
+        });
+        string shown=null;
+        Ui(delegate {
+            using(var settings=new AppearanceWindow(new DesktopPreferences(Path.Combine(folder,"fixture-layout.json")),delegate {},null,null,null,null,server))
+            {
+                WindowProbe.Isolate(settings); settings.OpenDevices(); WindowProbe.Idle();
+                var panel=WindowProbe.All<DeviceSyncPanel>(settings).Single();
+                panel.CopyText=s=>shown=s; // Exercise the copy button without reading or changing the user's clipboard.
+                var select=WindowProbe.Named<ComboBox>(settings,"연결할 PC 주소");
+                Check(select.SelectedItem==null && !NamedButton(settings,"선택한 주소 적용").IsEnabled &&
+                    !WindowProbe.All<Button>(settings).Any(x=>Equals(x.Content,"새 기기 등록")),
+                    "real WPF settings wait for an explicit choice and do not suggest re-registering offline");
+                WindowProbe.Snap(settings,folder,"reconnect-waiting");
+                select.SelectedItem=second;
+                Check(NamedButton(settings,"선택한 주소 적용").IsEnabled,"choosing the new address enables Apply");
+                WindowProbe.Click(settings,"선택한 주소 적용");
+                WindowProbe.Click(settings,"주소 갱신 링크 복사");
+                Check(WindowProbe.All<Image>(panel).Any(i=>i.IsVisible && i.Source!=null && i.Source.Width>=160) &&
+                    NamedButton(settings,"기존 기기 주소 갱신").IsEnabled && NamedButton(settings,"새 기기 등록").IsEnabled,
+                    "applied address shows a real QR, copy action and distinct existing and new device commands");
+                WindowProbe.Snap(settings,folder,"reconnect-existing-device");
+                WindowProbe.Click(settings,"새 기기 등록");
+                Check(server.PairAvailable && NamedButton(settings,"등록 링크 복사").IsEnabled &&
+                    !WindowProbe.All<Button>(panel).Any(i=>Equals(i.Content,"주소 갱신 링크 복사")),"new-device controls produce a single registration grant");
+                WindowProbe.Click(settings,"기존 기기 주소 갱신"); WindowProbe.Click(settings,"주소 갱신 링크 복사");
+                Check(!server.PairAvailable,"returning to existing-device mode cancels the registration grant");
+            }
+        });
+        var uri=new Uri(shown);
+        var query=HttpUtility.ParseQueryString(uri.Query);
+        Check(uri.Scheme=="ctrldesk" && uri.Host=="reconnect" && query.Count==3 && query["host"]==second.ToString() &&
+            query["port"]==oldPort.ToString(CultureInfo.InvariantCulture) && query["pin"]==expectedPin &&
+            query["code"]==null && query["token"]==null,"copied reconnect QR endpoint has only new host, port and original DER fingerprint");
+        Check(Refuses(first,oldPort),"old address stays closed after the explicit move");
+        clientAddress=second;
+        Check(Call("GET",device,null,a).Status==200 && Call("GET",device,null,b).Status==200 &&
+            Call("POST","/v1/pair",new {code=abandoned,name="구 주소 코드"}).Status==403,"original credentials work on new pinned PC without another registration");
+        ThrowsWrongPin();
+        Ui(delegate {
+            networks=new[]{second,first}; server.RefreshNetwork(); server.Dispose(); Make();
+            Check(server.Enabled && server.Host==second.ToString() && server.Peers().Select(p=>p.Id).SequenceEqual(new[]{aId,bId}),
+                "new address and both stable peer IDs survive restart even if previous IP returns");
+        });
+        var nextA=Call("GET",queue,null,a).Rows("items").Single(); var nextB=Call("GET",queue,null,b).Rows("items").Single();
+        Check((string)nextA["id"]==(string)ar["id"] && (string)nextA["text"]=="A에게 전달" &&
+            (string)nextB["id"]==(string)br["id"] && (string)nextB["text"]=="B에게 전달","outbound messages preserve identity and recipient across address change and restart");
+        Check(Call("POST",queue,inbound,a).Status==200 && Call("POST",queue,cleared,a).Status==200 &&
+            Ui(()=>server.Inbox().Single().Id)==inbound.id,"unacknowledged retry and previously dismissed retry are never duplicated");
+        Ui(()=>server.DismissText(aId,inbound.id));
+        Check(Call("DELETE",queue+"/"+(string)ar["id"],null,b).Status==200 && Call("GET",queue,null,a).Rows("items").Length==1,
+            "one peer still cannot acknowledge another peer's queue after reconnect");
+        Check(Call("DELETE",queue+"/"+(string)ar["id"],null,a).Status==200,"recipient confirms its existing handoff after migration");
+        Ui(delegate { clock=createdAt.AddHours(24).AddSeconds(-1); });
+        Check(Call("GET",queue,null,b).Rows("items").Length==1,"moving the IP does not shorten the original 24-hour retention");
+        Ui(delegate { clock=createdAt.AddHours(24); });
+        Check(Call("GET",queue,null,b).Rows("items").Length==0,"moving the IP does not restart the original 24-hour retention");
+    }
+
     private static void Run()
     {
         const string day="2026-12-03";
@@ -250,6 +401,7 @@ internal static class DeviceSyncChecks
         Check(Call("POST","/v1/pair",new {code=firstCode,name="repeat"}).Status==403,"single-use code");
         var b=Register(Ui(()=>StartLink()),"테스트 iPad");
         SelectedMeetingHandoff(a,b);
+        ReconnectChecks(a,b);
         Check(Call("GET","/v1/agenda?from=2026-11-01&to=2027-01-02",null,a).Status==400,"62 days enforced");
         Check(Call("GET","/v1/agenda?from=2026-02-30&to=2026-03-02",null,a).Status==400,"strict dates");
         var agenda=Call("GET",range,null,a);
@@ -306,6 +458,9 @@ internal static class DeviceSyncChecks
         Check(!tokenDump.Contains(a) && !tokenDump.Contains("테스트 Android") && !tokenDump.Contains("선택한"),"protected configuration only");
         Ui(delegate {server.SendText(aId,"해제 테스트");server.RemovePeer(aId);});
         Check(Call("GET",range,null,a).Status==401 && Call("GET",range,null,b).Status==200,"revoke only selected device");
+        Check(Call("GET","/v1/device",null,a).Status==401 && Call("GET","/v1/handoffs",null,a).Status==401 &&
+            Call("GET","/v1/device",null,b).Status==200 && Ui(()=>server.Peers().Length)==1,
+            "revoked device cannot recover a session with an address link while second device remains authenticated");
         Ui(delegate { server.Disable(); server.Dispose(); Make(); Check(!server.Enabled && server.Peers().Length==1,"persistent opt-out");});
     }
 
@@ -317,27 +472,80 @@ internal static class DeviceSyncChecks
         folder=args[1]; Directory.CreateDirectory(folder);
         planPath=Path.Combine(folder,"planner.json"); configPath=Path.Combine(folder,"devices.dat");
         planner=new PlannerStore(planPath); Seed(PlannerStore.DayKey(DateTime.Today));
-        using(server=new DeviceSyncService(planner,null,dispatcher,configPath))
+        using(server=new DeviceSyncService(planner,null,dispatcher,configPath,null,()=>new[]{ IPAddress.Loopback }))
         {
             server.Enable(IPAddress.Loopback,0);
             var link=server.NewLink();
-            File.WriteAllText(args[2],link,new UTF8Encoding(false));
+            PublishFixtureFile(args[2],link);
             var sent=new HashSet<string>();
-            server.Changed+=delegate {
-                foreach(var p in server.Peers()) if(sent.Add(p.Id)) server.SendText(p.Id,"합성 회의 메모 · ECO 검토");
-                if(server.Inbox().Length>0) File.WriteAllText(Path.Combine(folder,"inbox-count.txt"),server.Inbox().Length.ToString(CultureInfo.InvariantCulture));
+            string firstPeer=null;
+            Action snapshot=delegate {
+                var peers=server.Peers();
+                foreach(var p in peers)
+                {
+                    if(firstPeer==null) firstPeer=p.Id;
+                    if(sent.Add(p.Id)) server.SendText(p.Id,"합성 회의 메모 · ECO 검토");
+                }
+                PublishFixtureFile(Path.Combine(folder,"peer-count.txt"),peers.Length.ToString(CultureInfo.InvariantCulture));
+                PublishFixtureFile(Path.Combine(folder,"inbox-count.txt"),server.Inbox().Length.ToString(CultureInfo.InvariantCulture));
             };
+            server.Changed+=delegate {snapshot();}; snapshot();
             var timer=new DispatcherTimer {Interval=TimeSpan.FromSeconds(1)};
             var deadline=DateTime.UtcNow.AddMinutes(12);
             timer.Tick+=delegate {
-                if(!server.PairAvailable && File.Exists(args[2])) File.Delete(args[2]);
+                var nextPair=Path.Combine(folder,"next-pair.txt");
+                if (ConsumeFixtureCommand("new-pair"))
+                {
+                    if (File.Exists(args[2])) File.Delete(args[2]);
+                    PublishFixtureFile(nextPair,server.NewLink());
+                }
+                if (ConsumeFixtureCommand("change-address"))
+                {
+                    // Android emulator's 10.0.2.2 is the host loopback, so no LAN interface is ever opened here.
+                    server.Enable(IPAddress.Loopback,0);
+                    PublishFixtureFile(Path.Combine(folder,"reconnect-uri.txt"),
+                        server.ReconnectLink().Replace("host=127.0.0.1&","host=10.0.2.2&"));
+                }
+                if (ConsumeFixtureCommand("revoke-first") && firstPeer!=null)
+                {
+                    server.RemovePeer(firstPeer); snapshot();
+                    PublishFixtureFile(Path.Combine(folder,"revoked"),"1");
+                }
+                if(!server.PairAvailable)
+                {
+                    if(File.Exists(args[2])) File.Delete(args[2]);
+                    if(File.Exists(nextPair)) File.Delete(nextPair);
+                }
                 if(DateTime.UtcNow>=deadline || File.Exists(Path.Combine(folder,"stop"))) { timer.Stop(); dispatcher.BeginInvokeShutdown(DispatcherPriority.Normal); }
             };
             timer.Start();
             try {Dispatcher.Run();}
-            finally {if(File.Exists(args[2]))File.Delete(args[2]);}
+            finally
+            {
+                if(File.Exists(args[2])) File.Delete(args[2]);
+                var nextPair=Path.Combine(folder,"next-pair.txt");
+                if(File.Exists(nextPair)) File.Delete(nextPair);
+            }
         }
         return 0;
+    }
+
+    private static void PublishFixtureFile(string file,string value)
+    {
+        var staged=file+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try
+        {
+            File.WriteAllText(staged,value,new UTF8Encoding(false));
+            if(File.Exists(file)) File.Replace(staged,file,null); else File.Move(staged,file);
+        }
+        finally { if(File.Exists(staged)) File.Delete(staged); }
+    }
+
+    private static bool ConsumeFixtureCommand(string name)
+    {
+        var file=Path.Combine(folder,name);
+        if(!File.Exists(file)) return false;
+        File.Delete(file); return true;
     }
 
     [STAThread]
@@ -355,6 +563,6 @@ internal static class DeviceSyncChecks
         });
         Dispatcher.Run();
         if(error!=null) {Console.Error.WriteLine(error);return 1;}
-        Console.WriteLine(assertions+" device sync assertions passed (pinned TLS loopback, DPAPI, planner, two recipients, WPF QR)."); return 0;
+        Console.WriteLine(assertions+" device sync assertions passed (two real loopback addresses, pinned TLS, DPAPI rollback, two recipients, WPF reconnect)."); return 0;
     }
 }
