@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
 import os
+from socketserver import TCPServer
 import time
 import threading
 from pathlib import Path
@@ -128,8 +129,14 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_PUT = do_DELETE = route
 
+class NumericAddressHTTPServer(ThreadingHTTPServer):
+    def server_bind(self):
+        # All fixture peers use numeric addresses. Reverse DNS can stall for unregistered private aliases.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
+
 def listener(host, role, pem=cert, private=key):
-    server = ThreadingHTTPServer((host, 0), Handler)
+    server = NumericAddressHTTPServer((host, 0), Handler)
     server.role = role
     context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     context.minimum_version = ssl.TLSVersion.TLSv1_2

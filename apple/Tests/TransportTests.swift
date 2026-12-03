@@ -4,6 +4,24 @@ import XCTest
 
 #if os(macOS)
 final class TransportTests: XCTestCase {
+    private func readyData(for peer: Process, in folder: URL) async throws -> Data {
+        let file = folder.appendingPathComponent("ready.json")
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by:.seconds(45))
+        while clock.now < deadline {
+            if FileManager.default.fileExists(atPath:file.path) { return try Data(contentsOf:file) }
+            guard peer.isRunning else {
+                throw NSError(domain:"CtrlDeskFixture", code:1, userInfo:[
+                    NSLocalizedDescriptionKey:"Synthetic TLS server exited with status \(peer.terminationStatus) before publishing its numeric addresses."
+                ])
+            }
+            try await Task.sleep(for:.milliseconds(100))
+        }
+        throw NSError(domain:"CtrlDeskFixture", code:2, userInfo:[
+            NSLocalizedDescriptionKey:"Synthetic TLS server did not publish its numeric addresses within 45 seconds."
+        ])
+    }
+
     func testPinnedLocalPCWorkflow() async throws {
         struct Ready: Decodable { let port: Int; let pin: String }
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
@@ -16,11 +34,8 @@ final class TransportTests: XCTestCase {
         peer.arguments = ["python3",fixture.path,folder.path]
         try peer.run()
         defer { if peer.isRunning { peer.terminate(); peer.waitUntilExit() } }
-        let readyURL = folder.appendingPathComponent("ready.json")
-        for _ in 0..<100 where !FileManager.default.fileExists(atPath:readyURL.path) && peer.isRunning {
-            try await Task.sleep(nanoseconds:100_000_000)
-        }
-        let pc = try JSONDecoder().decode(Ready.self,from:Data(contentsOf:readyURL))
+        let data = try await readyData(for:peer, in:folder)
+        let pc = try JSONDecoder().decode(Ready.self, from:data)
         func grant(_ pin: String) throws -> PairLink {
             try PairLink("ctrldesk://pair?host=127.0.0.1&port=\(pc.port)&pin=\(pin)&code=a-test-grant-123456")
         }
@@ -81,11 +96,8 @@ final class TransportTests: XCTestCase {
         peer.arguments = ["python3",fixture.path,folder.path]
         try peer.run()
         defer { if peer.isRunning { peer.terminate(); peer.waitUntilExit() } }
-        let file = folder.appendingPathComponent("ready.json")
-        for _ in 0..<150 where !FileManager.default.fileExists(atPath:file.path) && peer.isRunning {
-            try await Task.sleep(for:.milliseconds(100))
-        }
-        let pc = try JSONDecoder().decode(Ready.self,from:Data(contentsOf:file))
+        let data = try await readyData(for:peer, in:folder)
+        let pc = try JSONDecoder().decode(Ready.self, from:data)
         let account = try await DeviceAPI.pair(PairLink("ctrldesk://pair?host=\(pc.oldHost)&port=\(pc.oldPort)&pin=\(pc.pin)&code=a-test-grant-123456"),name:"출장 iPad")
         func verify(_ port: Int, _ pin: String) async throws -> Credential {
             try await DeviceAPI.verifiedAddress(ReconnectLink("ctrldesk://reconnect?host=\(pc.newHost)&port=\(port)&pin=\(pin)"), current:account)
