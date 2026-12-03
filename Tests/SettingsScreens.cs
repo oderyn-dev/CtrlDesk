@@ -23,10 +23,10 @@ internal static class SettingsScreens
             using(var cloud=new CloudLibrary(app.Dispatcher,root))
             using(var ai=new AiAssistant(Path.Combine(root,"assistant.dat")))
             using(var account=new AccountWindow(cloud,prefs))
-            using(var settings=new AppearanceWindow(prefs,account.Open,ai.OpenSettings,cloud,store))
+            using(var settings=new AppearanceWindow(prefs,account.Open,ai.OpenSettings,cloud,store,new FolderArchive(Path.Combine(root,"이력"))))
             {
                 WindowProbe.Isolate(settings);settings.Open();
-                foreach(var label in new[]{"달력 보기","화면 배치","서비스 연결","프로그램","생활·출장"})
+                foreach(var label in new[]{"달력 보기","화면 배치","서비스 연결","프로그램","생활·출장","백업·복원"})
                 {
                     var b=WindowProbe.All<Button>(settings).FirstOrDefault(x=>Equals(x.Content,label));if(b==null)throw new InvalidOperationException("Missing settings page: "+label);
                     b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));WindowProbe.Snap(settings,root,label);

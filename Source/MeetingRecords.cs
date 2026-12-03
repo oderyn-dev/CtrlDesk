@@ -11,6 +11,7 @@ namespace WorkCalendar
         public string ArchivedPath { get; set; }
         public string Revision { get; set; }
         public string Location { get; set; }
+        public int? PdfPage { get; set; }
         public string Digest { get; set; }
     }
 

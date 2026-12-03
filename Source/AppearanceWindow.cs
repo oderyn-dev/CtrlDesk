@@ -21,22 +21,24 @@ namespace WorkCalendar
         private readonly DispatcherTimer saveTimer;
         private readonly StackPanel page = new StackPanel();
         private readonly List<Action> refresh = new List<Action>();
-        private readonly Button[] tabs = new Button[5];
+        private readonly Button[] tabs;
         private readonly Button layoutReset;
         private readonly TextBlock pageHeading=Ui.Text("",22,Ui.Ink,true);
         private readonly TextBlock message = Ui.Text("", 11, Ui.Warning);
         private readonly Action google, ai;
         private readonly CloudLibrary services;
         private readonly PlannerStore planner;
+        private readonly FolderArchive archive;
+        private PortableBackupPanel portablePanel;
         private int selectedPage;
         private WeatherSettings weatherForm;
         private bool exiting;
 
         internal AppearanceWindow(DesktopPreferences preferences, Action showAccounts, Action showAi = null,
-            CloudLibrary services = null, PlannerStore planner = null)
+            CloudLibrary services = null, PlannerStore planner = null, FolderArchive archive = null)
         {
             this.preferences = preferences; google = showAccounts; ai = showAi;
-            this.services = services; this.planner = planner;
+            this.services = services; this.planner = planner; this.archive = archive;
             Title = "CtrlDesk 설정"; WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize;
             Background = Ui.Surface; FontFamily = Ui.Typeface;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true;
@@ -46,8 +48,10 @@ namespace WorkCalendar
             saveTimer.Tick += delegate { SavePending(); };
             var body = new DockPanel { Margin = new Thickness(22,18,22,17) };
             var nav = new StackPanel { Width=112, Margin = new Thickness(0,0,16,0) };
-            var names = new[]{"달력 보기","화면 배치","서비스 연결","생활·출장","프로그램"};
-            for (int i=0;i<names.Length;i++)
+            var names = new List<string>{"달력 보기","화면 배치","서비스 연결","생활·출장","프로그램"};
+            if (planner != null && archive != null) names.Add("백업·복원");
+            tabs = new Button[names.Count];
+            for (int i=0;i<names.Count;i++)
             {
                 var n=i;
                 tabs[i]=Ui.Button(names[i],delegate { OpenPage(n); });
@@ -105,6 +109,7 @@ namespace WorkCalendar
             else if(index==1) LayoutPage();
             else if(index==2) ConnectionsPage();
             else if(index==4) ProgramPage();
+            else if(index==5) AddDataSettings();
             else {var weather=Section("날씨");weather.Children.Add(weatherForm = new WeatherSettings(preferences));}
             Refresh();
         }
@@ -395,7 +400,8 @@ namespace WorkCalendar
                 place.Children.Add(CalculatorUi.Paragraph("바탕화면과 시작 메뉴에 설치하려면 CtrlDesk-Setup.exe를 실행하세요.",11,Ui.Dim));
             else
                 place.Children.Add(CalculatorUi.Paragraph("제거는 Windows 설정 → 앱 → 설치된 앱 → CtrlDesk에서 합니다. 일정 데이터는 남습니다.",11,Ui.Dim));
-            AddDataSettings();
+            if (archive == null || planner == null) AddDataSettings();
+            else page.Children.Add(Ui.Button("백업·복원 열기",delegate { OpenPage(5); },null,Ui.Accent));
         }
 
         private void AddGitUpdateControls(StackPanel updates)
@@ -439,7 +445,12 @@ namespace WorkCalendar
 
         private void AddDataSettings()
         {
-            var data=Section("데이터");
+            if (planner != null && archive != null)
+            {
+                if (portablePanel == null) portablePanel = new PortableBackupPanel(planner,archive);
+                page.Children.Add(portablePanel);
+            }
+            var data=Section("기록과 저장 위치");
             if(planner!=null){
                 data.Children.Add(Ui.Button("일정·할 일·회의 기록 내보내기",delegate {
                     var pickFile=new Microsoft.Win32.SaveFileDialog{Title="업무 기록 백업",Filter="CtrlDesk 기록 (*.json)|*.json",
@@ -447,10 +458,18 @@ namespace WorkCalendar
                     if(pickFile.ShowDialog(this)!=true)return;
                     try{planner.Backup(pickFile.FileName);message.Text="업무 기록을 저장했습니다.";}catch(Exception e){message.Text=e.Message;}
                 },Ui.Raised));
-                data.Children.Add(CalculatorUi.Paragraph("JSON에는 회의 판본의 보관 경로가 포함됩니다. 첨부 파일은 이력 폴더에서 별도로 복사하세요.",11,Ui.Dim));
+                data.Children.Add(CalculatorUi.Paragraph("JSON은 기록과 기존 보관 경로를 내보냅니다. 첨부 파일까지 옮길 때는 위의 ZIP 백업을 사용하세요.",11,Ui.Dim));
             }
-            data.Children.Add(CalculatorUi.Paragraph("일정·할 일·설정  "+System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WorkCalendar"),11,Ui.Dim));
-            data.Children.Add(CalculatorUi.Paragraph("다른 PC로 옮길 때는 이 폴더를 같은 위치에 복사하면 일정과 설정이 이어집니다. AI 키와 Google 연결은 보안상 PC마다 다시 설정해야 합니다.",11,Ui.Dim));
+            if (archive != null)
+                data.Children.Add(Ui.Button("이력 폴더 열기",delegate {
+                    try { Directory.CreateDirectory(archive.Root); ProjectDesk.RevealPath(archive.Root); }
+                    catch (Exception e) { message.Text=e.Message; }
+                },null,Ui.Accent));
+            var local = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"WorkCalendar");
+            var showData = Ui.Button("설정 저장 폴더 열기",delegate {
+                try { ProjectDesk.RevealPath(local); } catch (Exception e) { message.Text=e.Message; }
+            },null,Ui.Accent);
+            showData.ToolTip = local; data.Children.Add(showData);
         }
 
         private void Change(Action<DesktopSize> edit)

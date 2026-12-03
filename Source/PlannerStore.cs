@@ -326,13 +326,14 @@ namespace WorkCalendar
             if (Changed != null) Changed(this, EventArgs.Empty);
         }
 
-        private void Commit(PlannerDocument next)
+        private void Commit(PlannerDocument next, Action persisted = null)
         {
             if (Problem != null) throw new PlannerInputException(Problem);
             if (next.Colors == null) next.Colors = document.Colors ?? new Dictionary<string, string>();
             if (next.Meetings == null) next.Meetings = Meetings;
             CheckNewAssignments(next);
             LocalFile.Write(path, next);
+            if (persisted != null) persisted();
             undo = document;
             Publish(next);
             var changed = Changed;
@@ -418,10 +419,14 @@ namespace WorkCalendar
         internal static void Write<T>(string path, T data)
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path));
-            var pending = path + ".new";
-            File.WriteAllText(pending, CloudJson.Write(data), new UTF8Encoding(false));
-            if (File.Exists(path)) File.Replace(pending, path, null);
-            else File.Move(pending, path);
+            var pending = path + "." + Guid.NewGuid().ToString("N") + ".new";
+            try
+            {
+                File.WriteAllText(pending, CloudJson.Write(data), new UTF8Encoding(false));
+                if (File.Exists(path)) File.Replace(pending, path, null);
+                else File.Move(pending, path);
+            }
+            finally { if (File.Exists(pending)) File.Delete(pending); }
         }
     }
 }

@@ -199,15 +199,22 @@ namespace WorkCalendar
             foreach (var f in note.Files ?? new MeetingEvidence[0])
             {
                 var pinned = f;
-                page.Children.Add(ActionButton(String.Join("   ", new[] { f.FileName, f.Revision, f.Location }.Where(v => !String.IsNullOrWhiteSpace(v))),
+                page.Children.Add(ActionButton(String.Join("   ", new[] { f.FileName, f.Revision, f.Location,
+                    f.PdfPage.HasValue ? "PDF " + f.PdfPage.Value + "쪽" : null }.Where(v => !String.IsNullOrWhiteSpace(v))),
                     delegate { InspectEvidence(pinned); }, status));
             }
             var rev = CalculatorUi.Input("리비전", ""); var locator = CalculatorUi.Input("시트·쪽·행", "");
-            page.Children.Add(CalculatorUi.Row(CalculatorUi.Field("리비전", rev), CalculatorUi.Field("시트·쪽·행", locator)));
+            var pdfPage = CalculatorUi.Input("PDF 쪽 번호", "");
+            page.Children.Add(CalculatorUi.Row(CalculatorUi.Field("리비전", rev), CalculatorUi.Field("시트·행", locator)));
+            page.Children.Add(CalculatorUi.Field("PDF 쪽 번호 · 선택", pdfPage));
             var pin = Ui.Button("파일 선택 후 이 판본 고정", async delegate
             {
                 var picker = new OpenFileDialog { Title = "이 회의에 고정할 원본 파일 선택", CheckFileExists = true };
                 if (picker.ShowDialog(this) != true) return;
+                int number = 0;
+                if (!String.IsNullOrWhiteSpace(pdfPage.Text) && (!Int32.TryParse(pdfPage.Text, out number) || number < 1 ||
+                    !String.Equals(Path.GetExtension(picker.FileName), ".pdf", StringComparison.OrdinalIgnoreCase)))
+                { status.Text = "PDF 파일의 쪽 번호를 1 이상의 정수로 입력하세요."; return; }
                 filing = true; IsEnabled = false;
                 try
                 {
@@ -216,7 +223,8 @@ namespace WorkCalendar
                     if (result.Added == 0) { status.Text = String.Join(" · ", result.Errors); return; }
                     var path = result.Paths.Single();
                     var hash = await Task.Run(() => Digest(path));
-                    var pinned = new MeetingEvidence { ArchivedPath = path, FileName = Path.GetFileName(picker.FileName), Revision = rev.Text.Trim(), Location = locator.Text.Trim(), Digest = hash };
+                    var pinned = new MeetingEvidence { ArchivedPath = path, FileName = Path.GetFileName(picker.FileName), Revision = rev.Text.Trim(), Location = locator.Text.Trim(),
+                        PdfPage = number > 0 ? (int?)number : null, Digest = hash };
                     note.Files = (note.Files ?? new MeetingEvidence[0]).Concat(new[] { pinned }).ToArray();
                     planner.SaveMeeting(note); Render(); status.Text = "이 회의의 보관 사본을 고정했습니다.";
                 }
@@ -235,7 +243,12 @@ namespace WorkCalendar
         {
             try
             {
-                if (!File.Exists(evidence.ArchivedPath)) { status.Text = "보관 사본을 찾을 수 없습니다. " + evidence.ArchivedPath; return; }
+                if (!File.Exists(evidence.ArchivedPath)) { status.Text = "보관 사본을 찾을 수 없습니다. " + evidence.FileName; return; }
+                if (String.Equals(Path.GetExtension(evidence.ArchivedPath), ".pdf", StringComparison.OrdinalIgnoreCase))
+                {
+                    new PinnedPdfWindow(evidence) { Owner = this }.Show();
+                    return;
+                }
                 var hash = await Task.Run(() => Digest(evidence.ArchivedPath));
                 status.Text = hash == evidence.Digest ? "회의 당시 판본과 일치합니다." : "보관 파일의 내용이 회의 당시와 달라졌습니다.";
                 RevealPath(evidence.ArchivedPath);

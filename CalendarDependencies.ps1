@@ -44,3 +44,9 @@ Write-Output ('/resource:' + (Join-Path $PSScriptRoot 'ThirdPartyNotices.txt') +
 
 Write-Output ('/resource:' + (Join-Path $PSScriptRoot 'Source\Cities.tsv.gz') + ',CtrlDesk.Cities.tsv.gz')
 Write-Output ('/reference:' + (Join-Path $Framework 'System.Device.dll'))
+foreach ($name in 'System.IO.Compression.dll','System.Runtime.dll','System.Runtime.InteropServices.WindowsRuntime.dll','System.Runtime.WindowsRuntime.dll') {
+    Write-Output ('/reference:' + (Join-Path $Framework $name))
+}
+foreach ($name in 'Windows.Foundation.winmd','Windows.Storage.winmd','Windows.Data.winmd') {
+    Write-Output ('/reference:' + (Join-Path "$env:WINDIR\System32\WinMetadata" $name))
+}

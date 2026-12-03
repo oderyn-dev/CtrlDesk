@@ -19,10 +19,12 @@ namespace WorkCalendar
 
     internal sealed class FolderArchive
     {
-        private const string PendingFolder = ".pending";
+        internal const string PendingFolder = ".pending";
         private const uint NameSurrogate = 0x20000000;
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private readonly object copyLock = new object();
+        internal object TransferLock { get { return copyLock; } }
+        internal readonly System.Threading.SemaphoreSlim PortableGate = new System.Threading.SemaphoreSlim(1, 1);
         internal readonly string Root;
         internal event EventHandler Changed;
 
@@ -261,7 +263,7 @@ namespace WorkCalendar
             return directory;
         }
 
-        private static bool IsWithin(string candidate, string parent)
+        internal static bool IsWithin(string candidate, string parent)
         {
             var basis = parent.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
             return candidate.Equals(basis, StringComparison.OrdinalIgnoreCase) ||
@@ -301,7 +303,7 @@ namespace WorkCalendar
             return UnifiedSearch.Join(name, reason);
         }
 
-        private static void CheckLink(FileSystemInfo entry)
+        internal static void CheckLink(FileSystemInfo entry)
         {
             if ((entry.Attributes & FileAttributes.ReparsePoint) == 0) return;
             FindData data;

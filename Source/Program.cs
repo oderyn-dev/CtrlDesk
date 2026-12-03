@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CtrlDesk")]
 [assembly: AssemblyDescription("일정과 할 일, 날짜별 이력을 모은 Windows 바탕화면 달력")]
 [assembly: AssemblyProduct("CtrlDesk")]
-[assembly: AssemblyVersion("1.8.4.0")]
-[assembly: AssemblyFileVersion("1.8.4.0")]
+[assembly: AssemblyVersion("1.8.5.0")]
+[assembly: AssemblyFileVersion("1.8.5.0")]
 #if CTRLDESK_RELEASE
 [assembly: AssemblyMetadata("CtrlDesk.Channel", "Release")]
 #endif
@@ -169,7 +169,7 @@ namespace WorkCalendar
             using (var search = new SearchWindow(cloud, planner, editor, preferences))
             using (var ai = new AiAssistant(Path.Combine(DataDirectory, "ai-connection.dat")))
             using (var weather=new WeatherForecasts(Path.Combine(DataDirectory,"weather")))
-            using (var appearance = new AppearanceWindow(preferences, accounts.Open, ai.OpenSettings, cloud, planner))
+            using (var appearance = new AppearanceWindow(preferences, accounts.Open, ai.OpenSettings, cloud, planner, archive))
             using (var dashboard = new DashboardView(cloud, planner, preferences, editor, archive, exchange,
                 search.Open, appearance.Open, showCalculator, ai: ai, openFeeder: openCalculator, weather:weather, weatherSettings:appearance.OpenWeather))
             using (var desktop = new DesktopSurface(dashboard, preferences))
