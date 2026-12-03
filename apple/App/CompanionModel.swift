@@ -12,42 +12,75 @@ final class CompanionModel: ObservableObject {
     @Published var pairingText = ""
     @Published var handoffs: [DeskHandoff] = []
     @Published var handoffsBusy = false
+    @Published var sendingText = false
     @Published var handoffMessage = ""
-    @Published var outgoing = "" {
-        didSet { if outgoing != oldValue { sendID = UUID().uuidString.lowercased() } }
+    @Published private(set) var draft: HandoffDraft?
+    @Published var changingAddress = false
+    @Published var addressText = "" {
+        didSet { if oldValue != addressText { addressProbe = nil; addressMessage = "" } }
     }
-    private var sendID = UUID().uuidString.lowercased()
+    @Published private(set) var addressProbe: UUID?
+    @Published var addressMessage = ""
+    private var retryWhenIdle = false
     private var refreshAgain = false
     private var initialized = false
 
     var agenda: Agenda? { cache.agenda(for:selected) }
     var onlineHost: String? { credential?.endpoint.host }
     var parsedLink: PairLink? { try? PairLink(pairingText) }
+    var parsedAddress: ReconnectLink? { try? ReconnectLink(addressText) }
+    var outgoing: String {
+        get { draft?.text ?? "" }
+        set {
+            guard let account = credential, newValue != outgoing else { return }
+            guard newValue.utf16.count <= 4000 else { handoffMessage = "메모는 4,000자까지 입력할 수 있습니다."; return }
+            do {
+                try saveDraft(HandoffDraft(session:account.session, text:newValue))
+                handoffMessage = ""
+            } catch { handoffMessage = error.localizedDescription }
+        }
+    }
+    private func saveDraft(_ new: HandoffDraft) throws {
+        try CacheDisk.shared().saveDraft(new)
+        draft = new
+    }
     func start() {
         if !initialized {
-            initialized = true
             do {
                 let disk = try CacheDisk.shared()
                 let state = try disk.read()
                 if let saved = try Vault.read(), state.session == saved.session {
                     credential = saved
                     cache = state
+                    draft = try disk.readDraft(session:saved.session)
                 } else {
                     if state.session != nil { try disk.replace(session:nil) }
                     try Vault.remove()
                 }
+                initialized = true
             } catch { message = error.localizedDescription }
         }
         Task { await refresh() }
     }
     func open(_ url: URL) {
         guard let parts = URLComponents(url:url,resolvingAgainstBaseURL:false), parts.scheme?.lowercased() == "ctrldesk" else { return }
-        if parts.host == "pair", (try? PairLink(url.absoluteString)) != nil {
-            pairingText = url.absoluteString
+        if !initialized { start() }
+        switch parts.host {
+        case "pair" where (try? PairLink(url.absoluteString)) != nil:
+            if credential == nil { pairingText = url.absoluteString }
+            else { message = "이미 등록된 기기입니다. Windows에서 PC 주소 변경 링크를 만드세요." }
             connectionSheet = true
-        } else if parts.host == "day", let day = parts.queryItems?.first(where: {$0.name == "date"})?.value, Days.date(day) != nil {
+        case "reconnect":
+            guard credential != nil else { message = DeskError.unpaired.localizedDescription; connectionSheet = true; return }
+            beginAddressChange(url.absoluteString)
+        case "day":
+            guard let day = parts.queryItems?.first(where: { $0.name == "date" })?.value, Days.date(day) != nil else { return }
+            cancelAddressChange()
+            connectionSheet = false
             select(day)
-        } else if parts.host == "connect" { connectionSheet = true }
+        case "connect": connectionSheet = true
+        default: break
+        }
     }
     func select(_ day: String) {
         guard Days.date(day) != nil else { return }
@@ -72,38 +105,85 @@ final class CompanionModel: ObservableObject {
         busy = false
         if credential != nil { await refresh(); await fetchHandoffs() }
     }
+    func beginAddressChange(_ text: String = "") {
+        addressProbe = nil
+        changingAddress = true
+        addressText = text
+        addressMessage = ""
+        connectionSheet = true
+    }
+    func cancelAddressChange() {
+        addressProbe = nil
+        changingAddress = false
+        addressText = ""
+        addressMessage = ""
+    }
+    func changeAddress() async {
+        guard changingAddress, addressProbe == nil, let account = credential, let link = parsedAddress else { return }
+        let attempt = UUID()
+        addressProbe = attempt
+        addressMessage = ""
+        do {
+            let verified = try await DeviceAPI.verifiedAddress(link,current:account)
+            guard addressProbe == attempt, changingAddress, credential == account else { return }
+            try CacheDisk.shared().move(account,to:verified)
+            credential = verified
+            cancelAddressChange()
+            message = "PC 주소를 변경했습니다."
+            WidgetCenter.shared.reloadAllTimelines()
+            if draft?.canRetryAfterMove(at:Date()) == true {
+                if sendingText { retryWhenIdle = true } else { Task { await sendText(automatic:true) } }
+            }
+            Task { await refresh() }
+            Task { await fetchHandoffs() }
+        } catch {
+            guard addressProbe == attempt, credential == account else { return }
+            addressProbe = nil
+            if case DeskError.revoked = error {
+                addressMessage = "새 주소에서 기존 등록을 확인할 수 없습니다. 기존 주소와 저장한 자료를 유지합니다."
+            } else { addressMessage = error.localizedDescription }
+        }
+    }
     func disconnect() {
         guard let current = credential else { return }
         do {
             let disk = try CacheDisk.shared()
-            try disk.clearIfCurrent(current.session)
-            clearSession()
-            try Vault.remove()
+            if try disk.retire(current) { clearSession() }
+            else if try Vault.read() == nil { clearSession() }
         } catch { message = error.localizedDescription }
     }
     private func clearSession() {
         credential = nil
         cache = DeskCache()
-        incomingCleared()
+        handoffs = []
+        draft = nil
+        handoffMessage = ""
+        pairingText = ""
+        cancelAddressChange()
+        retryWhenIdle = false
         refreshAgain = false
         message = ""
         WidgetCenter.shared.reloadAllTimelines()
     }
-    private func incomingCleared() {
-        handoffs = []
-        outgoing = ""
-        handoffMessage = ""
-        pairingText = ""
-    }
-    private func handle(_ error: Error, session: UUID, handoff: Bool = false) {
-        guard credential?.session == session else { return }
-        if case DeskError.revoked = error { disconnect() }
+    private func handle(_ error: Error, account: Credential, handoff: Bool = false) {
+        guard credential == account else { return }
+        if case DeskError.staleEndpoint = error {
+            if let current = try? Vault.read(), current.session == account.session {
+                credential = current
+            } else if (try? CacheDisk.shared().read().session) != account.session {
+                clearSession()
+                message = DeskError.revoked.localizedDescription
+            }
+            return
+        }
+        // Only the exact, previously verified endpoint can retire the current registration.
+        if case DeskError.revoked = error { disconnect(); message = error.localizedDescription; return }
         if handoff { handoffMessage = error.localizedDescription } else { message = error.localizedDescription }
     }
+
     func add(title: String, start: String, kind: String) -> Bool {
         let trimmed = title.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard Days.validTitle(trimmed), ["event","task"].contains(kind),
-              start.isEmpty || Days.validTime(start) else { return false }
+        guard Days.validTitle(trimmed), ["event","task"].contains(kind), start.isEmpty || Days.validTime(start) else { return false }
         return enqueue(Pending(entry:EntryDraft(day:selected,title:trimmed,start:kind == "task" ? "" : start,kind:kind)))
     }
     func toggle(_ task: DeskTask) {
@@ -123,49 +203,48 @@ final class CompanionModel: ObservableObject {
         catch { message = error.localizedDescription }
     }
     func refresh() async {
-        guard let account = credential else { return }
+        guard credential != nil else { return }
         if busy { refreshAgain = true; return }
         busy = true
         repeat {
             refreshAgain = false
+            guard let account = credential else { break }
             let day = selected
             let api = DeviceAPI(account)
             do {
                 let disk = try CacheDisk.shared()
                 let current = try disk.read()
-                guard current.session == account.session else { throw DeskError.revoked }
+                guard current.session == account.session, try Vault.read() == account else { throw DeskError.staleEndpoint }
                 var acknowledged = Set<UUID>()
                 for op in current.pending where !op.conflict {
+                    guard credential == account else { throw DeskError.staleEndpoint }
                     do { try await api.apply(op); acknowledged.insert(op.id) }
                     catch DeskError.conflict {
-                        // A successful write followed by a lost GET may be retried with its original stamp.
                         if let task = op.task, let winner = try await api.agenda(for:day).tasks.first(where: {$0.id == task.id}), winner.done == task.done {
                             acknowledged.insert(op.id)
                         } else {
-                            _ = try disk.modify(session:account.session) { state in
+                            try disk.modifyCurrent(account) { state in
                                 if let i = state.pending.firstIndex(where: {$0.id == op.id}) { state.pending[i].conflict = true }
                             }
                         }
                     }
                 }
+                guard credential == account else { throw DeskError.staleEndpoint }
                 let started = Date()
                 let result = try await api.agenda(for:day)
-                let newState = try disk.modify(session:account.session) {
+                let newState = try disk.modifyCurrent(account) {
                     $0.save(Page(started:started,agenda:result),month:Days.month(day),acknowledged:acknowledged)
                 }
-                guard credential?.session == account.session else { break }
                 let today = Days.today()
                 let widgetChanged = cache.agenda(for:today) != newState.agenda(for:today)
                 cache = newState
                 message = ""
                 if widgetChanged { WidgetCenter.shared.reloadAllTimelines() }
             } catch {
-                if credential?.session == account.session, let disk = try? CacheDisk.shared(), let saved = try? disk.read(), saved.session == account.session {
-                    cache = saved
-                }
-                handle(error,session:account.session)
+                if credential == account, let saved = try? CacheDisk.shared().read(), saved.session == account.session { cache = saved }
+                handle(error,account:account)
             }
-        } while refreshAgain && credential?.session == account.session
+        } while refreshAgain
         busy = false
     }
     func fetchHandoffs() async {
@@ -174,22 +253,32 @@ final class CompanionModel: ObservableObject {
         defer { handoffsBusy = false }
         do {
             let items = try await DeviceAPI(account).handoffs()
-            guard credential?.session == account.session else { return }
+            guard credential == account else { return }
             handoffs = items
-            handoffMessage = ""
-        } catch { handle(error,session:account.session,handoff:true) }
+        } catch { handle(error,account:account,handoff:true) }
     }
-    func sendText() async {
-        guard let account = credential, !handoffsBusy else { return }
-        handoffsBusy = true
-        let id = sendID
-        defer { handoffsBusy = false }
+    func sendText(automatic: Bool = false) async {
+        guard let account = credential, var pending = draft, pending.session == account.session,
+              DeskHandoff.validText(pending.text), !sendingText else { return }
+        let now = Date()
+        if automatic && !pending.canRetryAfterMove(at:now) { return }
+        if let first = pending.firstAttempt, now.timeIntervalSince(first) >= 23 * 3600 || now < first {
+            handoffMessage = DeskError.retryExpired.localizedDescription; return
+        }
+        sendingText = true
+        defer {
+            sendingText = false
+            if retryWhenIdle { retryWhenIdle = false; Task { await sendText(automatic:true) } }
+        }
         do {
-            try await DeviceAPI(account).send(text:outgoing,id:id)
-            guard credential?.session == account.session else { return }
-            if id == sendID { outgoing = "" }
+            if pending.firstAttempt == nil { pending.firstAttempt = now }
+            if automatic { pending.retriedAfterMove = true }
+            try saveDraft(pending)
+            try await DeviceAPI(account).send(text:pending.text,id:pending.id)
+            guard credential?.session == account.session, draft?.id == pending.id else { return }
+            try saveDraft(HandoffDraft(session:account.session))
             handoffMessage = "PC로 보냈습니다."
-        } catch { handle(error,session:account.session,handoff:true) }
+        } catch { handle(error,account:account,handoff:true) }
     }
     func dismiss(_ item: DeskHandoff) async {
         guard let account = credential, !handoffsBusy else { return }
@@ -197,9 +286,9 @@ final class CompanionModel: ObservableObject {
         defer { handoffsBusy = false }
         do {
             try await DeviceAPI(account).dismiss(item)
-            guard credential?.session == account.session else { return }
+            guard credential == account else { return }
             handoffs.removeAll { $0.id == item.id }
             handoffMessage = ""
-        } catch { handle(error,session:account.session,handoff:true) }
+        } catch { handle(error,account:account,handoff:true) }
     }
 }

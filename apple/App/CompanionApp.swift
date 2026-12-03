@@ -56,6 +56,7 @@ struct CtrlDeskCompanion: App {
 struct DeskView: View {
     @ObservedObject var model: CompanionModel
     @State private var entrySheet = false
+    @State private var meetingTitle: String?
     private let columns = Array(repeating:GridItem(.flexible(),spacing:1),count:7)
     var body: some View {
         NavigationStack {
@@ -76,8 +77,15 @@ struct DeskView: View {
                 ToolbarItem { Button { Task { await model.refresh() } } label: { Label("새로고침",systemImage:"arrow.clockwise") }.disabled(model.busy || model.credential == nil) }
             }
         }
-        .sheet(isPresented:$model.connectionSheet) { ConnectionView(model:model) }
+        .sheet(isPresented:$model.connectionSheet, onDismiss:{ model.cancelAddressChange() }) { ConnectionView(model:model) }
         .sheet(isPresented:$entrySheet) { EntryView(model:model) }
+        .confirmationDialog("작성 중인 메모에 회의 제목을 추가할까요?",
+                            isPresented:Binding(get:{ meetingTitle != nil }, set:{ if !$0 { meetingTitle = nil } }),
+                            presenting:meetingTitle) { title in
+            Button("메모에 제목 추가") { model.outgoing += "\n" + title; model.connectionSheet = true }
+            Button("작성 중인 메모 열기") { model.connectionSheet = true }
+            Button("취소",role:.cancel) {}
+        }
     }
     private func calendar(wide: Bool) -> some View {
         VStack(alignment:.leading,spacing:10) {
@@ -108,14 +116,14 @@ struct DeskView: View {
                     .foregroundStyle(isToday ? Color.accentColor : (seenMonth ? Color.primary : Color.secondary))
                 if wide {
                     if let first = events.first {
-                        Text(first.title).font(.caption2).lineLimit(1).foregroundStyle(.secondary)
+                        Text(first.title).font(.caption2).lineLimit(2).fixedSize(horizontal:false,vertical:true).foregroundStyle(.secondary)
                         if events.count > 1 { Text("+\(events.count-1)").font(.caption2).foregroundStyle(.secondary) }
                     }
                 } else if !events.isEmpty {
                     Capsule().fill(Color.accentColor).frame(width:12,height:3).accessibilityHidden(true)
                 }
                 Spacer(minLength:0)
-            }.padding(5).frame(maxWidth:.infinity,minHeight:wide ? 64 : 42,alignment:.topLeading)
+            }.padding(5).frame(maxWidth:.infinity,minHeight:wide ? 72 : 42,alignment:.topLeading)
                 .background(isSelected ? Color.accentColor.opacity(0.16) : Color.secondary.opacity(seenMonth ? 0.065 : 0.025))
                 .overlay(alignment:.topLeading) { if isToday { Rectangle().fill(Color.accentColor).frame(width:2) } }
                 .contentShape(Rectangle())
@@ -129,7 +137,7 @@ struct DeskView: View {
                 Text(Days.shortLabel(model.selected)).font(.headline)
                 Spacer()
                 if model.credential != nil {
-                    Button { entrySheet = true } label: { Label("추가",systemImage:"plus") }
+                    Button { entrySheet = true } label: { Label("추가",systemImage:"plus") }.accessibilityIdentifier("add-entry")
                 }
             }
             if model.credential == nil {
@@ -145,7 +153,10 @@ struct DeskView: View {
                         Text(event.clock).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth:32,alignment:.leading)
                         Text(event.title).frame(maxWidth:.infinity,alignment:.leading)
                         if event.kind == "meeting" {
-                            Button { model.outgoing = event.title; model.connectionSheet = true } label: { Image(systemName:"paperplane") }
+                            Button {
+                                if model.outgoing.isEmpty { model.outgoing = event.title; model.connectionSheet = true }
+                                else { meetingTitle = event.title }
+                            } label: { Image(systemName:"paperplane") }
                                 .buttonStyle(.borderless).accessibilityLabel("이 회의 제목을 PC로 보내기")
                         }
                     }
@@ -194,13 +205,13 @@ private struct EntryView: View {
         VStack(alignment:.leading,spacing:16) {
             HStack { Text(Days.shortLabel(model.selected)).font(.headline); Spacer(); Button("닫기") { dismiss() } }
             Picker("항목",selection:$kind) { Text("일정").tag("event"); Text("할 일").tag("task") }.pickerStyle(.segmented)
-            TextField("제목",text:$title).textFieldStyle(.roundedBorder)
+            TextField("제목",text:$title).textFieldStyle(.roundedBorder).accessibilityIdentifier("entry-title")
             if kind == "event" {
                 TextField("시작 시간 (예: 09:30, 종일이면 비움)",text:$start).textFieldStyle(.roundedBorder)
                 if !start.isEmpty && !Days.validTime(start) { Text("시간은 00:00에서 23:59 사이로 입력하세요.").font(.caption) }
             }
             Button("저장") { if model.add(title:title,start:kind == "task" ? "" : start,kind:kind) { dismiss() } }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.borderedProminent).accessibilityIdentifier("save-entry")
                 .disabled(!Days.validTitle(title) || (kind == "event" && !start.isEmpty && !Days.validTime(start)))
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
             Spacer(minLength:0)

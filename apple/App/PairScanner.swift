@@ -13,7 +13,7 @@ struct PairScanner: UIViewControllerRepresentable {
             guard !finished else { return }
             for item in addedItems {
                 if case .barcode(let barcode) = item, let payload = barcode.payloadStringValue,
-                   (try? PairLink(payload)) != nil {
+                   (try? PairLink(payload)) != nil || (try? ReconnectLink(payload)) != nil {
                     finished = true
                     dataScanner.stopScanning()
                     received(payload)

@@ -23,15 +23,21 @@ struct ConnectionView: View {
                 HStack {
                     Text("PC 연결").font(.title2.bold())
                     Spacer()
-                    Button("닫기") { dismiss() }.accessibilityIdentifier("connection-close")
+                    Button("닫기") { model.cancelAddressChange(); dismiss() }.accessibilityIdentifier("connection-close")
                 }
                 if let host = model.onlineHost {
                     HStack {
-                        Label(host,systemImage:"desktopcomputer").font(.headline)
+                        Label("\(host):\(String(model.credential?.endpoint.port ?? 0))",systemImage:"desktopcomputer").font(.headline).accessibilityIdentifier("current-pc-address")
                         Spacer()
-                        Button("연결 해제",role:.destructive) { removing = true }.disabled(model.busy || model.handoffsBusy).accessibilityIdentifier("disconnect")
+                        if !model.changingAddress {
+                            Button("주소 변경") { model.beginAddressChange() }.accessibilityIdentifier("change-pc-address")
+                        }
+                        Button("연결 해제",role:.destructive) { removing = true }.accessibilityIdentifier("disconnect")
                     }
                     Divider()
+                    if model.changingAddress {
+                        addressEditor
+                    } else {
                     Text("PC로 보낼 텍스트").font(.headline)
                     TextEditor(text:$model.outgoing)
                         .frame(minHeight:80).padding(5).overlay(RoundedRectangle(cornerRadius:6).stroke(.secondary.opacity(0.45)))
@@ -40,7 +46,12 @@ struct ConnectionView: View {
                         Text("\(model.outgoing.utf16.count)/4000").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button { Task { await model.sendText() } } label: { Label("PC로 보내기",systemImage:"paperplane") }
-                            .buttonStyle(.borderedProminent).disabled(model.handoffsBusy || !DeskHandoff.validText(model.outgoing)).accessibilityIdentifier("send-text")
+                            .buttonStyle(.borderedProminent).disabled(model.sendingText || !DeskHandoff.validText(model.outgoing)).accessibilityIdentifier("send-text")
+                    }
+                    if let draft = model.draft, !draft.text.isEmpty {
+                        Text(draft.firstAttempt == nil ? "이 기기에 임시 저장됨" :
+                            (draft.retriedAfterMove ? "전송 결과 확인 대기 · 직접 다시 보낼 수 있습니다." : "전송 결과 확인 대기 · 주소 변경 후 한 번 다시 보냅니다."))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                     Divider()
                     HStack {
@@ -68,6 +79,7 @@ struct ConnectionView: View {
                         Divider()
                     }
                     if !model.handoffMessage.isEmpty { Text(model.handoffMessage).font(.caption).foregroundStyle(.secondary) }
+                    }
                 } else {
                     Text("Windows의 기기 연결에서 링크를 복사하세요. iPhone과 iPad는 카메라로 연결 QR을 스캔해도 됩니다.").foregroundStyle(.secondary)
                     SecureField("일회용 연결 링크",text:$model.pairingText).textFieldStyle(.roundedBorder).accessibilityIdentifier("pairing-link")
@@ -105,7 +117,7 @@ struct ConnectionView: View {
         .sheet(isPresented:$scanning) {
             NavigationStack {
                 PairScanner { payload in
-                    model.pairingText = payload
+                    if model.changingAddress { model.addressText = payload } else { model.pairingText = payload }
                     scanning = false
                 } failed: {
                     scannerMessage = "카메라를 열 수 없습니다. Windows의 연결 링크를 붙여넣으세요."
@@ -120,7 +132,44 @@ struct ConnectionView: View {
             Button("연결 해제",role:.destructive) { model.disconnect() }.accessibilityIdentifier("confirm-disconnect")
             Button("취소",role:.cancel) {}
         } message: {
-            Text("저장한 일정과 전송 대기 \(model.cache.pending.count)건을 이 기기에서 지웁니다. PC의 기기 연결에서도 접근 권한을 해제할 수 있습니다.")
+            Text("저장한 일정, 전송 대기 \(model.cache.pending.count)건과 작성 중인 메모를 이 기기에서 지웁니다. PC의 기기 연결에서도 접근 권한을 해제할 수 있습니다.")
+        }
+    }
+    private var addressEditor: some View {
+        VStack(alignment:.leading, spacing:12) {
+            Text("PC 주소 변경").font(.headline)
+            Text("Windows 내 기기 연결에서 ‘기존 기기 주소 갱신’을 열어 링크를 복사하세요.").foregroundStyle(.secondary)
+            TextField("주소 변경 링크", text:$model.addressText).textFieldStyle(.roundedBorder).accessibilityIdentifier("address-link")
+                .autocorrectionDisabled()
+                #if os(iOS)
+                .textInputAutocapitalization(.never).keyboardType(.URL)
+                #endif
+            #if os(iOS)
+            if DataScannerViewController.isSupported {
+                Button { Task { await scan() } } label: { Label("주소 변경 QR 스캔", systemImage:"qrcode.viewfinder") }
+            }
+            if !scannerMessage.isEmpty { Text(scannerMessage).font(.caption).foregroundStyle(.secondary) }
+            #endif
+            let target = model.parsedAddress?.endpoint
+            let matching = target != nil && target?.pin == model.credential?.endpoint.pin
+            if let target {
+                Text("새 PC 주소  \(target.host):\(String(target.port))").font(.subheadline.bold())
+                Text(matching ? "등록한 PC의 인증서 지문과 일치합니다." : DeskError.otherPC.localizedDescription)
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if !model.addressText.isEmpty {
+                Text(DeskError.addressLink.localizedDescription).font(.caption).foregroundStyle(.secondary)
+            }
+            if let draft = model.draft, !draft.text.isEmpty {
+                Text("저장된 메모 1건 · 일정·할 일 전송 대기 \(model.cache.pending.count)건").font(.caption).foregroundStyle(.secondary)
+            } else if !model.cache.pending.isEmpty {
+                Text("일정·할 일 전송 대기 \(model.cache.pending.count)건").font(.caption).foregroundStyle(.secondary)
+            }
+            HStack {
+                Button(model.addressProbe == nil ? "확인하고 적용" : "PC 확인 중…") { Task { await model.changeAddress() } }
+                    .buttonStyle(.borderedProminent).disabled(!matching || model.addressProbe != nil).accessibilityIdentifier("confirm-address")
+                Button("취소") { model.cancelAddressChange() }.accessibilityIdentifier("cancel-address")
+            }
+            if !model.addressMessage.isEmpty { Text(model.addressMessage).font(.caption).foregroundStyle(.secondary) }
         }
     }
     #if os(iOS)

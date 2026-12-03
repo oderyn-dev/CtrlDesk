@@ -45,7 +45,7 @@ struct DeviceAPI {
     let endpoint: Endpoint
     let token: String?
     func request(_ method: String, _ path: String, body: Data? = nil,
-                         query: [URLQueryItem] = []) async throws -> Data {
+                         query: [URLQueryItem] = [], expectedStatus: Int? = nil) async throws -> Data {
         var request = URLRequest(url: try endpoint.url(path:path,query:query),timeoutInterval:12)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField:"Accept")
@@ -74,7 +74,7 @@ struct DeviceAPI {
         guard let http = response as? HTTPURLResponse else { throw DeskError.unavailable }
         switch http.statusCode {
         case 200..<300:
-            guard data.count < 8_388_608 else { throw DeskError.format }
+            guard expectedStatus.map({ $0 == http.statusCode }) ?? true, data.count < 8_388_608 else { throw DeskError.format }
             return data
         case 400: throw DeskError.invalidInput
         case 401,403,410: throw token == nil ? DeskError.expired : DeskError.revoked

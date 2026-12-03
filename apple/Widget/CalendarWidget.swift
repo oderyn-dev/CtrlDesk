@@ -35,9 +35,9 @@ struct CalendarProvider: TimelineProvider {
                     do {
                         let now = Date(), day = Days.today(now)
                         let page = try await DeviceAPI(account).agenda(for:day)
-                        cache = try disk.modify(session:session) { $0.save(Page(started:now,agenda:page),month:Days.month(day),acknowledged:[]) }
+                        cache = try disk.modifyCurrent(account) { $0.save(Page(started:now,agenda:page),month:Days.month(day),acknowledged:[]) }
                     } catch DeskError.revoked {
-                        try disk.clearIfCurrent(session)
+                        _ = try disk.retire(account)
                         cache = try disk.read()
                     } catch {
                         cache = try disk.read()

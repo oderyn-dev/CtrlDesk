@@ -1,14 +1,19 @@
 import Foundation
 
 enum DeskError: LocalizedError {
+    case addressLink, otherPC, staleEndpoint, retryExpired
     case link, revoked, expired, conflict, unavailable, format, storage, queueFull, certificate, unpaired, inboxFull, invalidInput
     var errorDescription: String? {
         switch self {
         case .link: return "Windows에서 새 연결 링크를 복사해 주세요."
-        case .revoked: return "이 기기의 연결이 해제됐습니다. Windows에서 다시 연결해 주세요."
+        case .addressLink: return "Windows 기기 연결에서 발급한 PC 주소 변경 링크를 붙여넣으세요."
+        case .otherPC: return "등록된 PC와 인증서 지문이 다릅니다. 같은 PC의 주소 변경 QR을 확인하세요."
+        case .staleEndpoint: return "PC 연결 정보가 바뀌었습니다."
+        case .retryExpired: return "이 메모의 수신 여부를 PC에서 확인한 뒤 새 메모로 작성하세요."
+        case .revoked: return "Windows에서 이 기기의 권한이 해제됐습니다. Windows에서 다시 연결하세요."
         case .expired: return "연결 코드가 만료됐습니다. Windows에서 새 링크를 만드세요."
         case .conflict: return "PC에서 항목이 바뀌었습니다. 최신 내용과 보류 중인 변경을 확인하세요."
-        case .unavailable: return "PC에 연결할 수 없습니다. 같은 네트워크와 PC의 기기 연결 설정을 확인하세요."
+        case .unavailable: return "PC에 연결할 수 없습니다. 같은 Wi-Fi와 기기의 로컬 네트워크 권한을 확인하세요."
         case .format: return "PC에서 받은 달력 형식을 읽을 수 없습니다."
         case .storage: return "기기에 달력을 저장할 수 없습니다."
         case .queueFull: return "전송 대기 항목이 가득 찼습니다. PC에 연결해 동기화해 주세요."
@@ -65,7 +70,7 @@ struct PairLink: Equatable {
     }
 }
 
-struct Credential: Codable {
+struct Credential: Codable, Equatable {
     let session: UUID
     let endpoint: Endpoint
     let token: String
