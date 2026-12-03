@@ -3,6 +3,9 @@ from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
+import os
+import time
+import threading
 from pathlib import Path
 import ssl
 import subprocess
@@ -58,10 +61,26 @@ class Handler(BaseHTTPRequestHandler):
     def route(self):
         address = urlsplit(self.path)
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))) or b"{}")
+        role = self.server.role
+        if role != "ordinary":
+            with (root / "route-trace.jsonl").open("a", encoding="utf-8") as output:
+                output.write(json.dumps({"peer":role,"method":self.command,"path":address.path,"id":body.get("id")}) + "\n")
         if address.path == "/v1/pair" and self.command == "POST":
+            if role not in ("ordinary", "before"):
+                return self.packet(405, {})
             return self.packet(200, {"token": token}) if body.get("code") == "a-test-grant-123456" else self.packet(403, {})
-        if self.headers.get("Authorization") != "Bearer " + token:
+        if role in ("revoked", "foreign") or self.headers.get("Authorization") != "Bearer " + token:
             return self.packet(401, {})
+        if address.path == "/v1/device" and self.command == "GET":
+            if role == "slow":
+                time.sleep(8)
+            if role == "bad-version":
+                return self.packet(200, {"version": 2})
+            if role == "bad-status":
+                return self.packet(202, {"version": 1})
+            return self.packet(200, {"version": 1})
+        if role == "before" and address.path in ("/v1/entries", "/v1/tasks/t1") and self.command in ("POST", "PUT"):
+            return self.packet(503, {})
         if address.path == "/fixture/redirect":
             self.send_response(307)
             self.send_header("Location", "/fixture/redirected")
@@ -90,7 +109,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.packet(409, {})
             to_pc[body["id"]] = {"id": body["id"], "text": body["text"],
                                   "createdUtc": datetime.now(timezone.utc).isoformat()}
-            (root / "sent.txt").write_text(body["text"], encoding="utf-8")
+            if role == "before":
+                # The PC applied it; the handset did not receive a successful acknowledgement.
+                return self.packet(503, {})
+            (root / ("sent.txt" if role == "ordinary" else "moved-sent.txt")).write_text(body["text"], encoding="utf-8")
         elif address.path == "/v1/handoffs" and self.command == "GET":
             return self.packet(200, {"items": list(incoming.values())})
         elif address.path.startswith("/v1/handoffs/") and self.command == "DELETE":
@@ -101,12 +123,32 @@ class Handler(BaseHTTPRequestHandler):
 
     do_GET = do_POST = do_PUT = do_DELETE = route
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-context.minimum_version = ssl.TLSVersion.TLSv1_2
-context.load_cert_chain(cert, key)
-server.socket = context.wrap_socket(server.socket, server_side=True)
-ready = root / "ready.json.tmp"
-ready.write_text(json.dumps({"port":server.server_port, "pin":pin}))
-ready.rename(root / "ready.json")
-server.serve_forever()
+def listener(host, role, pem=cert, private=key):
+    server = ThreadingHTTPServer((host, 0), Handler)
+    server.role = role
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    context.load_cert_chain(pem, private)
+    server.socket = context.wrap_socket(server.socket, server_side=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+old_host = os.environ.get("CTRLDESK_TEST_OLD_HOST", "127.0.0.1")
+new_host = os.environ.get("CTRLDESK_TEST_NEW_HOST", "127.0.0.1")
+foreign_cert, foreign_key = root / "foreign.pem", root / "foreign.key"
+subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "2",
+                "-config", str(config), "-keyout", str(foreign_key), "-out", str(foreign_cert)],
+               check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+foreign_pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(foreign_cert.read_text())).hexdigest()
+normal = listener("127.0.0.1", "ordinary")
+moving = listener(old_host, "before")
+servers = {role:listener(new_host, role) for role in ("after", "revoked", "slow", "bad-version", "bad-status")}
+foreign = listener(new_host, "foreign", foreign_cert, foreign_key)
+ready = {"port":normal.server_port, "pin":pin,
+         "oldHost":old_host, "oldPort":moving.server_port, "newHost":new_host,
+         "foreignPort":foreign.server_port, "foreignPin":foreign_pin,
+         "ports":{role:server.server_port for role,server in servers.items()}}
+temporary = root / "ready.json.tmp"
+temporary.write_text(json.dumps(ready))
+temporary.rename(root / "ready.json")
+threading.Event().wait()

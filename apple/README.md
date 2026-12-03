@@ -12,13 +12,21 @@ iPhone·iPad(iOS/iPadOS 17 이상)와 Mac(macOS 14 이상)에서 Windows의 업�
 
 PC의 업무 일정과 할 일, 직접 선택한 텍스트만 연결 대상으로 삼습니다. 앱은 인증서 지문과 일치하는 HTTPS 연결을 사용합니다. 기기 토큰은 Keychain에 저장되고 업무 캐시는 백업에서 제외됩니다. 앱에서 연결을 해제하면 이 기기의 캐시·보류 중인 변경이 지워집니다. 분실한 기기는 Windows에서 접근 권한을 해제할 수 있습니다. 위젯 갱신 시간은 운영체제가 조절하며, 연결이 끊기면 최근 동기화 시각을 표시합니다.
 
+## 같은 PC의 주소 변경
+
+출장이나 Wi-Fi 변경 뒤에는 Windows **내 기기 연결 → 기존 기기 주소 갱신**에서 QR을 엽니다. Apple 기기의 **PC 연결 → 주소 변경**에서 링크를 붙여 넣거나 iPhone·iPad로 QR을 스캔하세요. 기존 주소와 새 주소, 일치하는 인증서 지문을 확인하고 **확인하고 적용**을 누릅니다. Windows가 기존 기기 토큰을 인증한 뒤 새 주소를 저장합니다. 후보 주소에서 인증할 수 없거나 취소하면 원래 연결을 계속 사용합니다.
+
+저장된 달력과 전송 대기 일정·할 일을 같은 PC로 이어 보냅니다. 작성한 회의 메모는 이 기기에 임시 저장되고 **PC로 보내기**를 눌러야 전송합니다. 이미 전송을 눌렀지만 결과를 모르는 메모는 주소 변경 후 23시간 안에 같은 전송 번호로 한 번 재시도합니다. 이 시간이 지난 메모는 PC 전송함에서 수신 여부를 확인하세요. 운영 중인 PC가 기기 권한을 철회하거나 사용자가 직접 연결을 해제하면 이 등록의 캐시·전송 대기·임시 메모를 지웁니다.
+
+로컬 연결을 막은 경우 iPhone·iPad 또는 macOS 15 이상에서 **설정 → 개인정보 보호 및 보안 → 로컬 네트워크**의 CtrlDesk 권한을 확인합니다. [Apple 로컬 네트워크 안내](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
+
 ## Mac에서 실행
 
-**CtrlDesk-macOS-preview.zip**은 CI에서 만든 Intel·Apple Silicon 공용 실행 파일입니다. 압축을 풀고 CtrlDesk를 응용 프로그램 폴더에 옮깁니다. 이 프리뷰에는 개발자 ID 공증이 적용되지 않았습니다. 개인 Mac에서 파일의 출처를 확인한 뒤 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**가 필요할 수 있습니다. 회사 관리 기기는 조직 정책을 따릅니다.
+[Mac 프리뷰 다운로드](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-macOS-preview.zip)는 CI에서 만든 Intel·Apple Silicon 공용 실행 파일입니다. 압축을 풀고 CtrlDesk를 응용 프로그램 폴더에 옮깁니다. 이 프리뷰에는 개발자 ID 공증이 적용되지 않았습니다. 개인 Mac에서 파일의 출처를 확인한 뒤 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**가 필요할 수 있습니다. 회사 관리 기기는 조직 정책을 따릅니다.
 
 프리뷰를 처음 열면 Finder 바탕화면 오른쪽 위에 작은 월간 달력이 표시됩니다. 달력은 일반 앱 창 아래에 머물며 메인 앱과 같은 일정 캐시를 읽습니다. 월 제목을 드래그해 옮기고 날짜를 누르면 메인 달력에서 그날의 일정과 할 일이 열립니다. **보기 → 바탕화면 달력 숨기기/표시**로 전환할 수 있고 다음 실행에도 위치와 표시 상태를 기억합니다. 월간 패널은 CtrlDesk가 실행되는 동안 사용할 수 있습니다.
 
-프리뷰는 macOS 로그인 키체인과 사용자별 `~/Library/Application Support/CtrlDesk Mac Preview` 폴더를 사용합니다. WidgetKit의 **위젯 편집 → CtrlDesk**는 다음 절의 서명된 **CtrlDesk-macOS** 앱에서 사용할 수 있습니다. [iPhone·iPad 시뮬레이터 앱](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.19/CtrlDesk-iOS-Simulator.zip)은 Mac의 Xcode Simulator에서 실행합니다. [실기기용 Xcode 아카이브](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.19/CtrlDesk-iOS-unsigned.xcarchive.zip)에는 arm64 앱과 위젯 확장이 들어 있습니다. iPhone·iPad 설치와 TestFlight·App Store 배포에는 Apple 개발 팀 서명과 앱 그룹 설정이 필요합니다.
+프리뷰는 macOS 로그인 키체인과 사용자별 `~/Library/Application Support/CtrlDesk Mac Preview` 폴더를 사용합니다. WidgetKit의 **위젯 편집 → CtrlDesk**는 다음 절의 서명된 **CtrlDesk-macOS** 앱에서 사용할 수 있습니다. [iPhone·iPad 시뮬레이터 앱](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-iOS-Simulator.zip)은 Mac의 Xcode Simulator에서 실행합니다. [실기기용 Xcode 아카이브](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-iOS-unsigned.xcarchive.zip)에는 arm64 앱과 위젯 확장이 들어 있습니다. iPhone·iPad 설치와 TestFlight·App Store 배포에는 Apple 개발 팀 서명과 앱 그룹 설정이 필요합니다.
 
 ## Xcode 빌드
 

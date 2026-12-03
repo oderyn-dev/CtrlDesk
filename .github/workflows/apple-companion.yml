@@ -14,6 +14,9 @@ jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 45
+    env:
+      CTRLDESK_TEST_OLD_HOST: 10.253.201.81
+      CTRLDESK_TEST_NEW_HOST: 10.253.201.82
     defaults:
       run:
         working-directory: apple
@@ -26,6 +29,10 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-tool"
           tool=$(find "$RUNNER_TEMP/xcodegen-tool" -type f -name xcodegen -print -quit)
           "$tool" generate --spec project.yml
+      - name: Configure two private fixture addresses on runner loopback
+        run: |
+          sudo /sbin/ifconfig lo0 alias "$CTRLDESK_TEST_OLD_HOST" 255.255.255.255
+          sudo /sbin/ifconfig lo0 alias "$CTRLDESK_TEST_NEW_HOST" 255.255.255.255
       - name: Test pairing, calendar and cache
         run: swift test
       - name: Build iPhone, iPad and embedded widget
@@ -84,6 +91,17 @@ jobs:
           trap 'kill "$pc_pid" 2>/dev/null || true' EXIT
           for n in {1..100}; do test ! -s "$fixture/ready.json" || break; sleep 0.1; done
           python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print("ctrldesk://pair?host=127.0.0.1&port={port}&pin={pin}&code=a-test-grant-123456".format(**c))' "$fixture/ready.json" > UITests/pc-link.txt
+          python3 - "$fixture/ready.json" > UITests/address-fixture.txt <<'PY'
+          import json,sys
+          info = json.load(open(sys.argv[1]))
+          def link(port, pin):
+              return f"ctrldesk://reconnect?host={info['newHost']}&port={port}&pin={pin}"
+          test = {k:link(info["ports"][k],info["pin"]) for k in ("after","slow","revoked")}
+          test["before"] = f"ctrldesk://pair?host={info['oldHost']}&port={info['oldPort']}&pin={info['pin']}&code=a-test-grant-123456"
+          test["foreign"] = link(info["foreignPort"],info["foreignPin"])
+          test["newHost"] = info["newHost"]
+          print(json.dumps(test))
+          PY
           xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" CODE_SIGN_IDENTITY=- build-for-testing
           app="$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app"
           xcrun simctl install "$device" "$app"
@@ -99,16 +117,19 @@ jobs:
           common=(-project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" -parallel-testing-enabled NO CODE_SIGN_IDENTITY=-)
           xcodebuild "${common[@]}" "-only-testing:$target/testOpenCalendarAndReviewPairingOnIPad" "-only-testing:$target/testPairReadAndSendChosenTextOnIPad" -resultBundlePath "$RUNNER_TEMP/ipad-forms.xcresult" test-without-building || ui_status=$?
           xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
+          xcodebuild "${common[@]}" "-only-testing:$target/testMovePCAddressPreservesUnsentWorkAndWidgetDate" -resultBundlePath "$RUNNER_TEMP/ipad-move.xcresult" test-without-building || ui_status=$?
+          xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
           # A system-initiated launch has its own XCTest automation session and process assertion.
           xcodebuild "${common[@]}" "-only-testing:$target/testColdSystemURLReviewsThePCBeforePairing" -resultBundlePath "$RUNNER_TEMP/ipad-link.xcresult" test-without-building || ui_status=$?
           xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
-          mkdir -p "$RUNNER_TEMP/exports/ipad-screens/"{forms,system-link}
+          mkdir -p "$RUNNER_TEMP/exports/ipad-screens/"{forms,system-link,address-change}
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-forms.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/forms"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-move.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/address-change"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-link.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/system-link"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app" "$RUNNER_TEMP/exports/CtrlDesk-iOS-Simulator.zip"
           python3 - "$RUNNER_TEMP/exports/ipad-screens" <<'PY'
           import json, pathlib, sys
-          expected = {"01-iPad-calendar", "02-iPad-pairing", "03-iPad-paired-calendar", "04-iPad-system-link"}
+          expected = {"01-iPad-calendar", "02-iPad-pairing", "03-iPad-paired-calendar", "04-iPad-system-link", "05-iPad-address-change"}
           captures = set()
           for manifest in pathlib.Path(sys.argv[1]).glob("*/manifest.json"):
               for test in json.loads(manifest.read_text()):
@@ -120,6 +141,21 @@ jobs:
           PY
           test -s "$fixture/sent.txt" && test "$(cat "$fixture/sent.txt")" = "CtrlDesk iPad fixture memo" || { echo "Missing or incorrect PC receipt."; exit 1; }
           echo "Verified the exact text received by the simulated PC."
+          python3 - "$fixture" <<'PY'
+          import json,pathlib,sys
+          root = pathlib.Path(sys.argv[1])
+          assert (root/"moved-sent.txt").read_text() == "CtrlDesk travel handoff"
+          calls = [json.loads(s) for s in (root/"route-trace.jsonl").read_text().splitlines()]
+          assert [c["peer"] for c in calls if c["path"] == "/v1/pair"] == ["before"]
+          assert not any(c["peer"] == "foreign" for c in calls)
+          assert [c["path"] for c in calls if c["peer"] in ("revoked","slow")] == ["/v1/device","/v1/device"]
+          moved = [c for c in calls if c["peer"] == "after"]
+          assert moved[0]["method"] == "GET" and moved[0]["path"] == "/v1/device"
+          notes = [c for c in calls if c["method"] == "POST" and c["path"] == "/v1/handoffs"]
+          assert [n["peer"] for n in notes] == ["before","after"] and notes[0]["id"] == notes[1]["id"]
+          assert any(c["method"] == "POST" and c["path"] == "/v1/entries" for c in moved)
+          print("Verified same-device migration, isolated certificate, queued entry and one idempotent text retry.")
+          PY
           test "$open_status" -eq 0 || { echo "LaunchServices could not open the installed URL scheme."; exit "$open_status"; }
           exit "$ui_status"
       - name: Upload iPad screenshots and simulator app
@@ -139,6 +175,7 @@ jobs:
           name: iPad-test-diagnostics
           path: |
             ${{ runner.temp }}/ipad-forms.xcresult
+            ${{ runner.temp }}/ipad-move.xcresult
             ${{ runner.temp }}/ipad-link.xcresult
           retention-days: 5
           if-no-files-found: ignore
