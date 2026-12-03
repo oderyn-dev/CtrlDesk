@@ -1,0 +1,36 @@
+# CtrlDesk Apple 기기 연결
+
+iPhone·iPad(iOS/iPadOS 17 이상)와 Mac(macOS 14 이상)에서 Windows의 업무 달력과 할 일을 확인합니다. 넓은 화면에서는 선택한 날의 일정과 할 일을 월간 달력 옆에 표시합니다. Mac과 iPad의 주간 일정 검토, iPhone에서 할 일 완료 처리, 회의 문구를 PC로 보내는 흐름을 공유합니다.
+
+## 연결과 사용
+
+1. Windows CtrlDesk의 **설정 → 서비스 연결 → 내 기기 연결**에서 사용할 로컬 네트워크를 켜고 일회용 등록 링크를 만듭니다.
+2. 같은 네트워크에서 Apple 앱의 **PC 연결**을 열어 링크를 붙여넣습니다. 지원하는 iPhone·iPad는 **Windows QR 스캔**이나 시스템 카메라도 사용할 수 있습니다. 표시된 PC 주소를 확인하고 **이 PC에 연결**을 누릅니다.
+3. 날짜를 누르면 해당 일정과 할 일이 보입니다. **추가**로 그날의 일정과 할 일을 작성합니다. 오프라인에서는 읽은 달을 열 수 있고 작성·체크는 전송 대기로 남습니다. PC에서 동시에 바뀐 할 일은 앱에서 최신 상태를 확인할 수 있습니다.
+4. **PC 연결**의 **PC로 보낼 텍스트**에 회의 메모를 작성하거나 붙여 넣고 **PC로 보내기**를 누릅니다. 회의 옆 종이비행기는 제목을 채워 주며, 내용을 고친 뒤에 전송할 수 있습니다. **PC에서 받은 글**은 직접 복사하거나 삭제할 수 있습니다. PC는 기기별 전송함에 24시간 보관합니다.
+5. 서명된 앱을 설치한 iPhone·iPad는 홈 화면의 **위젯 추가**, Mac은 바탕화면의 **위젯 편집 → CtrlDesk**에서 크기를 고릅니다. 작은 위젯은 오늘 일정, 큰 위젯은 월간 달력을 보여 줍니다. 날짜를 누르면 앱에서 같은 날짜를 엽니다.
+
+PC의 업무 일정과 할 일, 직접 선택한 텍스트만 연결 대상으로 삼습니다. 앱은 인증서 지문과 일치하는 HTTPS 연결을 사용합니다. 기기 토큰은 Keychain에 저장되고 업무 캐시는 백업에서 제외됩니다. 앱에서 연결을 해제하면 이 기기의 캐시·보류 중인 변경이 지워집니다. 분실한 기기는 Windows에서 접근 권한을 해제할 수 있습니다. 위젯 갱신 시간은 운영체제가 조절하며, 연결이 끊기면 최근 동기화 시각을 표시합니다.
+
+## Mac에서 실행
+
+**CtrlDesk-macOS-preview.zip**은 CI에서 만든 Intel·Apple Silicon 공용 실행 파일입니다. 압축을 풀고 CtrlDesk를 응용 프로그램 폴더에 옮깁니다. 이 프리뷰에는 개발자 ID 공증이 적용되지 않았습니다. 개인 Mac에서 파일의 출처를 확인한 뒤 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**가 필요할 수 있습니다. 회사 관리 기기는 조직 정책을 따릅니다.
+
+프리뷰는 macOS 로그인 키체인과 사용자별 ~/Library/Application Support/CtrlDesk Mac Preview 디렉터리를 사용합니다. 네이티브 바탕화면 위젯은 다음 절의 서명된 **CtrlDesk-macOS** 앱에 포함됩니다. iPhone/iPad용 CI 산출물은 시뮬레이터용이며, 실기기 설치와 TestFlight·스토어 배포에는 개발 팀의 서명이 필요합니다.
+
+## Xcode 빌드
+
+Mac에서 Xcode와 XcodeGen 2.44.1을 설치한 뒤 `apple` 디렉터리에서 실행합니다.
+
+```sh
+swift test
+xcodegen generate --spec project.yml
+open CtrlDesk.xcodeproj
+```
+
+- **CtrlDesk-iOS**와 **CtrlDesk-macOS**는 각각 WidgetKit 확장을 내장합니다. Xcode의 Signing & Capabilities에서 앱과 대응하는 위젯에 같은 개발 팀을 선택하세요. 조직 소유 번들 ID를 사용할 경우 project.yml 및 Config의 그룹 ID도 함께 바꿉니다.
+- iOS 앱과 위젯에는 **group.dev.oderyn.ctrldesk.shared** 앱 그룹을 함께 등록합니다. Mac의 앱 그룹은 팀 ID를 접두사로 씁니다. 두 플랫폼 모두 앱과 해당 위젯의 Keychain Sharing 권한이 일치해야 합니다.
+- **CtrlDesk-Mac-Preview**는 단일 Mac 앱으로 로컬에서 ad-hoc 서명해 실행할 수 있습니다. Apple Actions에서 Swift 테스트, iPhone/iPad·Mac 네이티브 빌드, iPad 시뮬레이터 UI 테스트, Mac 프리뷰 시작을 수행합니다.
+- 테스트는 가상 회의와 할 일, 루프백 TLS 서버를 생성합니다. 같은 입력 재시도, 인증서 변경, 폐기한 자격 증명, 전송 충돌, 계정 변경 중 늦게 도착한 캐시 쓰기를 확인합니다.
+
+듀모니의 공개 설명에서 Windows 도우미와 같은 네트워크의 명시적 연결 방식을 참고했습니다. 달력·할 일 프로토콜과 WidgetKit 화면은 CtrlDesk의 업무 달력 흐름에 맞춰 구현했습니다. [듀모니 App Store](https://apps.apple.com/kr/app/id6809821165) · [Apple WidgetKit](https://developer.apple.com/documentation/widgetkit/creating-a-widget-extension) · [위젯 갱신](https://developer.apple.com/documentation/widgetkit/keeping-a-widget-up-to-date) · [앱 그룹](https://developer.apple.com/documentation/xcode/configuring-app-groups)

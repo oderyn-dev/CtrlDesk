@@ -36,7 +36,7 @@ struct DeskView: View {
             }
             .navigationTitle("업무 달력")
             .toolbar {
-                ToolbarItem { Button { model.connectionSheet = true } label: { Label("PC 연결 · 텍스트",systemImage:"display.2") } }
+                ToolbarItem { Button { model.connectionSheet = true } label: { Label("PC 연결 · 텍스트",systemImage:"display.2") }.accessibilityIdentifier("pc-connection") }
                 ToolbarItem { Button { Task { await model.refresh() } } label: { Label("새로고침",systemImage:"arrow.clockwise") }.disabled(model.busy || model.credential == nil) }
             }
         }
@@ -48,7 +48,7 @@ struct DeskView: View {
             HStack {
                 Text(Days.monthTitle(model.selected)).font(.title2.bold()).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button { model.select(Days.shifted(model.selected,months:-1)) } label: { Image(systemName:"chevron.left") }.accessibilityLabel("이전 달")
+                Button { model.select(Days.shifted(model.selected,months:-1)) } label: { Image(systemName:"chevron.left") }.accessibilityLabel("이전 달").accessibilityIdentifier("previous-month")
                 Button("오늘") { model.select(Days.today()) }
                 Button { model.select(Days.shifted(model.selected,months:1)) } label: { Image(systemName:"chevron.right") }.accessibilityLabel("다음 달")
             }.buttonStyle(.borderless)

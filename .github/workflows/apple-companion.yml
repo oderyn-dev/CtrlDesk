@@ -10,7 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: apple
@@ -33,3 +33,37 @@ jobs:
         run: |
           test -d "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app/PlugIns/CtrlDeskWidget-iOS.appex"
           test -d "$RUNNER_TEMP/mac/Build/Products/Debug/CtrlDesk-macOS.app/Contents/PlugIns/CtrlDeskWidget-macOS.appex"
+      - name: Build and launch universal Mac preview
+        run: |
+          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-Mac-Preview -configuration Release -destination 'generic/platform=macOS' -derivedDataPath "$RUNNER_TEMP/preview" ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGN_IDENTITY=- build
+          app="$RUNNER_TEMP/preview/Build/Products/Release/CtrlDesk.app"
+          /usr/bin/codesign --verify --deep --strict "$app"
+          /usr/bin/lipo -verify_arch arm64 x86_64 "$app/Contents/MacOS/CtrlDesk"
+          mkdir -p "$RUNNER_TEMP/exports"
+          "$app/Contents/MacOS/CtrlDesk" > "$RUNNER_TEMP/preview-launch.log" 2>&1 &
+          app_pid=$!
+          sleep 5
+          kill -0 "$app_pid"
+          kill "$app_pid"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/exports/CtrlDesk-macOS-preview.zip"
+      - name: Upload Mac preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: CtrlDesk-Mac-Preview
+          path: ${{ runner.temp }}/exports/CtrlDesk-macOS-preview.zip
+          if-no-files-found: error
+      - name: Run iPad interface scenarios
+        run: |
+          bash TestSupport/boot-ipad.sh
+          device=$(sed -n 's/^IPAD_UDID=//p' "$GITHUB_ENV" | tail -1)
+          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad-ui.xcresult" CODE_SIGNING_ALLOWED=NO test
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-ui.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens"
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app" "$RUNNER_TEMP/exports/CtrlDesk-iOS-Simulator.zip"
+      - name: Upload iPad screenshots and simulator app
+        uses: actions/upload-artifact@v4
+        with:
+          name: CtrlDesk-iOS-Simulator
+          path: |
+            ${{ runner.temp }}/exports/CtrlDesk-iOS-Simulator.zip
+            ${{ runner.temp }}/exports/ipad-screens/
+          if-no-files-found: error

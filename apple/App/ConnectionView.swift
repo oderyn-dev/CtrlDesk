@@ -1,6 +1,8 @@
 import SwiftUI
 #if os(iOS)
 import UIKit
+import AVFoundation
+import VisionKit
 #else
 import AppKit
 #endif
@@ -10,6 +12,10 @@ struct ConnectionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var removing = false
     @State private var copiedID: String?
+    #if os(iOS)
+    @State private var scanning = false
+    @State private var scannerMessage = ""
+    #endif
     var body: some View {
         ScrollView {
             VStack(alignment:.leading,spacing:16) {
@@ -63,7 +69,13 @@ struct ConnectionView: View {
                     if !model.handoffMessage.isEmpty { Text(model.handoffMessage).font(.caption).foregroundStyle(.secondary) }
                 } else {
                     Text("Windows의 기기 연결에서 링크를 복사하세요. iPhone과 iPad는 카메라로 연결 QR을 스캔해도 됩니다.").foregroundStyle(.secondary)
-                    SecureField("일회용 연결 링크",text:$model.pairingText).textFieldStyle(.roundedBorder)
+                    SecureField("일회용 연결 링크",text:$model.pairingText).textFieldStyle(.roundedBorder).accessibilityIdentifier("pairing-link")
+                    #if os(iOS)
+                    if DataScannerViewController.isSupported {
+                        Button { Task { await scan() } } label: { Label("Windows QR 스캔",systemImage:"qrcode.viewfinder") }
+                    }
+                    if !scannerMessage.isEmpty { Text(scannerMessage).font(.caption).foregroundStyle(.secondary) }
+                    #endif
                     if let link = model.parsedLink {
                         Text("연결할 PC  \(link.endpoint.host) · \(String(link.endpoint.port))").font(.headline)
                         Text("인증서 지문  \(link.endpoint.pin.prefix(12))…\(link.endpoint.pin.suffix(8))").font(.caption.monospaced()).foregroundStyle(.secondary)
@@ -75,13 +87,28 @@ struct ConnectionView: View {
                         let name = UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
                         #endif
                         Task { await model.pair(name:name) }
-                    }.disabled(model.parsedLink == nil || model.busy).buttonStyle(.borderedProminent)
+                    }.disabled(model.parsedLink == nil || model.busy).buttonStyle(.borderedProminent).accessibilityIdentifier("confirm-pc")
                 }
                 if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
             }.frame(maxWidth:.infinity,alignment:.leading).padding(20)
         }
         .frame(idealWidth:480,minHeight:320,idealHeight:520)
         .task { if model.credential != nil { await model.fetchHandoffs() } }
+        #if os(iOS)
+        .sheet(isPresented:$scanning) {
+            NavigationStack {
+                PairScanner { payload in
+                    model.pairingText = payload
+                    scanning = false
+                } failed: {
+                    scannerMessage = "카메라를 열 수 없습니다. Windows의 연결 링크를 붙여넣으세요."
+                    scanning = false
+                }
+                .navigationTitle("Windows QR 스캔")
+                .toolbar { ToolbarItem { Button("닫기") { scanning = false } } }
+            }
+        }
+        #endif
         .confirmationDialog("이 기기에서 연결을 해제할까요?",isPresented:$removing) {
             Button("연결 해제",role:.destructive) { model.disconnect() }
             Button("취소",role:.cancel) {}
@@ -89,4 +116,14 @@ struct ConnectionView: View {
             Text("저장한 일정과 전송 대기 \(model.cache.pending.count)건을 이 기기에서 지웁니다. PC의 기기 연결에서도 접근 권한을 해제할 수 있습니다.")
         }
     }
+    #if os(iOS)
+    @MainActor private func scan() async {
+        scannerMessage = ""
+        if await AVCaptureDevice.requestAccess(for:.video), DataScannerViewController.isAvailable {
+            scanning = true
+        } else {
+            scannerMessage = "카메라 권한을 확인하거나 연결 링크를 붙여넣으세요."
+        }
+    }
+    #endif
 }

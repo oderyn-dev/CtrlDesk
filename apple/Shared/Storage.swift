@@ -4,6 +4,12 @@ import Security
 
 enum Vault {
     private static var lookup: [String:Any] {
+        #if CTRLDESK_PORTABLE && os(macOS)
+        // A Developer ID is optional for the local Mac preview. The login keychain holds its own item.
+        return [kSecClass as String:kSecClassGenericPassword,
+                kSecAttrService as String:"CtrlDesk.MacPreview.PairedPC.v1",
+                kSecAttrAccount as String:"pairedPC"]
+        #else
         var query: [String:Any] = [kSecClass as String:kSecClassGenericPassword,
                                    kSecAttrService as String:"CtrlDesk.PairedPC.v1",
                                    kSecAttrAccount as String:"pairedPC",
@@ -12,6 +18,7 @@ enum Vault {
             query[kSecAttrAccessGroup as String] = group
         }
         return query
+        #endif
     }
     static func read() throws -> Credential? {
         var query = lookup
@@ -30,7 +37,9 @@ enum Vault {
         if status == errSecSuccess { return }
         guard status == errSecItemNotFound else { throw DeskError.storage }
         var item = lookup
+        #if !CTRLDESK_PORTABLE
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        #endif
         item[kSecValueData as String] = value
         guard SecItemAdd(item as CFDictionary,nil) == errSecSuccess else { throw DeskError.storage }
     }
@@ -43,9 +52,15 @@ enum Vault {
 struct CacheDisk {
     let directory: URL
     static func shared() throws -> CacheDisk {
+        #if CTRLDESK_PORTABLE && os(macOS)
+        let base = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,
+                                               appropriateFor:nil,create:true)
+        return CacheDisk(directory:base.appendingPathComponent("CtrlDesk Mac Preview",isDirectory:true))
+        #else
         guard let group = Bundle.main.object(forInfoDictionaryKey:"CtrlDeskAppGroup") as? String,
               let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier:group) else { throw DeskError.storage }
         return CacheDisk(directory:dir.appendingPathComponent("Library/Application Support/CtrlDesk",isDirectory:true))
+        #endif
     }
 
     // The app and widget may run in separate processes. Acquire a new descriptor for each transaction.
