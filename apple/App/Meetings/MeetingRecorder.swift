@@ -41,12 +41,12 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func load() {
         refreshSpeechSupport()
         do { record = try archive.recover(excluding: Self.owner?.active?.id); draft = record.draft }
-        catch { error = "회의 기록을 열 수 없습니다. 기기의 잠금과 저장 공간을 확인하세요." }
+        catch { self.error = "회의 기록을 열 수 없습니다. 기기의 잠금과 저장 공간을 확인하세요." }
     }
     func saveDraft(_ text: String) {
         draft = text
         do { try archive.saveDraft(text); record.draft = text }
-        catch { error = "필기를 저장하지 못했습니다. 기기 저장 공간을 확인하세요." }
+        catch { self.error = "필기를 저장하지 못했습니다. 기기 저장 공간을 확인하세요." }
     }
     func refreshSpeechSupport() {
         let r = SFSpeechRecognizer(locale: Locale(identifier: language))
@@ -58,12 +58,12 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func start() {
         guard active == nil, !requesting else { return }
         if let owner = Self.owner, owner !== self {
-            error = "다른 회의에서 녹음하고 있습니다. 그 녹음을 먼저 중지하세요."
+            self.error = "다른 회의에서 녹음하고 있습니다. 그 녹음을 먼저 중지하세요."
             return
         }
         stopPlayback()
         let id = UUID()
-        Self.owner = self; attempt = id; requesting = true; error = ""; partial = ""
+        Self.owner = self; attempt = id; requesting = true; self.error = ""; partial = ""
         Task {
             let mic = await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
                 AVAudioApplication.requestRecordPermission { continuation.resume(returning: $0) }
@@ -180,7 +180,7 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
             try sink?.close()
             if let clip { record = try archive.finish(clip.id, interrupted: interrupted) }
             if clip != nil { status = interrupted ? "녹음이 중단되어 그 시점까지 저장했습니다." : "녹음을 저장했습니다." }
-        } catch { error = "녹음 저장을 마치지 못했습니다. 회의를 다시 열면 남은 음성을 복구합니다." }
+        } catch { self.error = "녹음 저장을 마치지 못했습니다. 회의를 다시 열면 남은 음성을 복구합니다." }
         sink = nil; active = nil; partial = ""
         if Self.owner === self { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
         cancelAttempt()
@@ -188,7 +188,7 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func play(_ clip: MeetingClip) {
         guard active == nil, !requesting else { return }
         if playing == clip.id { stopPlayback(); return }
-        guard Self.owner == nil else { error = "다른 회의에서 녹음 중입니다."; return }
+        guard Self.owner == nil else { self.error = "다른 회의에서 녹음 중입니다."; return }
         stopPlayback()
         do {
             let session = AVAudioSession.sharedInstance()
@@ -199,7 +199,7 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
             player = audio; playing = clip.id
         } catch {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            error = "저장한 녹음을 재생할 수 없습니다."
+            self.error = "저장한 녹음을 재생할 수 없습니다."
         }
     }
     func stopPlayback() {
@@ -230,13 +230,13 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     func clearSelection(_ id: UUID) {
         do { record = try archive.finishShare(id) }
-        catch { error = "전송 상태를 바꾸지 못했습니다." }
+        catch { self.error = "전송 상태를 바꾸지 못했습니다." }
     }
     func remove(_ clip: MeetingClip) {
         guard active?.id != clip.id else { return }
         if playing == clip.id { stopPlayback() }
-        do { record = try archive.remove(clip.id); error = "" }
-        catch { error = "이 녹음을 삭제하지 못했습니다." }
+        do { record = try archive.remove(clip.id); self.error = "" }
+        catch { self.error = "이 녹음을 삭제하지 못했습니다." }
     }
     func leave() { stop(interrupted: true); stopPlayback() }
 }
