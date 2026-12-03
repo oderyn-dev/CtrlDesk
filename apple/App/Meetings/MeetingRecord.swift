@@ -3,6 +3,7 @@ import Foundation
 
 struct MeetingOccurrence: Identifiable, Hashable {
     let id: String
+    let pc: String
     let title: String
     let day: String
     let time: String
@@ -11,6 +12,7 @@ struct MeetingOccurrence: Identifiable, Hashable {
         // Length prefixes also isolate unrelated calendars that reuse an event ID.
         let value = [pc, event, day].map { "\($0.utf8.count):\($0)" }.joined()
         id = SHA256.hash(data: Data(value.utf8)).map { String(format: "%02x", $0) }.joined()
+        self.pc = pc
         self.title = title
         self.day = day
         self.time = time
@@ -32,8 +34,21 @@ struct MeetingUtterance: Codable, Identifiable, Equatable {
     let text: String
 }
 
+struct MeetingShare: Codable, Equatable, Identifiable {
+    let id: UUID
+    let session: UUID
+    let text: String
+    let firstAttempt: Date
+
+    func canRetry(session: UUID, now: Date = Date()) -> Bool {
+        let elapsed = now.timeIntervalSince(firstAttempt)
+        return self.session == session && elapsed >= 0 && elapsed < 23 * 3_600
+    }
+}
+
 struct MeetingRecord: Codable, Equatable {
     var draft = ""
+    var pendingShare: MeetingShare?
     var clips: [MeetingClip] = []
     var transcript: [MeetingUtterance] = []
 
@@ -189,6 +204,15 @@ struct MeetingArchive {
         }
         if fm.fileExists(atPath: draftFile.path) { result.draft = try String(contentsOf: draftFile, encoding: .utf8) }
         return result
+    }
+    func prepareShare(session: UUID, text: String) throws -> MeetingShare {
+        if let old = try read().pendingShare { return old }
+        let pending = MeetingShare(id: UUID(), session: session, text: text, firstAttempt: Date())
+        try update { $0.pendingShare = pending }
+        return pending
+    }
+    @discardableResult func finishShare(_ id: UUID) throws -> MeetingRecord {
+        try update { if $0.pendingShare?.id == id { $0.pendingShare = nil } }
     }
     func saveDraft(_ text: String) throws {
         try ensureFolder()

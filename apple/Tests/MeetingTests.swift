@@ -45,6 +45,22 @@ final class MeetingTests: XCTestCase {
         XCTAssertTrue(summary.decisions.isEmpty); XCTAssertTrue(summary.actions.isEmpty)
     }
 
+    func testSelectedTextOutboxIsIsolatedPersistentAndRetriedWithTheSameID() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = MeetingArchive(occurrence(), root: root), session = UUID()
+        try store.saveDraft("회의 원문")
+        let first = try store.prepareShare(session: session, text: "선택하여 수정한 글")
+        XCTAssertEqual(try store.prepareShare(session: session, text: "다른 선택"), first)
+        XCTAssertEqual(try store.recover().pendingShare, first)
+        XCTAssertTrue(first.canRetry(session: session)); XCTAssertFalse(first.canRetry(session: UUID()))
+        XCTAssertFalse(first.canRetry(session: session, now: first.firstAttempt.addingTimeInterval(23 * 3_600)))
+        XCTAssertFalse(first.canRetry(session: session, now: first.firstAttempt.addingTimeInterval(-1)))
+        XCTAssertEqual(try store.finishShare(UUID()).pendingShare, first)
+        XCTAssertNil(try store.finishShare(first.id).pendingShare)
+        XCTAssertEqual(try store.read().draft, "회의 원문")
+    }
+
     func testSyntheticAudioUsesRealConverterFilePlaybackRecoveryAndDeletion() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

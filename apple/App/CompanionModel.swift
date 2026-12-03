@@ -257,6 +257,13 @@ final class CompanionModel: ObservableObject {
             handoffs = items
         } catch { handle(error,account:account,handoff:true) }
     }
+    // Meeting excerpts have their own persisted delivery ID. The connection sheet's draft stays independent.
+    func sendSelectedText(_ text: String, id: UUID, session: UUID, pc: String) async throws {
+        guard let account = credential, account.session == session, account.endpoint.pin == pc else { throw DeskError.staleEndpoint }
+        try await DeviceAPI(account).send(text: text, id: id.uuidString.lowercased())
+        guard credential?.session == session else { throw DeskError.staleEndpoint }
+    }
+
     func sendText(automatic: Bool = false) async {
         guard let account = credential, var pending = draft, pending.session == account.session,
               DeskHandoff.validText(pending.text), !sendingText else { return }

@@ -109,6 +109,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self.packet(409, {})
             to_pc[body["id"]] = {"id": body["id"], "text": body["text"],
                                   "createdUtc": datetime.now(timezone.utc).isoformat()}
+            if role == "ordinary" and "--ipad" in sys.argv:
+                with (root / "ordinary-receipts.jsonl").open("a", encoding="utf-8") as output:
+                    output.write(json.dumps({"id": body["id"], "text": body["text"]}) + "\n")
+                if body["text"] == "Retained pending QA":
+                    return self.packet(503, {})
             if role == "before":
                 # The PC applied it; the handset did not receive a successful acknowledgement.
                 return self.packet(503, {})

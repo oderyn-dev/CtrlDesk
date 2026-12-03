@@ -3,6 +3,7 @@ import AVFoundation
 import Foundation
 import Speech
 import SwiftUI
+import UIKit
 
 @MainActor
 final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
@@ -31,6 +32,7 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var sink: MeetingAudioSink?
     private var player: AVAudioPlayer?
     private var observers: [NSObjectProtocol] = []
+    private var originalIdleTimer: Bool?
 
     init(occurrence: MeetingOccurrence, root: URL? = nil) {
         archive = MeetingArchive(occurrence, root: root)
@@ -120,6 +122,8 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
             }
         })
         self.sink = sink
+        originalIdleTimer = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = true
         beginObserving()
         return sink
     }
@@ -167,6 +171,10 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
             if sink != nil { engine.inputNode.removeTap(onBus: 0) }
         }
         engine = nil
+        if let originalIdleTimer {
+            UIApplication.shared.isIdleTimerDisabled = originalIdleTimer
+            self.originalIdleTimer = nil
+        }
         let clip = active
         do {
             try sink?.close()
@@ -201,6 +209,28 @@ final class MeetingRecorder: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in if self.player === player { self.stopPlayback() } }
+    }
+    func sendSelection(_ text: String, retry: UUID?, pc: String, session: UUID, model: CompanionModel) async throws {
+        guard DeskHandoff.validText(text) else { throw DeskError.invalidInput }
+        guard model.credential?.endpoint.pin == pc, model.credential?.session == session else { throw DeskError.staleEndpoint }
+        let pending: MeetingShare
+        if let saved = try archive.read().pendingShare {
+            guard retry == saved.id, saved.text == text else { throw DeskError.conflict }
+            pending = saved
+        } else {
+            guard retry == nil else { throw DeskError.conflict }
+            pending = try archive.prepareShare(session: session, text: text)
+        }
+        record = try archive.read()
+        guard pending.text == text else { throw DeskError.conflict }
+        guard pending.canRetry(session: session) else { throw DeskError.retryExpired }
+        try await model.sendSelectedText(pending.text, id: pending.id, session: session, pc: pc)
+        record = try archive.finishShare(pending.id)
+    }
+
+    func clearSelection(_ id: UUID) {
+        do { record = try archive.finishShare(id) }
+        catch { error = "전송 상태를 바꾸지 못했습니다." }
     }
     func remove(_ clip: MeetingClip) {
         guard active?.id != clip.id else { return }

@@ -1,6 +1,7 @@
 import AVFoundation
 import Speech
 import XCTest
+import UIKit
 @testable import CtrlDesk_iOS
 
 @MainActor
@@ -24,15 +25,20 @@ final class MeetingRecordingTests: XCTestCase {
     func testSyntheticKoreanVoiceRecordsPlaysInterruptsRecoversAndDeletes() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
+        let idle = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = false
+        defer { UIApplication.shared.isIdleTimerDisabled = idle }
         let recorder = makeRecorder(root), sample = try spokenFixture()
         recorder.load(); recorder.saveDraft("합성 회의 필기")
         let sink = try recorder.openInput(format: sample.processingFormat, recognizer: nil)
         let clip = try XCTUnwrap(recorder.active)
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled)
         try await feed(sample, sink: sink)
         NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(),
                                         userInfo: [AVAudioSessionInterruptionTypeKey: NSNumber(value: AVAudioSession.InterruptionType.began.rawValue)])
         for _ in 0..<40 where recorder.active != nil { try await Task.sleep(for: .milliseconds(30)) }
         XCTAssertNil(recorder.active)
+        XCTAssertFalse(UIApplication.shared.isIdleTimerDisabled)
         let restored = makeRecorder(root); restored.load()
         XCTAssertEqual(restored.draft, "합성 회의 필기")
         let completed = try XCTUnwrap(restored.record.clips.first)
@@ -51,6 +57,9 @@ final class MeetingRecordingTests: XCTestCase {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let recorder = makeRecorder(root), sample = try spokenFixture()
+        let idle = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = idle }
         let sink = try recorder.openInput(format: sample.processingFormat, recognizer: nil)
         let clip = try XCTUnwrap(recorder.active).id
         try await feed(sample, sink: sink)
@@ -65,7 +74,8 @@ final class MeetingRecordingTests: XCTestCase {
         XCTAssertEqual(recorder.summary.decisions, ["B안으로 결정했습니다."])
         XCTAssertEqual(recorder.summary.actions, ["내일까지 도면을 보내겠습니다."])
         XCTAssertTrue(recorder.partial.isEmpty)
-        recorder.stop()
+        recorder.leave()
+        XCTAssertTrue(UIApplication.shared.isIdleTimerDisabled, "Closing the sheet must restore the preexisting idle timer setting.")
         let late = MeetingUtterance(id: UUID(), clip: clip, offset: 4, text: "현장 설계 기준이 변경되었습니다.")
         MeetingRecorder.receive(.final(late), clip: clip, archive: recorder.archive, screen: nil)
         let reopened = makeRecorder(root); reopened.load()

@@ -91,7 +91,7 @@ struct DeskView: View {
         .sheet(isPresented:$entrySheet) { EntryView(model:model) }
         #if os(iOS)
         .sheet(isPresented:$cardsOpen) { BusinessCardsView() }
-        .sheet(item: $meetingRecord) { MeetingMinutesView($0) }
+        .sheet(item: $meetingRecord) { MeetingMinutesView($0, model: model) }
         #endif
         .confirmationDialog("작성 중인 메모에 회의 제목을 추가할까요?",
                             isPresented:Binding(get:{ meetingTitle != nil }, set:{ if !$0 { meetingTitle = nil } }),

@@ -151,8 +151,14 @@ jobs:
           if expected - captures:
               sys.exit(f"Missing iPad workflow screenshots: {sorted(expected - captures)}")
           PY
-          test -s "$fixture/sent.txt" && test "$(cat "$fixture/sent.txt")" = "CtrlDesk iPad fixture memo" || { echo "Missing or incorrect PC receipt."; exit 1; }
-          echo "Verified the exact text received by the simulated PC."
+          python3 - "$fixture/ordinary-receipts.jsonl" <<'PY'
+          from collections import Counter
+          import json, pathlib, sys
+          receipts = [json.loads(line) for line in pathlib.Path(sys.argv[1]).read_text().splitlines()]
+          assert len({r["id"] for r in receipts}) == 3
+          assert Counter(r["text"] for r in receipts) == Counter(["CtrlDesk iPad fixture memo", "Retained pending QA", "Review QA note - shared"])
+          print("Exact selected meeting text delivered once; canceled edit was never sent.")
+          PY
           python3 - "$fixture" <<'PY'
           import json,pathlib,sys
           root = pathlib.Path(sys.argv[1])

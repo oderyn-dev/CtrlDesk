@@ -102,7 +102,7 @@ struct ConnectionView: View {
                         Task { await model.pair(name:name) }
                     }.disabled(model.parsedLink == nil || model.busy).buttonStyle(.borderedProminent).accessibilityIdentifier("confirm-pc")
                 }
-                if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
+                if !model.changingAddress && !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
             }.frame(maxWidth:.infinity,alignment:.leading).padding(20)
         }
         .frame(idealWidth:480,minHeight:320,idealHeight:520)

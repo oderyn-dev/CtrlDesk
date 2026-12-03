@@ -4,6 +4,10 @@ import SwiftUI
 @MainActor
 struct MeetingMinutesView: View {
     let occurrence: MeetingOccurrence
+    @ObservedObject var model: CompanionModel
+    @State private var excerpt: MeetingExcerpt?
+    @State private var deliveryMessage = ""
+    @State private var clearDelivery = false
     @StateObject private var recorder: MeetingRecorder
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
@@ -11,7 +15,8 @@ struct MeetingMinutesView: View {
     @State private var showTranscript = false
     @FocusState private var editing: Bool
 
-    init(_ occurrence: MeetingOccurrence) {
+    init(_ occurrence: MeetingOccurrence, model: CompanionModel) {
+        self.model = model
         self.occurrence = occurrence
         _recorder = StateObject(wrappedValue: MeetingRecorder(occurrence: occurrence))
     }
@@ -59,7 +64,19 @@ struct MeetingMinutesView: View {
                 Section("직접 필기") {
                     TextEditor(text: Binding(get: { recorder.draft }, set: recorder.saveDraft))
                         .frame(minHeight: 78).focused($editing).accessibilityLabel("직접 필기").accessibilityIdentifier("meeting-draft")
+                    if !recorder.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button { selectExcerpt(recorder.draft) } label: { Label("필기에서 PC로 보낼 글 선택", systemImage: "paperplane") }
+                            .accessibilityIdentifier("meeting-share-draft")
+                    }
                 }
+                if let old = recorder.record.pendingShare {
+                    Section("회의 글 전송 확인") {
+                        Text(old.text).lineLimit(2)
+                        Button("전송 상태 확인·다시 보내기") { selectExcerpt(old.text) }
+                        Button("이 전송 대기 지우기", role: .destructive) { clearDelivery = true }
+                    }
+                }
+                if !deliveryMessage.isEmpty { Text(deliveryMessage).font(.footnote).foregroundStyle(.secondary) }
                 if !recorder.record.transcript.isEmpty || recorder.active != nil {
                     let notes = recorder.summary
                     Section {
@@ -117,20 +134,105 @@ struct MeetingMinutesView: View {
                 Button("취소", role: .cancel) { deleting = nil }
             } message: { _ in Text("직접 쓴 필기는 보관합니다.") }
         }
+        .sheet(item: $excerpt) { item in
+            MeetingExcerptView(excerpt: item, pc: occurrence.pc, recorder: recorder, model: model) {
+                deliveryMessage = "선택한 글을 PC로 보냈습니다."
+                excerpt = nil
+            }
+        }
+        .alert("회의 글 전송 대기를 지울까요?", isPresented: $clearDelivery) {
+            Button("지우기", role: .destructive) { if let pending = recorder.record.pendingShare { recorder.clearSelection(pending.id) } }
+            Button("취소", role: .cancel) {}
+        } message: { Text("PC에서 수신 여부를 확인하세요. 회의 원문과 녹음은 보관합니다.") }
         .onAppear { recorder.load() }
-        .onDisappear { recorder.leave() }
+        .onDisappear { if excerpt == nil { recorder.leave() } }
         .onChange(of: phase) { _, next in
             if next == .background { recorder.leave() }
             else if next == .active { recorder.refreshSpeechSupport() }
         }
     }
+    private func selectExcerpt(_ text: String) {
+        guard let account = model.credential, account.endpoint.pin == occurrence.pc else {
+            deliveryMessage = "이 회의의 Windows PC로 다시 연결하세요."; return
+        }
+        editing = false
+        if let old = recorder.record.pendingShare {
+            if old.text != text { deliveryMessage = "지난 회의 글의 전송 상태를 먼저 확인하세요."; return }
+            excerpt = MeetingExcerpt(text: old.text, session: old.session, delivery: old.id)
+        } else { excerpt = MeetingExcerpt(text: text, session: account.session, delivery: nil) }
+    }
     @ViewBuilder private func candidates(_ label: String, _ values: [String]) -> some View {
         if !values.isEmpty {
             VStack(alignment: .leading, spacing: 5) {
                 Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(values, id: \.self) { Text($0).textSelection(.enabled) }
+                ForEach(values, id: \.self) { value in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(value).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        Button { selectExcerpt(value) } label: { Image(systemName: "paperplane") }
+                            .buttonStyle(.borderless).accessibilityLabel("\(label) 문장을 PC로 보내기")
+                    }
+                }
             }
         }
+    }
+}
+
+private struct MeetingExcerpt: Identifiable {
+    let id = UUID()
+    let text: String
+    let session: UUID
+    let delivery: UUID?
+}
+
+@MainActor
+private struct MeetingExcerptView: View {
+    let excerpt: MeetingExcerpt
+    let pc: String
+    @ObservedObject var recorder: MeetingRecorder
+    @ObservedObject var model: CompanionModel
+    let sent: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @State private var sending = false
+    @State private var attempted = false
+    @State private var notice = ""
+
+    init(excerpt: MeetingExcerpt, pc: String, recorder: MeetingRecorder, model: CompanionModel, sent: @escaping () -> Void) {
+        self.excerpt = excerpt; self.pc = pc; self.recorder = recorder; self.model = model; self.sent = sent
+        _text = State(initialValue: excerpt.text)
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    if let existing = recorder.record.pendingShare {
+                        Text(existing.text).textSelection(.enabled)
+                        Text("PC 수신을 확인하지 못한 글입니다. 같은 전송 번호로 다시 확인합니다.").font(.footnote).foregroundStyle(.secondary)
+                    } else {
+                        TextEditor(text: $text).frame(minHeight: 128)
+                            .accessibilityLabel("PC로 보낼 글").accessibilityIdentifier("meeting-excerpt")
+                    }
+                    Text("\(text.utf16.count)/4000").font(.caption).foregroundStyle(.secondary)
+                }
+                if !notice.isEmpty { Text(notice).font(.footnote).foregroundStyle(.secondary) }
+            }
+            .navigationTitle("PC로 보낼 글").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("취소") { dismiss() }.disabled(sending).accessibilityIdentifier("cancel-meeting-share") }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(sending ? "보내는 중…" : "확인하고 보내기") {
+                        guard !sending else { return }
+                        let retry = excerpt.delivery ?? (attempted ? recorder.record.pendingShare?.id : nil)
+                        sending = true; attempted = true
+                        Task {
+                            defer { sending = false }
+                            do { try await recorder.sendSelection(text, retry: retry, pc: pc, session: excerpt.session, model: model); sent() }
+                            catch { notice = error.localizedDescription }
+                        }
+                    }.disabled(sending || !DeskHandoff.validText(text)).accessibilityIdentifier("send-meeting-share")
+                }
+            }
+        }.presentationDetents([.medium,.large]).interactiveDismissDisabled(sending)
     }
 }
 #endif
