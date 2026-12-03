@@ -123,18 +123,25 @@ jobs:
           xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
           xcodebuild "${common[@]}" "-only-testing:CtrlDesk-AppUITests/CardUITests" -resultBundlePath "$RUNNER_TEMP/ipad-cards.xcresult" test-without-building || ui_status=$?
           xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
+          xcrun simctl privacy "$device" revoke microphone dev.oderyn.ctrldesk.companion
+          xcrun simctl privacy "$device" grant speech-recognition dev.oderyn.ctrldesk.companion || echo "Local speech consent is unavailable on this simulator"
+          xcodebuild "${common[@]}" "-only-testing:CtrlDesk-MeetingTests" -resultBundlePath "$RUNNER_TEMP/ipad-audio.xcresult" test-without-building || ui_status=$?
+          xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
+          xcodebuild "${common[@]}" "-only-testing:CtrlDesk-AppUITests/MeetingUITests" -resultBundlePath "$RUNNER_TEMP/ipad-meeting.xcresult" test-without-building || ui_status=$?
+          xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
           # A system-initiated launch has its own XCTest automation session and process assertion.
           xcodebuild "${common[@]}" "-only-testing:$target/testColdSystemURLReviewsThePCBeforePairing" -resultBundlePath "$RUNNER_TEMP/ipad-link.xcresult" test-without-building || ui_status=$?
           xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
-          mkdir -p "$RUNNER_TEMP/exports/ipad-screens/"{forms,system-link,address-change,cards}
+          mkdir -p "$RUNNER_TEMP/exports/ipad-screens/"{forms,system-link,address-change,cards,meeting}
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-forms.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/forms"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-meeting.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/meeting"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-cards.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/cards"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-move.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/address-change"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-link.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/system-link"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app" "$RUNNER_TEMP/exports/CtrlDesk-iOS-Simulator.zip"
           python3 - "$RUNNER_TEMP/exports/ipad-screens" <<'PY'
           import json, pathlib, sys
-          expected = {"01-iPad-calendar", "02-iPad-pairing", "03-iPad-paired-calendar", "04-iPad-system-link", "05-iPad-address-change", "06-iPad-card-review"}
+          expected = {"01-iPad-calendar", "02-iPad-pairing", "03-iPad-paired-calendar", "04-iPad-system-link", "05-iPad-address-change", "06-iPad-card-review", "07-iPad-meeting-note"}
           captures = set()
           for manifest in pathlib.Path(sys.argv[1]).glob("*/manifest.json"):
               for test in json.loads(manifest.read_text()):
@@ -181,6 +188,8 @@ jobs:
           path: |
             ${{ runner.temp }}/ipad-forms.xcresult
             ${{ runner.temp }}/ipad-move.xcresult
+            ${{ runner.temp }}/ipad-audio.xcresult
+            ${{ runner.temp }}/ipad-meeting.xcresult
             ${{ runner.temp }}/ipad-cards.xcresult
             ${{ runner.temp }}/ipad-link.xcresult
           retention-days: 5

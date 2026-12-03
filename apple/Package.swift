@@ -7,6 +7,7 @@ let package = Package(
     targets: [
         .target(name: "CtrlDeskCore", path: "Shared"),
         .target(name: "CtrlDeskCards", path: "App/Cards", exclude: ["BusinessCardViews.swift"]),
-        .testTarget(name: "CtrlDeskCoreTests", dependencies: ["CtrlDeskCore", "CtrlDeskCards"], path: "Tests")
+        .target(name: "CtrlDeskMeetings", path: "App/Meetings", exclude: ["MeetingMinutesView.swift", "MeetingRecorder.swift"]),
+        .testTarget(name: "CtrlDeskCoreTests", dependencies: ["CtrlDeskCore", "CtrlDeskCards", "CtrlDeskMeetings"], path: "Tests")
     ]
 )

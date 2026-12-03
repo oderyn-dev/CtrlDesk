@@ -51,6 +51,18 @@ targets:
     dependencies:
       - target: CtrlDeskWidget-iOS
         embed: true
+  CtrlDesk-MeetingTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [SimulatorTests]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.oderyn.ctrldesk.companion.meetingtests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/CtrlDesk-iOS.app/CtrlDesk-iOS"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+    dependencies:
+      - target: CtrlDesk-iOS
   CtrlDesk-AppUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -97,7 +109,7 @@ schemes:
       targets:
         CtrlDesk-iOS: all
     test:
-      targets: [CtrlDesk-AppUITests]
+      targets: [CtrlDesk-AppUITests, CtrlDesk-MeetingTests]
   CtrlDesk-macOS:
     build:
       targets:

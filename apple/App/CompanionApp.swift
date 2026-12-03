@@ -58,6 +58,7 @@ struct DeskView: View {
     @State private var entrySheet = false
     @State private var meetingTitle: String?
     #if os(iOS)
+    @State private var meetingRecord: MeetingOccurrence?
     @State private var cardsOpen = false
     #endif
     private let columns = Array(repeating:GridItem(.flexible(),spacing:1),count:7)
@@ -90,6 +91,7 @@ struct DeskView: View {
         .sheet(isPresented:$entrySheet) { EntryView(model:model) }
         #if os(iOS)
         .sheet(isPresented:$cardsOpen) { BusinessCardsView() }
+        .sheet(item: $meetingRecord) { MeetingMinutesView($0) }
         #endif
         .confirmationDialog("작성 중인 메모에 회의 제목을 추가할까요?",
                             isPresented:Binding(get:{ meetingTitle != nil }, set:{ if !$0 { meetingTitle = nil } }),
@@ -163,7 +165,20 @@ struct DeskView: View {
                 ForEach(events) { event in
                     HStack(alignment:.top,spacing:9) {
                         Text(event.clock).font(.caption.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth:32,alignment:.leading)
+                        #if os(iOS)
+                        if event.kind == "meeting", let pc = model.credential?.endpoint.pin {
+                            Button {
+                                meetingRecord = MeetingOccurrence(pc: pc, event: event.id, title: event.title, day: event.day, time: event.clock)
+                            } label: {
+                                HStack {
+                                    Text(event.title).frame(maxWidth: .infinity, alignment: .leading)
+                                    Image(systemName: "waveform.and.mic").font(.subheadline).foregroundStyle(.secondary)
+                                }.contentShape(Rectangle())
+                            }.buttonStyle(.plain).accessibilityIdentifier("open-meeting-record").accessibilityHint("회의 녹음과 필기 열기")
+                        } else { Text(event.title).frame(maxWidth: .infinity, alignment: .leading) }
+                        #else
                         Text(event.title).frame(maxWidth:.infinity,alignment:.leading)
+                        #endif
                         if event.kind == "meeting" {
                             Button {
                                 if model.outgoing.isEmpty { model.outgoing = event.title; model.connectionSheet = true }

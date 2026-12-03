@@ -15,6 +15,8 @@
     <key>CtrlDeskKeychainGroup</key><string>$(AppIdentifierPrefix)dev.oderyn.ctrldesk.sync</string>
     <key>NSLocalNetworkUsageDescription</key><string>같은 네트워크에서 연결한 Windows PC와 일정, 할 일, 선택한 텍스트를 주고받습니다.</string>
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+    <key>NSMicrophoneUsageDescription</key><string>회의에서 녹음 시작을 누르면 목소리를 이 기기에 저장합니다.</string>
+    <key>NSSpeechRecognitionUsageDescription</key><string>선택한 회의 음성을 기기 내에서 전사하고 결정 및 후속 작업 후보를 표시합니다.</string>
     <key>NSCameraUsageDescription</key><string>Windows 기기 연결 QR을 스캔하거나 사용자가 선택한 명함을 촬영합니다.</string>
     <key>CFBundleURLTypes</key><array><dict>
         <key>CFBundleTypeRole</key><string>Viewer</string>
