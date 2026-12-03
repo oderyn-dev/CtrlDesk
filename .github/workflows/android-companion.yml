@@ -20,6 +20,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle
+            android/app/build.gradle
+            android/gradle/wrapper/gradle-wrapper.properties
       - name: Install Android SDK packages
         run: |
           sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
@@ -32,7 +37,7 @@ jobs:
           echo "$sdk/platform-tools" >> "$GITHUB_PATH"
           JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}" "$tools_dir/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' emulator 'platform-tools' 'system-images;android-30;default;x86_64'
       - name: Build APKs and run local checks
-        run: bash gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+        run: bash gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Run widget, offline and device-link checks on Android
         run: |
           set -euo pipefail
