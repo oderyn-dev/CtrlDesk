@@ -24,31 +24,53 @@ namespace WorkCalendar
                 }
             return fallback;
         }
-        // A one-line appointment can have a start time only. Treat it as a point in time.
-        internal static string[] Overlaps(IEnumerable<CalendarEntry> entries, DateTime day)
+        internal static bool CanConflict(CalendarEntry entry)
+        {
+            return entry != null && !entry.AllDay && !entry.IsTask && !entry.WeekOnly && !entry.ShowAsFree &&
+                !entry.IsCrewSummary && String.IsNullOrWhiteSpace(entry.Worker) &&
+                !(entry.IsLocal && entry.Category == WorkCategory.Note);
+        }
+
+        private sealed class ConflictPeriod
+        {
+            internal DateTime Start;
+            internal DateTime End;
+        }
+
+        internal static string[] Overlaps(IEnumerable<CalendarEntry> entries, DateTime day, CalendarAudience view = CalendarAudience.All)
         {
             var start = day.Date;
             var end = start.AddDays(1);
-            var timed = entries.Where(e => e.OccursOn(day) && !e.AllDay && !e.IsTask && !e.ShowAsFree &&
-                !e.WeekOnly && String.IsNullOrWhiteSpace(e.Worker)).OrderBy(e => e.Start).ToArray();
-            var labels = new SortedSet<string>(StringComparer.Ordinal);
-            for (int i = 0; i < timed.Length; i++)
+            var active = new List<CalendarEntry>();
+            var periods = new List<ConflictPeriod>();
+            var timed = entries.Where(e => CanConflict(e) && e.OccursOn(day)).OrderBy(e => e.Start);
+            foreach (var entry in timed)
             {
-                var a = timed[i];
-                for (int j = i + 1; j < timed.Length; j++)
+                // A meeting ending at this instant leaves time for the next one. Two start-only
+                // appointments at the same instant still conflict.
+                active.RemoveAll(other => other.Start < entry.Start && other.End <= entry.Start);
+                var from = entry.Start < start ? start : entry.Start;
+                var until = entry.End < entry.Start ? entry.Start : entry.End;
+                if (until > end) until = end;
+                var inView = Includes(view, entry.Activity);
+                DateTime? sharedUntil = null;
+                foreach (var other in active)
                 {
-                    var b = timed[j];
-                    if (b.Start > a.End) break;
-                    if (!Personal(a.Activity) && !Personal(b.Activity)) continue;
-                    if (b.Start == a.End && b.Start != a.Start) continue;
-                    var from = b.Start < start ? start : b.Start;
-                    var to = a.End < b.End ? a.End : b.End;
-                    if (to > end) to = end;
-                    if (to < from || from >= end) continue;
-                    labels.Add(from.ToString("HH:mm") + (from == to ? "" : "–" + (to == end ? "24:00" : to.ToString("HH:mm"))));
+                    if (!inView && !Includes(view, other.Activity)) continue;
+                    if (!String.IsNullOrEmpty(entry.Id) && entry.Id == other.Id && entry.Start == other.Start) continue;
+                    var otherEnd = other.End < other.Start ? other.Start : other.End;
+                    var sharedEnd = otherEnd < until ? otherEnd : until;
+                    if (!sharedUntil.HasValue || sharedEnd > sharedUntil.Value) sharedUntil = sharedEnd;
                 }
+                active.Add(entry);
+                if (!sharedUntil.HasValue || sharedUntil.Value < from) continue;
+                var previous = periods.LastOrDefault();
+                if (previous == null || previous.End < from)
+                    periods.Add(new ConflictPeriod { Start = from, End = sharedUntil.Value });
+                else if (sharedUntil.Value > previous.End)
+                    previous.End = sharedUntil.Value;
             }
-            return labels.ToArray();
+            return periods.Select(p => CalendarEntry.TimeRangeOn(day, p.Start, p.End)).ToArray();
         }
         internal static CalendarEntry ForView(CalendarEntry entry, CalendarAudience view)
         {

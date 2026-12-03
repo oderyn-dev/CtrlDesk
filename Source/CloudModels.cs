@@ -48,6 +48,15 @@ namespace WorkCalendar
             if (AllDay) return "종일";
             return Start.Date == day.Date ? Start.ToString("HH:mm", CultureInfo.InvariantCulture) : "계속";
         }
+
+        internal static string TimeRangeOn(DateTime day, DateTime start, DateTime end)
+        {
+            var date = day.Date;
+            var from = start < date ? date : start;
+            var time = from.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (end <= from) return time;
+            return time + "–" + (end >= date.AddDays(1) ? "24:00" : end.ToString("HH:mm", CultureInfo.InvariantCulture));
+        }
     }
 
     internal sealed class TodoEntry

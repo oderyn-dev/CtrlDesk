@@ -90,6 +90,7 @@ namespace WorkCalendar
             }, () => planner.CanUndo);
             calendar.InlineSearch = SearchRail;
             calendar.DaySelected = SelectCalendarDay;
+            calendar.ConflictTimesOn = ConflictTimesOn;
             calendar.AssignTask = AssignTask;
             calendar.ReturnToOverview = ShowOverview;
             Grid.SetColumn(calendar, 1);
@@ -268,6 +269,11 @@ namespace WorkCalendar
             railBody.Content = pane;
         }
 
+        private string[] ConflictTimesOn(DateTime day)
+        {
+            return CalendarVisibility.Overlaps(planner.Events.Concat(cloud.Events), day, preferences.Size.Audience);
+        }
+
         private void ShowDayDetails(DateTime day)
         {
             if (findRequest != null) findRequest.Cancel();
@@ -276,7 +282,7 @@ namespace WorkCalendar
             panel.Children.Add(Ui.Button("‹ 내 할 일과 회의", delegate { ShowOverview(); }, null, Ui.Accent));
             panel.Children.Add(Ui.Text(day.ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR")), 16, Ui.Ink, true));
             var entries = calendar.EntriesOn(day);
-            var conflicts = CalendarVisibility.Overlaps(planner.Events.Concat(cloud.Events), day);
+            var conflicts = ConflictTimesOn(day);
             foreach (var interval in conflicts)
                 panel.Children.Add(Ui.Text(interval + "  ·  일정 겹침", 12, Ui.NextWeekAccent, true));
             if (entries.Length == 0) panel.Children.Add(Ui.Text("등록된 일정 없음", 12, Ui.Dim));
@@ -284,7 +290,8 @@ namespace WorkCalendar
             {
                 var current = entry;
                 var item = Ui.Button("", delegate { if(!current.IsBusyPlaceholder) OpenEvent(current); });
-                var title = Ui.Text((entry.AllDay ? "" : entry.TimeOn(day)+"  ") + entry.Title, 13, Ui.Ink);
+                var time = entry.AllDay ? "" : CalendarEntry.TimeRangeOn(day, entry.Start, entry.End) + "  ";
+                var title = Ui.Text(time + entry.Title, 13, Ui.Ink);
                 title.TextWrapping=TextWrapping.Wrap; item.Content=title; item.HorizontalContentAlignment=HorizontalAlignment.Left;
                 panel.Children.Add(item);
             }

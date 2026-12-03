@@ -64,6 +64,7 @@ namespace WorkCalendar
         private DateTime month;
         private int rowCapacity = 3;
         private int eventTextSize;
+        internal Func<DateTime, string[]> ConflictTimesOn;
         private double DayBarHeight { get { return Math.Max(29, eventTextSize + 17); } }
         private double EventHeight { get { return eventTextSize + 10; } }
         internal DateTime SelectedDay { get; private set; }
@@ -696,7 +697,24 @@ namespace WorkCalendar
             };
             if (day == today) AutomationProperties.SetHelpText(cell, "오늘");
             FrameworkElement dateLabel = badge;
-            if (monthStart) dateLabel = new Viewbox { Child = badge, StretchDirection = StretchDirection.DownOnly,
+            if (ConflictTimesOn != null && items.Any(e => !e.IsBusyPlaceholder && CalendarVisibility.CanConflict(e)))
+            {
+                var times = ConflictTimesOn(day);
+                if (times.Length > 0)
+                {
+                    var hint = "일정 겹침 · " + String.Join(", ", times);
+                    var marker = Ui.Text("겹침", 11, Ui.NextWeekAccent, true);
+                    marker.Margin = new Thickness(3, 0, 3, 0);
+                    marker.ToolTip = hint;
+                    AutomationProperties.SetName(marker, hint);
+                    AutomationProperties.SetHelpText(cell, day == today ? "오늘 · " + hint : hint);
+                    var labels = new StackPanel { Orientation = Orientation.Horizontal };
+                    labels.Children.Add(badge);
+                    labels.Children.Add(marker);
+                    dateLabel = labels;
+                }
+            }
+            if (monthStart) dateLabel = new Viewbox { Child = dateLabel, StretchDirection = StretchDirection.DownOnly,
                 HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center };
             DockPanel.SetDock(dateLabel, Dock.Left);
             dayBar.Children.Insert(0, dateLabel);

@@ -59,6 +59,8 @@ internal static class FieldLifeChecks
                 Questions(root, store);
                 DesktopCalendar(root, prefs, store, cloud);
                 SearchAndReminders(root, cloud);
+                ConflictBoundaries();
+                GoogleAvailability();
             }
             app.Shutdown();
             Console.WriteLine(count + " field and life checks passed");
@@ -343,9 +345,92 @@ internal static class FieldLifeChecks
             Check(cached.Cached(bac).Hours.Length == 6 && cached.Cached(seoul) == null, "reopen offline with a city-specific cache");
     }
 
+    private static void ConflictBoundaries()
+    {
+        var day = new DateTime(2026, 12, 8);
+        var a = new CalendarEntry { Id = "customer", Start = day.AddHours(9), End = day.AddHours(10.5) };
+        var b = new CalendarEntry { Id = "review", Start = day.AddHours(10), End = day.AddHours(11.5) };
+        var c = new CalendarEntry { Id = "call", Start = day.AddHours(10.25), End = day.AddHours(11) };
+        Check(CalendarVisibility.Overlaps(new[] { c, a, b }, day).SequenceEqual(new[] { "10:00–11:00" }),
+            "three overlapping meetings make one continuous conflict, regardless of input order");
+        Check(CalendarVisibility.Overlaps(new[] { a, b }, day, CalendarAudience.Life).Length == 0,
+            "two work meetings do not disclose their overlap in life view");
+        a.Activity = b.Activity = DesignActivity.Family;
+        Check(CalendarVisibility.Overlaps(new[] { a, b }, day, CalendarAudience.Work).Length == 0 &&
+            CalendarVisibility.Overlaps(new[] { a, b }, day, CalendarAudience.Life).Length == 1,
+            "two private bookings appear as a conflict only in household or combined views");
+        b.Activity = DesignActivity.General;
+        Check(CalendarVisibility.Overlaps(new[] { a, b }, day, CalendarAudience.Life).SequenceEqual(new[] { "10:00–10:30" }) &&
+            CalendarVisibility.Overlaps(new[] { a, b }, day, CalendarAudience.Work).SequenceEqual(new[] { "10:00–10:30" }),
+            "a household and work conflict shares only its time in either view");
+        var excluded = new[] {
+            new CalendarEntry { Worker = "가상 배정자" }, new CalendarEntry { IsLocal = true, Category = WorkCategory.Note },
+            new CalendarEntry { AllDay = true }, new CalendarEntry { IsTask = true }, new CalendarEntry { ShowAsFree = true }
+        };
+        foreach (var item in excluded) { item.Start = a.Start; item.End = a.End; }
+        Check(CalendarVisibility.Overlaps(excluded.Concat(new[] { a, a }), day).Length == 0,
+            "crew jobs, notes, all-day entries, task dates, free events and the same event twice do not generate false conflicts");
+        a.Start = b.Start = day.AddHours(15); a.End = a.Start; b.End = b.Start;
+        Check(CalendarVisibility.Overlaps(new[] { a, b }, day).SequenceEqual(new[] { "15:00" }),
+            "two start-only bookings report the instant without inventing a duration");
+        a.Start = day.AddHours(23); a.End = day.AddDays(1).AddHours(1);
+        b.Start = day.AddHours(23.5); b.End = day.AddDays(1).AddMinutes(15);
+        Check(CalendarVisibility.Overlaps(new[] { a, b }, day).SequenceEqual(new[] { "23:30–24:00" }) &&
+            CalendarVisibility.Overlaps(new[] { a, b }, day.AddDays(1)).SequenceEqual(new[] { "00:00–00:15" }),
+            "an overnight overlap is clipped to the correct date on both days");
+    }
+
+    private static void GoogleAvailability()
+    {
+        var day = new DateTime(2026, 12, 8);
+        var start = new { dateTime = new DateTimeOffset(day.AddHours(9)).ToString("o", CultureInfo.InvariantCulture) };
+        var end = new { dateTime = new DateTimeOffset(day.AddHours(10)).ToString("o", CultureInfo.InvariantCulture) };
+        var events = new object[] {
+            new { id = "free", summary = "참고용 공지", start, end, transparency = "transparent" },
+            new { id = "busy", summary = "고객 회의", start, end, transparency = "opaque" },
+            new { id = "default", summary = "도면 검토", start, end },
+            new { id = "declined", summary = "내가 거절한 초대", start, end, attendees = new[] { new { self = true, responseStatus = "declined" } } },
+            new { id = "other", summary = "다른 사람이 거절한 회의", start, end, attendees = new[] { new { self = false, responseStatus = "declined" } } },
+            new { id = "cancelled", summary = "취소한 회의", start, end, status = "cancelled" }
+        };
+        string requested = "";
+        var handler = new TestHttp { Reply = (request, body) => {
+            if (request.RequestUri.AbsolutePath.EndsWith("/calendarList", StringComparison.Ordinal))
+                return Response(CloudJson.Write(new { items = new[] {
+                    new { id = "fixture", summary = "가상 달력", primary = true, selected = true },
+                    new { id = "shared", summary = "팀 공유 달력", primary = false, selected = true }
+                } }));
+            requested = Uri.UnescapeDataString(request.RequestUri.Query);
+            if (request.RequestUri.AbsolutePath.Contains("/shared/"))
+                return Response(CloudJson.Write(new { items = new[] { new { id = "team", summary = "공유 달력 소유자의 회신", start, end,
+                    attendees = new[] { new { self = true, responseStatus = "declined" } } } } }));
+            return Response(CloudJson.Write(new { items = events }));
+        }};
+        using (var http = new HttpClient(handler))
+        {
+            var imported = Await(new CloudApi(http).ReadGoogle("fixture", day, day.AddDays(1), CancellationToken.None));
+            var free = imported.Single(e => e.Title == "참고용 공지");
+            var declined = imported.Single(e => e.Title == "내가 거절한 초대");
+            Console.WriteLine("Google availability: free = " + free.ShowAsFree + ", self declined = " + declined.ShowAsFree);
+            Check(requested.Contains("transparency") && requested.Contains("attendees(self,responseStatus)") &&
+                free.ShowAsFree && declined.ShowAsFree, "Google read-only import requests availability and preserves free and self-declined events as nonblocking");
+            var busy = imported.Single(e => e.Title == "고객 회의");
+            Check(imported.Length == 6 && !busy.ShowAsFree && !imported.Single(e => e.Title == "도면 검토").ShowAsFree &&
+                !imported.Single(e => e.Title == "다른 사람이 거절한 회의").ShowAsFree && !imported.Single(e => e.Calendar == "팀 공유 달력").ShowAsFree,
+                "default, opaque and another attendee's decline remain busy while cancelled events are omitted");
+            Check(CalendarVisibility.Overlaps(new[] { busy, free, declined }, day).Length == 0 &&
+                FreeTime.Find(new[] { free, declined }, day.AddHours(9), TimeSpan.FromHours(1), day.AddHours(11)) == day.AddHours(9),
+                "Google informational and declined events remain readable without blocking conflict or free-hour calculations");
+        }
+    }
+
     private static void DesktopCalendar(string root, DesktopPreferences prefs, PlannerStore store, CloudLibrary cloud)
     {
         var fixtureDay = new DateTime(2026, 12, 7);
+        var workday = fixtureDay.AddDays(1);
+        var dayKey = PlannerStore.DayKey(workday);
+        store.Save(new PlannerAppointment { Day = dayKey, Title = "가상 고객 사양 회의", StartsAt = "09:30", EndsAt = "10:30", Category = WorkCategory.Meeting });
+        store.Save(new PlannerAppointment { Day = dayKey, Title = "가상 사내 도면 검토", StartsAt = "10:00", EndsAt = "11:00", Category = WorkCategory.Meeting });
         var layout = prefs.Size.Copy();
         layout.Audience = CalendarAudience.All; layout.WeatherMode = "home"; prefs.Apply(layout);
         var now = DateTimeOffset.UtcNow;
@@ -367,17 +452,44 @@ internal static class FieldLifeChecks
             WindowProbe.Isolate(window);window.Show();WindowProbe.Idle();
             var calendar=WindowProbe.All<CalendarView>(board).Single();
             calendar.SetDate(fixtureDay,true);
+            var workCell = WindowProbe.All<Border>(calendar).Single(b => AutomationProperties.GetName(b) == dayKey);
+            var conflictMarker = WindowProbe.All<TextBlock>(workCell).SingleOrDefault(t => t.IsVisible && t.Text == "겹침");
+            var sharedTime = CalendarVisibility.Overlaps(store.Events, workday);
+            Console.WriteLine("Meeting conflict on " + dayKey + ": " + String.Join(", ", sharedTime) + ", month marker = " + (conflictMarker != null));
+            Check(sharedTime.SequenceEqual(new[] { "10:00–10:30" }) && conflictMarker != null,
+                "overlapping customer and internal meetings show their shared half hour and a warning in the calendar cell before opening it");
+            Check(AutomationProperties.GetHelpText(workCell).Contains("10:00–10:30") && ((string)conflictMarker.ToolTip).Contains("10:00–10:30"),
+                "the month marker exposes the overlap times on hover and to a screen reader");
             WindowProbe.Snap(window,root,"바탕화면 달력");
             Check(calendar.EntriesOn(fixtureDay).Any(e=>e.Title=="가족 저녁 예약"),"desktop calendar displays the family entry in All");
             var work=prefs.Size.Copy();work.Audience=CalendarAudience.Work;prefs.Apply(work);WindowProbe.Idle();
             Check(calendar.EntriesOn(fixtureDay).Any(e=>e.IsBusyPlaceholder) && !calendar.EntriesOn(fixtureDay).Any(e=>e.Title=="가족 저녁 예약"),
                 "changing the desktop view immediately masks personal detail");
+            SelectDateCell(calendar, workday);
+            var visibleText = WindowProbe.All<TextBlock>(board).Where(t => t.IsVisible).Select(t => t.Text).ToArray();
+            Check(calendar.SelectedDay == workday && visibleText.Contains("10:00–10:30  ·  일정 겹침") &&
+                visibleText.Contains("09:30–10:30  가상 고객 사양 회의") && visibleText.Contains("10:00–11:00  가상 사내 도면 검토"),
+                "opening the flagged cell shows the exact overlap and the full time range of each meeting");
+            WindowProbe.Snap(window, root, "회의 시간 겹침");
             var life=prefs.Size.Copy();life.Audience=CalendarAudience.Life;prefs.Apply(life);WindowProbe.Idle();
-            calendar.DaySelected(fixtureDay);WindowProbe.Idle();
+            workCell = WindowProbe.All<Border>(calendar).Single(b => AutomationProperties.GetName(b) == dayKey);
+            SelectDateCell(calendar, workday);
+            Check(!WindowProbe.All<TextBlock>(workCell).Any(t => t.Text == "겹침") &&
+                !WindowProbe.All<TextBlock>(board).Any(t => t.IsVisible && t.Text.Contains("10:00–10:30")),
+                "life view hides a work-only clash from the desktop cell and the open detail panel");
+            SelectDateCell(calendar, fixtureDay);
             Check(WindowProbe.All<TextBlock>(board).Any(t=>t.IsVisible && t.Text.Contains("19:00  ·  일정 겹침")) &&
                 !WindowProbe.All<Button>(board).Any(b=>b.IsVisible && Equals(b.Content,"이력 폴더 열기")), "daily detail flags the family conflict and keeps work archives out of life view");
             WindowProbe.Snap(window,root,"생활 일정"); window.Close();
         }
+    }
+
+    private static void SelectDateCell(CalendarView calendar, DateTime date)
+    {
+        var cell = WindowProbe.All<Border>(calendar).Single(b => AutomationProperties.GetName(b) == PlannerStore.DayKey(date));
+        cell.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(cell), 0, Key.Space)
+            { RoutedEvent = Keyboard.KeyDownEvent });
+        WindowProbe.Idle();
     }
 
     private static void Questions(string root, PlannerStore store)

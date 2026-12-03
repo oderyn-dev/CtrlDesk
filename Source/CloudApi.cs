@@ -43,7 +43,7 @@ namespace WorkCalendar
                     var url = "https://www.googleapis.com/calendar/v3/calendars/" + Escape(calendar.id) + "/events" +
                         "?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin=" + Escape(WireDate(from)) +
                         "&timeMax=" + Escape(WireDate(until)) +
-                        "&fields=nextPageToken,items(id,status,summary,description,location,start(date,dateTime),end(date,dateTime))" +
+                        "&fields=nextPageToken,items(id,status,summary,description,location,transparency,attendees(self,responseStatus),start(date,dateTime),end(date,dateTime))" +
                         PageParameter(page);
                     var result = await Get<GoogleEventPage>(url, token, cancel).ConfigureAwait(false);
                     foreach (var item in result.items ?? new GoogleEvent[0])
@@ -60,6 +60,8 @@ namespace WorkCalendar
                             Id = id, Calendar = CloudText.Label(calendar.summaryOverride, CloudText.Label(calendar.summary, "Google Calendar")),
                             Title = CloudText.Label(item.summary, "(제목 없는 일정)"),
                             Activity = WorkClassification.ActivityFor(item.summary, DesignActivity.Automatic),
+                            ShowAsFree = item.transparency == "transparent" || (calendar.primary && item.attendees != null &&
+                                item.attendees.Any(person => person != null && person.self && person.responseStatus == "declined")),
                             Start = start, End = end, AllDay = !String.IsNullOrEmpty(item.start.date),
                             Description = CloudText.Plain(item.description, true), Location = item.location
                         };
@@ -134,11 +136,18 @@ namespace WorkCalendar
         {
             public string id { get; set; }
             public string status { get; set; }
+            public string transparency { get; set; }
+            public GoogleAttendee[] attendees { get; set; }
             public string summary { get; set; }
             public string description { get; set; }
             public string location { get; set; }
             public GoogleDate start { get; set; }
             public GoogleDate end { get; set; }
+        }
+        public sealed class GoogleAttendee
+        {
+            public bool self { get; set; }
+            public string responseStatus { get; set; }
         }
         public sealed class GoogleDate
         {
