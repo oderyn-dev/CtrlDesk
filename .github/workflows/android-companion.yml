@@ -43,16 +43,28 @@ jobs:
           set -euo pipefail
           sudo chmod a+rw /dev/kvm
           echo no | JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}" avdmanager create avd -n CtrlDeskQA -k 'system-images;android-30;default;x86_64' -d pixel_4
-          "$ANDROID_HOME/emulator/emulator" -avd CtrlDeskQA -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/ctrldesk-emulator.log" 2>&1 &
+          df -h "$RUNNER_TEMP"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd CtrlDeskQA -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -feature -Vulkan -memory 1536 -cores 2 -partition-size 1536 > "$RUNNER_TEMP/ctrldesk-emulator.log" 2>&1 &
           emulator_pid=$!
           python qa/fixture.py --link-file "$RUNNER_TEMP/qa-pair.txt" &
           fixture_pid=$!
-          trap 'kill "$fixture_pid" "$emulator_pid" 2>/dev/null || true' EXIT
-          timeout 240 adb -s emulator-5554 wait-for-device
-          for i in $(seq 1 120); do
-            if adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then break; fi
+          cleanup() {
+            code=$?
+            if [[ $code != 0 ]]; then
+              tail -100 "$RUNNER_TEMP/ctrldesk-emulator.log"
+              adb devices -l
+            fi
+            kill "$fixture_pid" "$emulator_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          for i in $(seq 1 150); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then exit 1; fi
+            if timeout 5 adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx 1; then break; fi
             sleep 2
           done
+          timeout 10 adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1
           adb -s emulator-5554 shell input keyevent 82
           python qa/run_checks.py --serial emulator-5554 --link-file "$RUNNER_TEMP/qa-pair.txt"
           test "$(cat "$RUNNER_TEMP/qa-pair.received")" = 1
