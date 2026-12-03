@@ -2,6 +2,11 @@ import Foundation
 
 struct DeskHandoff: Codable, Identifiable, Equatable {
     let id, text, createdUtc: String
+    static func validText(_ text: String) -> Bool {
+        let forbidden = CharacterSet.controlCharacters.subtracting(CharacterSet(charactersIn:"\r\n\t"))
+        return !text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && text.utf16.count <= 4000 &&
+            !text.unicodeScalars.contains(where:forbidden.contains)
+    }
 }
 extension DeviceAPI {
     func handoffs() async throws -> [DeskHandoff] {
@@ -14,8 +19,7 @@ extension DeviceAPI {
         return items.sorted { $0.createdUtc > $1.createdUtc }
     }
     func send(text: String, id: String) async throws {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf16.count <= 4000,
-              UUID(uuidString: id) != nil else { throw DeskError.format }
+        guard DeskHandoff.validText(text), UUID(uuidString: id) != nil else { throw DeskError.invalidInput }
         let bytes = try await request("POST", "/v1/handoffs", body: JSONEncoder().encode(["id":id, "text":text]))
         try checkHandoffResponse(bytes)
     }

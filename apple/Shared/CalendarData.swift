@@ -1,7 +1,7 @@
 import Foundation
 
 enum DeskError: LocalizedError {
-    case link, revoked, expired, conflict, unavailable, format, storage, queueFull, certificate, unpaired
+    case link, revoked, expired, conflict, unavailable, format, storage, queueFull, certificate, unpaired, inboxFull, invalidInput
     var errorDescription: String? {
         switch self {
         case .link: return "Windows에서 새 연결 링크를 복사해 주세요."
@@ -14,6 +14,8 @@ enum DeskError: LocalizedError {
         case .queueFull: return "전송 대기 항목이 가득 찼습니다. PC에 연결해 동기화해 주세요."
         case .certificate: return "연결한 PC의 인증서가 달라졌습니다. Windows에서 새 연결 링크를 확인하세요."
         case .unpaired: return "먼저 Windows PC에 연결하세요."
+        case .inboxFull: return "PC의 전송함이나 등록 한도에 도달했습니다. Windows 기기 연결 설정에서 확인하세요."
+        case .invalidInput: return "입력한 글자와 길이를 확인하세요."
         }
     }
 }
@@ -117,6 +119,10 @@ enum Days {
     static func validTime(_ text: String) -> Bool {
         text.range(of: #"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$"#,options:.regularExpression) != nil
     }
+    static func validTitle(_ title: String) -> Bool {
+        !title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty && title.utf16.count <= 200 &&
+            !title.unicodeScalars.contains(where:CharacterSet.controlCharacters.contains)
+    }
 }
 
 struct DeskEvent: Codable, Identifiable, Equatable {
@@ -181,7 +187,12 @@ struct DeskCache: Codable {
     var pages: [String:Page] = [:]
     var pending: [Pending] = []
     var paired: Bool { session != nil }
-    func agenda(for day: String) -> Agenda? { pages[Days.month(day)]?.agenda }
+    func agenda(for day: String) -> Agenda? {
+        guard var value = pages[Days.month(day)]?.agenda else { return nil }
+        // Tasks are global on the PC. Use the newest task snapshot even when browsing an older cached month.
+        if let latest = pages.values.max(by:{ $0.started < $1.started }) { value.tasks = latest.agenda.tasks }
+        return value
+    }
     func pageDate(for day: String) -> Date? { pages[Days.month(day)]?.started }
     mutating func save(_ page: Page, month: String, acknowledged: Set<UUID>) {
         if pages[month].map({ $0.started <= page.started }) ?? true { pages[month] = page }

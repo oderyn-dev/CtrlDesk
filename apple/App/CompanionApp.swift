@@ -14,6 +14,9 @@ struct CtrlDeskCompanion: App {
                 .frame(minWidth:480,minHeight:540)
                 #endif
         }
+        #if os(macOS)
+        .defaultSize(width:960,height:660)
+        #endif
     }
 }
 
@@ -165,7 +168,7 @@ private struct EntryView: View {
             }
             Button("저장") { if model.add(title:title,start:kind == "task" ? "" : start,kind:kind) { dismiss() } }
                 .buttonStyle(.borderedProminent)
-                .disabled(title.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || title.utf16.count > 200 || (kind == "event" && !start.isEmpty && !Days.validTime(start)))
+                .disabled(!Days.validTitle(title) || (kind == "event" && !start.isEmpty && !Days.validTime(start)))
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
             Spacer(minLength:0)
         }.padding(20).frame(idealWidth:420,minHeight:245)

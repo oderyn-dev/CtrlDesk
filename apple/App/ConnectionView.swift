@@ -10,6 +10,7 @@ import AppKit
 struct ConnectionView: View {
     @ObservedObject var model: CompanionModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     @State private var removing = false
     @State private var copiedID: String?
     #if os(iOS)
@@ -39,7 +40,7 @@ struct ConnectionView: View {
                         Text("\(model.outgoing.utf16.count)/4000").font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button { Task { await model.sendText() } } label: { Label("PC로 보내기",systemImage:"paperplane") }
-                            .buttonStyle(.borderedProminent).disabled(model.handoffsBusy || model.outgoing.utf16.count > 4000 || model.outgoing.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
+                            .buttonStyle(.borderedProminent).disabled(model.handoffsBusy || !DeskHandoff.validText(model.outgoing))
                     }
                     Divider()
                     HStack {
@@ -93,7 +94,13 @@ struct ConnectionView: View {
             }.frame(maxWidth:.infinity,alignment:.leading).padding(20)
         }
         .frame(idealWidth:480,minHeight:320,idealHeight:520)
-        .task { if model.credential != nil { await model.fetchHandoffs() } }
+        .task(id:phase == .active ? model.credential?.session : nil) {
+            guard phase == .active, model.credential != nil else { return }
+            while !Task.isCancelled {
+                await model.fetchHandoffs()
+                do { try await Task.sleep(for:.seconds(20)) } catch { return }
+            }
+        }
         #if os(iOS)
         .sheet(isPresented:$scanning) {
             NavigationStack {

@@ -102,7 +102,7 @@ final class CompanionModel: ObservableObject {
     }
     func add(title: String, start: String, kind: String) -> Bool {
         let trimmed = title.trimmingCharacters(in:.whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.utf16.count <= 200, ["event","task"].contains(kind),
+        guard Days.validTitle(trimmed), ["event","task"].contains(kind),
               start.isEmpty || Days.validTime(start) else { return false }
         return enqueue(Pending(entry:EntryDraft(day:selected,title:trimmed,start:kind == "task" ? "" : start,kind:kind)))
     }

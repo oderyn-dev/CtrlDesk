@@ -23,9 +23,10 @@ keyUsage = critical,digitalSignature,keyEncipherment
 extendedKeyUsage = serverAuth
 """)
 cert, key = root / "leaf.pem", root / "key.pem"
-subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256",
-                "-days", "2", "-config", str(config), "-keyout", str(key), "-out", str(cert)],
-               check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+if not cert.is_file() or not key.is_file():
+    subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256",
+                    "-days", "2", "-config", str(config), "-keyout", str(key), "-out", str(cert)],
+                   check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 pin = hashlib.sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
 token = "fixture-token-6ef2265b"
 entries = {}

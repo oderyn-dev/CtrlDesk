@@ -40,8 +40,7 @@ final class CompanionTests: XCTestCase {
         XCTAssertEqual(agenda.events(on:"2026-12-03").first?.clock,"09:30")
         XCTAssertTrue(agenda.events(on:"2026-12-04").isEmpty)
         XCTAssertEqual(agenda.tasks.first?.stamp,"s1")
-        let invalid = bytes.withUnsafeBytes { Data($0) }
-        let updated = Data(String(decoding:invalid,as:UTF8.self).replacingOccurrences(of:"\"version\":1",with:"\"version\":2").utf8)
+        let updated = Data(String(decoding:bytes,as:UTF8.self).replacingOccurrences(of:"\"version\":1",with:"\"version\":2").utf8)
         XCTAssertThrowsError(try JSONDecoder().decode(Agenda.self,from:updated).validate(from:"2026-11-30",to:"2027-01-10"))
     }
     func testQueuePersistsSameOperationIDAndPreventsDoubleToggle() throws {
@@ -82,5 +81,20 @@ final class CompanionTests: XCTestCase {
         let item = try JSONDecoder().decode(DeskHandoff.self,from:Data(text.utf8))
         XCTAssertNotNil(UUID(uuidString:item.id))
         XCTAssertTrue(item.text.contains("회의"))
+        XCTAssertTrue(DeskHandoff.validText("가상 회의\n안건\t1"))
+        XCTAssertFalse(DeskHandoff.validText(String(repeating:"😀",count:2001)))
+        XCTAssertFalse(DeskHandoff.validText("A\u{0000}B"))
+        XCTAssertFalse(Days.validTitle("회의\n제목"))
+    }
+    func testCachedMonthsReuseTheLatestGlobalTaskStatus() {
+        let first = DeskTask(id:"fixture",title:"회신",done:false,due:nil,stamp:"s1")
+        let done = DeskTask(id:"fixture",title:"회신",done:true,due:nil,stamp:"s2")
+        let early = Agenda(version:1,from:"2026-11-30",to:"2027-01-10",events:[],tasks:[first])
+        let later = Agenda(version:1,from:"2026-12-28",to:"2027-02-07",events:[],tasks:[done])
+        let date = Date()
+        var cache = DeskCache(session:UUID())
+        cache.save(Page(started:date,agenda:early),month:"2026-12",acknowledged:[])
+        cache.save(Page(started:date.addingTimeInterval(5),agenda:later),month:"2027-01",acknowledged:[])
+        XCTAssertEqual(cache.agenda(for:"2026-12-05")?.tasks.first?.done,true)
     }
 }

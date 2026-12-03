@@ -60,7 +60,26 @@ struct CalendarProvider: TimelineProvider {
 struct CalendarWidgetView: View {
     let entry: CalendarEntry
     @Environment(\.widgetFamily) var family
+    @ViewBuilder
     var body: some View {
+        #if os(iOS)
+        if family == .accessoryInline || family == .accessoryRectangular {
+            let event = entry.agenda?.events(on:entry.day).first
+            let label = event.map { $0.clock + " " + $0.title } ?? (entry.cache.paired ? "등록된 오늘 일정 없음" : "Windows PC 연결")
+            if family == .accessoryInline {
+                Text(label).privacySensitive().widgetURL(dayURL(entry.day)).containerBackground(.clear,for:.widget)
+            } else {
+                VStack(alignment:.leading,spacing:2) {
+                    Text(Days.shortLabel(entry.day)).font(.caption.bold())
+                    Text(label).font(.headline).lineLimit(2).privacySensitive()
+                }.widgetURL(dayURL(entry.day)).containerBackground(.clear,for:.widget)
+            }
+        } else { home }
+        #else
+        home
+        #endif
+    }
+    private var home: some View {
         VStack(alignment:.leading,spacing:6) {
             HStack {
                 Text(family == .systemLarge ? Days.monthTitle(entry.day) : Days.shortLabel(entry.day))
@@ -119,10 +138,17 @@ struct CalendarWidgetView: View {
 }
 @main
 struct CtrlDeskCalendarWidget: Widget {
+    private var families: [WidgetFamily] {
+        #if os(iOS)
+        [.systemSmall,.systemMedium,.systemLarge,.accessoryInline,.accessoryRectangular]
+        #else
+        [.systemSmall,.systemMedium,.systemLarge]
+        #endif
+    }
     var body: some WidgetConfiguration {
         StaticConfiguration(kind:"CtrlDesk.Calendar",provider:CalendarProvider()) { entry in CalendarWidgetView(entry:entry) }
             .configurationDisplayName("CtrlDesk 업무 달력")
             .description("오늘 일정과 마감 할 일, 월간 업무 달력을 확인합니다.")
-            .supportedFamilies([.systemSmall,.systemMedium,.systemLarge])
+            .supportedFamilies(families)
     }
 }

@@ -68,8 +68,11 @@ struct DeviceAPI {
         case 200..<300:
             guard data.count < 8_388_608 else { throw DeskError.format }
             return data
+        case 400: throw DeskError.invalidInput
         case 401,403,410: throw token == nil ? DeskError.expired : DeskError.revoked
+        case 404 where method == "PUT" && path.hasPrefix("/v1/tasks/"): throw DeskError.conflict
         case 409: throw DeskError.conflict
+        case 429: throw DeskError.inboxFull
         default: throw DeskError.unavailable
         }
     }
