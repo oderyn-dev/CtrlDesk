@@ -57,6 +57,9 @@ struct DeskView: View {
     @ObservedObject var model: CompanionModel
     @State private var entrySheet = false
     @State private var meetingTitle: String?
+    #if os(iOS)
+    @State private var cardsOpen = false
+    #endif
     private let columns = Array(repeating:GridItem(.flexible(),spacing:1),count:7)
     var body: some View {
         NavigationStack {
@@ -73,12 +76,21 @@ struct DeskView: View {
             }
             .navigationTitle("업무 달력")
             .toolbar {
+                #if os(iOS)
+                ToolbarItem {
+                    Button { cardsOpen = true } label: { Label("명함첩",systemImage:"person.text.rectangle") }
+                        .accessibilityIdentifier("open-business-cards")
+                }
+                #endif
                 ToolbarItem { Button { model.connectionSheet = true } label: { Label("PC 연결 · 텍스트",systemImage:"display.2") }.accessibilityIdentifier("pc-connection") }
                 ToolbarItem { Button { Task { await model.refresh() } } label: { Label("새로고침",systemImage:"arrow.clockwise") }.disabled(model.busy || model.credential == nil) }
             }
         }
         .sheet(isPresented:$model.connectionSheet, onDismiss:{ model.cancelAddressChange() }) { ConnectionView(model:model) }
         .sheet(isPresented:$entrySheet) { EntryView(model:model) }
+        #if os(iOS)
+        .sheet(isPresented:$cardsOpen) { BusinessCardsView() }
+        #endif
         .confirmationDialog("작성 중인 메모에 회의 제목을 추가할까요?",
                             isPresented:Binding(get:{ meetingTitle != nil }, set:{ if !$0 { meetingTitle = nil } }),
                             presenting:meetingTitle) { title in

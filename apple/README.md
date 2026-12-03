@@ -20,6 +20,12 @@ PC의 업무 일정과 할 일, 직접 선택한 텍스트만 연결 대상으�
 
 로컬 연결을 막은 경우 iPhone·iPad 또는 macOS 15 이상에서 **설정 → 개인정보 보호 및 보안 → 로컬 네트워크**의 CtrlDesk 권한을 확인합니다. [Apple 로컬 네트워크 안내](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)
 
+## iPhone·iPad 명함첩
+
+업무 달력 상단의 **명함첩 → +**에서 촬영, 사진 선택 또는 직접 입력으로 명함을 추가합니다. 선택한 사진에서 기기의 Apple Vision이 한국어와 영어를 읽어 이름·회사·직책·전화·이메일을 채웁니다. 결과를 수정한 뒤 **저장**을 누릅니다. 인식이 어려운 사진은 연락처를 직접 입력하거나 사진만 저장할 수 있습니다. 목록에서 이름·회사·전화번호·이메일을 검색하고 명함을 눌러 수정하거나 삭제합니다.
+
+명함과 사진은 해당 앱의 기기 저장소에 보관하고 자동 백업에서 제외합니다. 사진은 방향을 바로잡고 긴 변을 최대 2,048픽셀로 저장합니다. PC 연결 전에도 사용할 수 있고, PC 주소 변경이나 등록 해제가 명함에 영향을 주지 않습니다. 시스템 사진 선택기는 사용자가 고른 사진만 앱에 공유합니다. [Apple Photos picker](https://developer.apple.com/documentation/photosui/photospicker) · [Apple Vision 문자 인식](https://developer.apple.com/documentation/vision/recognizing-text-in-images)
+
 ## Mac에서 실행
 
 [Mac 프리뷰 다운로드](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-macOS-preview.zip)는 CI에서 만든 Intel·Apple Silicon 공용 실행 파일입니다. 압축을 풀고 CtrlDesk를 응용 프로그램 폴더에 옮깁니다. 이 프리뷰에는 개발자 ID 공증이 적용되지 않았습니다. 개인 Mac에서 파일의 출처를 확인한 뒤 **시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기**가 필요할 수 있습니다. 회사 관리 기기는 조직 정책을 따릅니다.
