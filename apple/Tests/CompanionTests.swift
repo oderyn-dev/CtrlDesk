@@ -1,0 +1,86 @@
+import Foundation
+import XCTest
+@testable import CtrlDeskCore
+
+final class CompanionTests: XCTestCase {
+    private let pin = String(repeating:"a1",count:32)
+    private let code = "A1B2C3D4E5F6G7H8_9"
+    private func link(host: String = "192.168.1.2") -> String {
+        "ctrldesk://pair?host=\(host)&port=7843&pin=\(pin)&code=\(code)"
+    }
+    func testPairingUsesOnlyTheUserConfirmedTLSEndpoint() throws {
+        let parsed = try PairLink(link())
+        XCTAssertEqual(parsed.code,code)
+        XCTAssertEqual(try parsed.endpoint.url(path:"/v1/pair").absoluteString,"https://192.168.1.2:7843/v1/pair")
+        XCTAssertThrowsError(try PairLink(link() + "&code=SecondAttempt23456"))
+        XCTAssertThrowsError(try PairLink(link().replacingOccurrences(of:"7843",with:"65536")))
+        XCTAssertThrowsError(try PairLink(link().replacingOccurrences(of:pin,with:"a123")))
+        XCTAssertThrowsError(try PairLink(link(host:"bad%2Fhost")))
+        XCTAssertThrowsError(try PairLink(link().replacingOccurrences(of:"//pair",with:"//user@pair")))
+        XCTAssertThrowsError(try PairLink(link().replacingOccurrences(of:"ctrldesk:",with:"https:")))
+        let ipv6 = try PairLink(link(host:"%3A%3A1"))
+        XCTAssertEqual(try ipv6.endpoint.url(path:"/v1/agenda").absoluteString,"https://[::1]:7843/v1/agenda")
+    }
+    func testSixWeekGridAcrossYearBoundaryAndLeapDates() {
+        let dates = Days.grid("2026-12-01")
+        XCTAssertEqual(dates.count,42)
+        XCTAssertEqual(dates.first,"2026-11-30")
+        XCTAssertEqual(dates.last,"2027-01-10")
+        XCTAssertEqual(Days.shifted("2026-12-31",months:1),"2027-01-01")
+        XCTAssertNotNil(Days.date("2028-02-29"))
+        XCTAssertNil(Days.date("2027-02-29"))
+        XCTAssertFalse(Days.validTime("24:00"))
+        XCTAssertTrue(Days.validTime("09:30"))
+    }
+    func testPCMultiDayFormattingAndVersion() throws {
+        let bytes = Data(#"{"version":1,"from":"2026-11-30","to":"2027-01-10","events":[{"id":"one","title":"도면 검토","day":"2026-12-01","endDay":"2026-12-03","start":"09:30","end":"10:00","allDay":false,"kind":"meeting"}],"tasks":[{"id":"t1","title":"도면 회신","done":false,"due":"2026-12-03","stamp":"s1"}]}"#.utf8)
+        let agenda = try JSONDecoder().decode(Agenda.self,from:bytes)
+        try agenda.validate(from:"2026-11-30",to:"2027-01-10")
+        XCTAssertThrowsError(try agenda.validate(from:"2026-12-01",to:"2027-01-10"))
+        XCTAssertEqual(agenda.events(on:"2026-12-03").first?.clock,"09:30")
+        XCTAssertTrue(agenda.events(on:"2026-12-04").isEmpty)
+        XCTAssertEqual(agenda.tasks.first?.stamp,"s1")
+        let invalid = bytes.withUnsafeBytes { Data($0) }
+        let updated = Data(String(decoding:invalid,as:UTF8.self).replacingOccurrences(of:"\"version\":1",with:"\"version\":2").utf8)
+        XCTAssertThrowsError(try JSONDecoder().decode(Agenda.self,from:updated).validate(from:"2026-11-30",to:"2027-01-10"))
+    }
+    func testQueuePersistsSameOperationIDAndPreventsDoubleToggle() throws {
+        var cache = DeskCache(session:UUID())
+        let add = Pending(entry:EntryDraft(day:"2026-12-03",title:"시운전 회의",start:"09:30",kind:"event"))
+        let toggle = Pending(task:TaskChange(id:"local-task",title:"도면",stamp:"before",done:true))
+        try cache.append(add)
+        try cache.append(toggle)
+        XCTAssertThrowsError(try cache.append(toggle))
+        let restored = try JSONDecoder().decode(DeskCache.self,from:JSONEncoder().encode(cache))
+        XCTAssertEqual(restored.pending.first?.entry?.id,add.entry?.id)
+        XCTAssertNotNil(UUID(uuidString:add.entry!.id))
+    }
+    func testInFlightWidgetCannotRestoreOldDeviceData() throws {
+        let location = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+        defer { try? FileManager.default.removeItem(at:location) }
+        let disk = CacheDisk(directory:location), old=UUID(), current=UUID()
+        try disk.replace(session:old)
+        try disk.modify(session:old) { state in try state.append(Pending(entry:EntryDraft(day:"2026-12-01",title:"더미",start:"",kind:"event"))) }
+        try disk.replace(session:current)
+        XCTAssertThrowsError(try disk.modify(session:old) { _ in })
+        try disk.clearIfCurrent(old)
+        XCTAssertEqual(try disk.read().session,current)
+        XCTAssertTrue(try disk.read().pending.isEmpty)
+        try disk.clearIfCurrent(current)
+        XCTAssertNil(try disk.read().session)
+    }
+    func testOrderingSnapshotsDoesNotReintroduceStaleAgenda() {
+        let date = Date(timeIntervalSince1970:200)
+        let agenda = Agenda(version:1,from:"2026-11-30",to:"2027-01-10",events:[],tasks:[])
+        var cache = DeskCache(session:UUID())
+        cache.save(Page(started:date,agenda:agenda),month:"2026-12",acknowledged:[])
+        cache.save(Page(started:date.addingTimeInterval(-10),agenda:agenda),month:"2026-12",acknowledged:[])
+        XCTAssertEqual(cache.pageDate(for:"2026-12-05"),date)
+    }
+    func testHandoffMatchesPCContract() throws {
+        let text = #"{"id":"1f4b4217-37bc-4c84-aba0-8b9d32843c89","text":"ECO-가상: 회의 결정사항","createdUtc":"2026-12-03T11:00:00Z"}"#
+        let item = try JSONDecoder().decode(DeskHandoff.self,from:Data(text.utf8))
+        XCTAssertNotNil(UUID(uuidString:item.id))
+        XCTAssertTrue(item.text.contains("회의"))
+    }
+}

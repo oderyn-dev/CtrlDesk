@@ -1,0 +1,4 @@
+.build/
+CtrlDesk.xcodeproj/
+.DS_Store
+.swiftpm/

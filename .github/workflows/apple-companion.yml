@@ -1,0 +1,35 @@
+name: Apple companion
+on:
+  push:
+    paths: ['apple/**', '.github/workflows/apple-companion.yml']
+  pull_request:
+    paths: ['apple/**', '.github/workflows/apple-companion.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apple
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install verified XcodeGen 2.44.1
+        run: |
+          curl --fail --silent --show-error --location --retry 3 https://github.com/yonaskolb/XcodeGen/releases/download/2.44.1/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "a2e905fb68446e9bb4008cdfe2e13e3f176d0cbcca828b71770f8e53fca91b73  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen-tool"
+          tool=$(find "$RUNNER_TEMP/xcodegen-tool" -type f -name xcodegen -print -quit)
+          "$tool" generate --spec project.yml
+      - name: Test pairing, calendar and cache
+        run: swift test
+      - name: Build iPhone, iPad and embedded widget
+        run: xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/ios" CODE_SIGNING_ALLOWED=NO build
+      - name: Build Mac and embedded widget
+        run: xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-macOS -configuration Debug -destination 'platform=macOS' -derivedDataPath "$RUNNER_TEMP/mac" CODE_SIGNING_ALLOWED=NO build
+      - name: Check embedded widgets
+        run: |
+          test -d "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app/PlugIns/CtrlDeskWidget-iOS.appex"
+          test -d "$RUNNER_TEMP/mac/Build/Products/Debug/CtrlDesk-macOS.app/Contents/PlugIns/CtrlDeskWidget-macOS.appex"
