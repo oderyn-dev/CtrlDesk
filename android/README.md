@@ -1,5 +1,7 @@
 # CtrlDesk Android
 
+Android 휴대폰에 직접 설치할 때는 [CtrlDesk APK](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.19/CtrlDesk-Android.apk)를 받으세요. [서명된 App Bundle](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.19/CtrlDesk-Android.aab)은 스토어 배포 작업용입니다.
+
 Windows의 업무 일정과 할 일을 Android 달력과 홈 화면 위젯에서 확인하고, 선택한 글을 두 기기 사이에 보낼 수 있습니다. Android 8.0 이상을 지원합니다.
 
 1. Windows CtrlDesk의 기기 연결에서 새 연결 링크 또는 QR을 발급합니다. 두 기기를 같은 네트워크에 연결합니다.

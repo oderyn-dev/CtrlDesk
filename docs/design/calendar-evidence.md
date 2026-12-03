@@ -42,6 +42,10 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 
 ![받을 기기와 선택한 문장만 표시한 Windows 전송창](native-1.8/selected-meeting-text.png)
 
+iPad 시뮬레이터에서 가상 PC 등록 링크를 입력하고 실제 TLS로 달력을 받았습니다. 앱을 종료하고 다시 열어 오전 9시 30분 설계 검토와 오후 2시 도면 회신, 당일 할 일을 확인했습니다. 가상 PC의 회의 문장을 iPad에서 받았고, iPad에서 보낸 본문도 가상 PC의 수신 기록과 일치했습니다. macOS 15에서는 일반 앱 아래의 월간 패널, 날짜 열기와 위치 복원을 확인했습니다.
+
+![가상 설계 검토와 오늘 할 일이 표시된 iPad](native-1.8/ipad-calendar-1.8.19.png)
+
 TimeTree의 월간 위젯에서 날짜를 골라 들어가는 방식과 Notion Calendar의 모바일 위젯을 참고해 홈에서는 제목과 날짜를 읽고 한 번 눌러 날짜별 업무를 여는 구성을 택했습니다. 같은 업무 일정이 PC, 휴대폰과 태블릿에 이어지고 전체 회의록 중 보낼 문장은 사용자가 선택합니다. [TimeTree 홈 위젯 안내](https://support.timetreeapp.com/hc/en-us/articles/205260849-How-to-display-a-calendar-on-the-Android-home-screen-widget) · [Notion Calendar 앱 안내](https://www.notion.com/help/notion-calendar-apps) · [듀모니 공식 iPad 화면](https://apps.apple.com/kr/app/id6809821165?platform=ipad)
 
 ## 반복 회의를 수정하기 전에 확인하는 날짜

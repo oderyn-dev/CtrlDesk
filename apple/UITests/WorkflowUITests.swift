@@ -27,7 +27,11 @@ final class WorkflowUITests: XCTestCase {
     }
     func testColdSystemURLReviewsThePCBeforePairing() throws {
         let app = XCUIApplication()
+        // The test runner can start before installing its target app. Exercise an installed, stopped app.
+        app.launch()
+        XCTAssertTrue(app.buttons["pc-connection"].waitForExistence(timeout:12))
         app.terminate()
+        XCTAssertTrue(app.wait(for:.notRunning,timeout:8))
         XCUIDevice.shared.system.open(try fixtureLink())
         let system = XCUIApplication(bundleIdentifier:"com.apple.springboard")
         let prompt = system.alerts.firstMatch

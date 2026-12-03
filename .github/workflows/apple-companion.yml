@@ -84,12 +84,23 @@ jobs:
           trap 'kill "$pc_pid" 2>/dev/null || true' EXIT
           for n in {1..100}; do test ! -s "$fixture/ready.json" || break; sleep 0.1; done
           python3 -c 'import json,sys; c=json.load(open(sys.argv[1])); print("ctrldesk://pair?host=127.0.0.1&port={port}&pin={pin}&code=a-test-grant-123456".format(**c))' "$fixture/ready.json" > UITests/pc-link.txt
+          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" CODE_SIGN_IDENTITY=- build-for-testing
+          app="$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app"
+          xcrun simctl install "$device" "$app"
+          installed=$(xcrun simctl get_app_container "$device" dev.oderyn.ctrldesk.companion app)
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleURLTypes:0:CFBundleURLSchemes:0' "$installed/Info.plist" | grep -x ctrldesk
+          open_status=0
+          xcrun simctl openurl "$device" "$(cat UITests/pc-link.txt)" || open_status=$?
+          sleep 8
+          xcrun simctl io "$device" screenshot "$RUNNER_TEMP/exports/first-installed-link.png"
+          xcrun simctl terminate "$device" dev.oderyn.ctrldesk.companion || true
           ui_status=0
-          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad-ui.xcresult" CODE_SIGN_IDENTITY=- test || ui_status=$?
+          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination "id=$device" -derivedDataPath "$RUNNER_TEMP/ios" -parallel-testing-enabled NO -resultBundlePath "$RUNNER_TEMP/ipad-ui.xcresult" CODE_SIGN_IDENTITY=- test-without-building || ui_status=$?
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-ui.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens"
           ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app" "$RUNNER_TEMP/exports/CtrlDesk-iOS-Simulator.zip"
           test -s "$fixture/sent.txt" && test "$(cat "$fixture/sent.txt")" = "CtrlDesk iPad fixture memo" || { echo "Missing or incorrect PC receipt."; exit 1; }
           echo "Verified the exact text received by the simulated PC."
+          test "$open_status" -eq 0 || { echo "LaunchServices could not open the installed URL scheme."; exit "$open_status"; }
           exit "$ui_status"
       - name: Upload iPad screenshots and simulator app
         if: ${{ !cancelled() && steps.ipad.outcome != 'skipped' }}
@@ -99,6 +110,7 @@ jobs:
           path: |
             ${{ runner.temp }}/exports/CtrlDesk-iOS-Simulator.zip
             ${{ runner.temp }}/exports/ipad-screens/
+            ${{ runner.temp }}/exports/first-installed-link.png
           if-no-files-found: error
       - name: Keep iPad test diagnostics on failure
         if: failure()
