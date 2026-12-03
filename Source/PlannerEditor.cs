@@ -75,7 +75,7 @@ namespace WorkCalendar
                     Day = PlannerStore.DayKey(weekOnly.IsChecked == true ? CalendarView.Monday(when.SelectedDate.Value) : when.SelectedDate.Value),
                     StartsAt = start.Text.Trim(), EndsAt = end.Text.Trim(), Place = place.Text.Trim(), Notes = notes.Text.Trim(),
                     EndDay = untilDay.SelectedDate.HasValue ? PlannerStore.DayKey(untilDay.SelectedDate.Value) : null,
-                    SourcePrivate = previous != null && previous.SourcePrivate, Worker = previous == null ? null : previous.Worker, ShowAsFree = free.IsChecked == true,
+                    SourcePrivate = previous != null && previous.SourcePrivate, ShowAsFree = free.IsChecked == true,
                     Category = form.Category, Activity = form.Activity, Repeat = kind,
                     RepeatUntil = kind.Length > 0 && until.SelectedDate.HasValue ? PlannerStore.DayKey(until.SelectedDate.Value) : null
                 };
@@ -229,12 +229,11 @@ namespace WorkCalendar
                 categories.SelectedIndex = Math.Max(0, Array.IndexOf(choices, current));
                 foreach (DesignActivity value in Enum.GetValues(typeof(DesignActivity)))
                 {
-                    if (value == DesignActivity.SiteCrew) continue;
                     var label = value == DesignActivity.Automatic ? "제목에서 인식" :
                         value == DesignActivity.General ? "일반" : WorkClassification.ActivityLabel(value);
                     activities.Items.Add(new ComboBoxItem { Content = label, Tag = value });
                 }
-                activities.SelectedValue = activity == DesignActivity.SiteCrew ? DesignActivity.General : activity;
+                activities.SelectedValue = activity;
                 if (activities.SelectedIndex < 0) activities.SelectedIndex = 0;
                 AutomationProperties.SetName(categories, "분류");
                 AutomationProperties.SetName(activities, "업무 구분");

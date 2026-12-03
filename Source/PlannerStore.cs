@@ -28,12 +28,16 @@ namespace WorkCalendar
         public string Place { get; set; }
         public string Notes { get; set; }
         public WorkCategory Category { get; set; }
-        public DesignActivity Activity { get; set; }
+        private DesignActivity activity;
+        public DesignActivity Activity
+        {
+            get { return activity; }
+            set { activity = WorkClassification.StoredActivity(value); }
+        }
         public string Repeat { get; set; }
         public string RepeatUntil { get; set; }
         public string EndDay { get; set; }
         public string[] ExcludedDays { get; set; }
-        public string Worker { get; set; }
         public bool SourcePrivate { get; set; }
         public bool ShowAsFree { get; set; }
         internal PlannerAppointment Copy() { return (PlannerAppointment)MemberwiseClone(); }
@@ -73,7 +77,12 @@ namespace WorkCalendar
         public string Notes { get; set; }
         public bool Done { get; set; }
         public WorkCategory Category { get; set; }
-        public DesignActivity Activity { get; set; }
+        private DesignActivity activity;
+        public DesignActivity Activity
+        {
+            get { return activity; }
+            set { activity = WorkClassification.StoredActivity(value); }
+        }
 
         internal TodoEntry ToEntry()
         {

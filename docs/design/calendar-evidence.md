@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.11입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.11)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.12입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.12)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,25 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 예전 현장 배정 기록 정리
+
+1.8.11 설치본에 가상의 작업자와 09:15 현장 방문 일정을 넣고 백업했습니다. 일정 화면에는 배정 항목이 없었지만 백업 JSON에는 작업자 이름이 있었습니다. 1.8.12로 같은 자료를 열면 제목·시각·메모는 일반 일정으로 읽히고, 새로 저장하거나 백업할 때 작업자 필드는 빠집니다. 숫자와 이름으로 저장된 예전 분류를 모두 검사했습니다. 이미 보관한 백업 원본은 직접 수정하지 않습니다. [호환성 검사](../../Tests/WorkspaceChecks.cs)
+
+## 근무지 시간으로 비는 한 시간 찾기
+
+**설정 → 생활·출장 → 근무시간**에서 기본 근무지와 출장지의 요일·출퇴근·점심을 정합니다. **날짜별 근무·휴무**에서 특정 토요일만 근무하거나 평일 하루를 쉴 수 있습니다. 해당 지역의 시각으로 입력하며 달력과 아침 요약은 PC 시각으로 결과를 표시합니다. 출장지는 같은 설정의 도시와 출장 마지막 날을 사용합니다. 별도 위치 권한을 요청하지 않습니다.
+
+| 가상 일정 | Windows에서 확인한 결과 |
+| --- | --- |
+| 박닌 점심 11:00~12:00, 서울 고객 회의 14:00~14:45 | 박닌에서 12:45에 회의가 끝납니다. 30분 단위로 오른쪽 할 일과 아침 요약이 모두 13:00을 제안했습니다. 1시간을 잡은 뒤 다음 2시간은 14:00에 시작했습니다. |
+| 휴무 월요일, 서울 출장 마지막 날인 토요일만 09:00 근무 | 월요일 아침 요약에서 빈 시간 안내가 사라졌습니다. 토요일은 박닌 PC의 07:00부터 가능했고, 출장 종료 뒤 기본 지역의 월요일 07:30으로 돌아갔습니다. |
+| 생활 보기에서 고객사 일정 숨김 | 요약에서 회의 제목을 숨기면서 해당 시간은 빈 시간 후보에서 제외했습니다. |
+| 저장 실패와 재시작 | 쓰기가 막힌 동안 기존 설정과 입력한 초안을 보존했습니다. 다시 저장한 후 두 지역의 시각과 날짜 예외가 복구됐습니다. |
+
+![출장지 근무 요일, 출퇴근·점심, 특정 토요일을 설정한 Windows 화면](native-1.8/work-hours-1.8.12.png)
+
+Google Calendar의 요일별 근무 구간, Outlook의 날짜별 예외를 참고했습니다. Cal.com 공개 코드에서 출장 기간에 적용할 시간대와 특정 날짜의 예외를 각각 처리하는 흐름을 확인했습니다. 일광절약시간 변경일의 오전·오후 혼동에 대한 이슈를 바탕으로 뉴욕 전환일 오후도 모의 시계로 검사했습니다. [Google Calendar 근무시간](https://support.google.com/calendar/answer/7638168?hl=en) · [Outlook 근무시간·장소](https://support.microsoft.com/en-us/outlook/notifications-and-settings/set-your-work-hours-and-location-in-outlook) · [Cal.com 시간대 선택](https://github.com/calcom/cal.diy/blob/e91bf53d8029fcda622d79bf04a4092c2287c257/packages/features/schedules/lib/date-ranges.ts#L16) · [전환일 이슈](https://github.com/calcom/cal.diy/issues/30021) · [Windows 회귀 검사](../../Tests/WorkHoursChecks.cs)
 
 ## 회의 알림 하나만 10분 미루기
 
@@ -119,6 +138,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 출장지 근무시간 안에서 빈 시간 찾기 | 빈 시간 제안은 현재 고정된 근무일과 점심시간을 사용합니다. | 박닌 근무시간과 한국 본사 회의가 겹치는 가상 일정에서 점심·휴무를 건너뛰고 실제로 쓸 수 있는 1시간을 제안합니다. |
+| 키보드로 날짜를 옮겨 일정 입력하기 | 현재 F2로 날짜 칸을 편집할 수 있습니다. | 월말에서 방향키로 다음 달 첫날에 가서 한글 일정을 입력하고, 저장하거나 취소한 뒤 같은 날짜에 포커스가 돌아오는지 확인합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

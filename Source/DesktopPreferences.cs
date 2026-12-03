@@ -53,6 +53,8 @@ namespace WorkCalendar
         public string HomeCity { get; set; }
         public string TravelCity { get; set; }
         public string TravelUntil { get; set; }
+        public WorkPattern HomeHours { get; set; }
+        public WorkPattern TravelHours { get; set; }
 
         // Monitor device name such as \\.\DISPLAY2; empty means the primary monitor.
         public string Monitor { get; set; }
@@ -114,11 +116,23 @@ namespace WorkCalendar
                 Size.CurrencyFromWon == next.CurrencyFromWon && Size.ShowConversion == next.ShowConversion && Size.KoreaClosing == next.KoreaClosing &&
                 Size.ShowLunar == next.ShowLunar && Size.FolderByWeek == next.FolderByWeek && Size.LinkArchive == next.LinkArchive && Size.ReadingMode == next.ReadingMode && Size.MiniMode == next.MiniMode &&
                 Size.WeatherMode==next.WeatherMode && Size.HomeCity==next.HomeCity && Size.TravelCity==next.TravelCity && Size.TravelUntil==next.TravelUntil &&
+                Size.HomeHours == next.HomeHours && Size.TravelHours == next.TravelHours &&
                 Size.Audience == next.Audience && Size.Monitor == next.Monitor && Size.FreePosition == next.FreePosition && Size.Left == next.Left && Size.Top == next.Top)
                 return;
             Size = next;
             var changed = Changed;
             if (changed != null) changed(this, EventArgs.Empty);
+        }
+
+        internal bool SaveWorkHours(WorkPattern home, WorkPattern trip)
+        {
+            var next = Size.Copy();
+            next.HomeHours = home.Copy(); next.TravelHours = trip.Copy();
+            try { LocalFile.Write(path, next); }
+            catch (IOException) { return false; }
+            catch (UnauthorizedAccessException) { return false; }
+            Apply(next);
+            return true;
         }
 
         internal bool Save()

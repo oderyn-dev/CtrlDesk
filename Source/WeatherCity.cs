@@ -73,6 +73,17 @@ namespace WorkCalendar
             var tz=NodaTime.DateTimeZoneProviders.Tzdb.GetZoneOrNull(zone)??NodaTime.DateTimeZone.Utc;
             return NodaTime.Instant.FromDateTimeOffset(time).InZone(tz).LocalDateTime.ToDateTimeUnspecified();
         }
+        internal DateTimeOffset InstantAt(DateTime local)
+        {
+            CalendarLibraries.Load();
+            return InZone(local, Zone);
+        }
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static DateTimeOffset InZone(DateTime local, string zone)
+        {
+            var tz = NodaTime.DateTimeZoneProviders.Tzdb.GetZoneOrNull(zone) ?? NodaTime.DateTimeZone.Utc;
+            return tz.AtLeniently(NodaTime.LocalDateTime.FromDateTime(local)).ToDateTimeOffset();
+        }
         public override string ToString(){return Name+" · "+Country;}
     }
 }

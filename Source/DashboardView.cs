@@ -61,11 +61,14 @@ namespace WorkCalendar
         private int transparency = -1;
         private int textSize;
 
+        private readonly Func<DateTime> currentTime;
+
         internal DashboardView(CloudLibrary cloud, PlannerStore planner, DesktopPreferences preferences,
             PlannerEditor editor, FolderArchive archive, ExchangeRateFeed exchange, Action<string> search, Action showAppearance, Action showCalculator,
-            AiAssistant ai = null, Action<FeederScenario> openFeeder = null, WeatherForecasts weather=null, Action weatherSettings=null)
+            AiAssistant ai = null, Action<FeederScenario> openFeeder = null, WeatherForecasts weather=null, Action weatherSettings=null, Func<DateTime> currentTime=null)
         {
             this.cloud = cloud;
+            this.currentTime = currentTime ?? (() => DateTime.Now);
             this.planner = planner;
             this.preferences = preferences;
             this.editor = editor;
@@ -497,9 +500,20 @@ namespace WorkCalendar
         {
             DateTime? deadline = null;
             if (task.Due.HasValue)
-                deadline = task.WeekOnly ? CalendarView.Monday(task.Due.Value).AddDays(4) + FreeTime.DayEnd :
-                    task.Due.Value.Date + (task.DueTime ?? FreeTime.DayEnd);
-            var slot = FreeTime.Find(planner.Events.Concat(cloud.Events), DateTime.Now, TimeSpan.FromHours(hours), deadline);
+                deadline = task.WeekOnly ? CalendarView.Monday(task.Due.Value).AddDays(7) :
+                    task.Due.Value.Date + (task.DueTime ?? TimeSpan.FromDays(1));
+            var now = currentTime();
+            var last = deadline ?? now.Date.AddDays(15);
+            var length = TimeSpan.FromHours(hours);
+            DateTime? slot = null;
+            // Expand recurring meetings only over the part of the calendar we are actually searching.
+            for (var first = now; first < last && !slot.HasValue; first = first.Date.AddDays(14))
+            {
+                var edge = last - first > TimeSpan.FromDays(15) ? first.Date.AddDays(15) : last;
+                var events = planner.EventsBetween(first, edge).Concat(cloud.Events);
+                slot = FreeTime.Find(events, first, length, edge, preferences.Size);
+                if (edge == last) break;
+            }
             if (!slot.HasValue)
             {
                 calendar.ShowNotice(deadline.HasValue ? "마감 전까지 빈 " + hours + "시간이 없어요. 일정을 직접 잡아 주세요." :

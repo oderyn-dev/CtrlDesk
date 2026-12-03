@@ -67,7 +67,7 @@ namespace WorkCalendar
 "- Designs and reviews electrical and control systems for production equipment: power distribution, panels, PLC and I/O, wiring diagrams, cable sizing, " +
 "breakers, voltage drop, grounding, and the related standards (IEC, KEC, NEC, UL where relevant).\n" +
 "- Much of the day is reviewing drawings, calculations, BOMs and reports that the local team prepared, then sending back clear questions.\n" +
-"- Writes to the local team in simple English, to headquarters in Korean, and sometimes needs Vietnamese for site staff.\n" +
+"- Writes to the local team in simple English, to headquarters in Korean, and sometimes needs Vietnamese for vendor correspondence.\n" +
 "- Is busy and reads on a small desktop window, so every sentence must earn its place.\n" +
 "</about_the_user>\n\n" +
 "<now>\n" +

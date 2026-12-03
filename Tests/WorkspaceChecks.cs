@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -80,10 +81,37 @@ internal static class WorkspaceChecks
         Check(db.Events.Count(e=>e.Title=="전체 회신")==3,"all scope updates the selected series only");
         db.EditOccurrence(moved.Id,occ,null,RepeatScope.One);
         db.Undo();Check(db.Events.Any(e=>e.Id==moved.Id),"undo restores a removed meeting");
-        var oldJob = new PlannerAppointment { Id="old-job", Title="이전 현장 일정", Day=PlannerStore.DayKey(day), StartsAt="09:15", Worker="현장 A", Activity=DesignActivity.SiteCrew };
-        db.Save(oldJob);
-        var ordinary = new PlannerStore(path).Events.Single(e => e.Id == oldJob.Id);
-        Check(ordinary.Title == oldJob.Title && ordinary.Activity == DesignActivity.General && CalendarVisibility.CanConflict(ordinary), "old field schedules reopen as ordinary events");
+        var oldPath = Path.Combine(root, "old-assignment.json");
+        var oldRows = new[] { new { Id="old-job", Title="이전 현장 일정", Day=key, StartsAt="09:15", Notes="가상 작업 메모", Worker="TEST-PERSON", Activity=(object)3 },
+            new { Id="other-job", Title="SiteCrew", Day=key, StartsAt="14:00", Notes="가상 작업 메모", Worker="TEST-PERSON", Activity=(object)"SiteCrew" } };
+        File.WriteAllText(oldPath, CloudJson.Write(new { Appointments=oldRows, Tasks=new object[0] }));
+        var legacy = new PlannerStore(oldPath);
+        var ordinary = legacy.Events.Single(e => e.Id == "old-job");
+        Check(ordinary.Title == "이전 현장 일정" && ordinary.Activity == DesignActivity.General && CalendarVisibility.CanConflict(ordinary)
+            && legacy.Events.Single(e => e.Id == "other-job").Title == "SiteCrew", "numeric and named legacy categories open as ordinary events without altering titles");
+        var exported = Path.Combine(root, "clean-export.json");
+        legacy.Backup(exported);
+        var saved = File.ReadAllText(exported);
+        Check(!saved.Contains("TEST-PERSON") && !saved.Contains("\"Worker\"") && new PlannerStore(exported).Appointment("old-job").Activity == DesignActivity.General,
+            "backup omits the obsolete worker field and stores ordinary activities");
+        var folder = new FolderArchive(Path.Combine(root,"retired-backup"));
+        var zipped = Path.Combine(root,"retired.zip");
+        PortableBackup.ExportAsync(legacy,folder,zipped).GetAwaiter().GetResult();
+        using (var stream = File.OpenRead(zipped))
+        using (var zip = new ZipArchive(stream,ZipArchiveMode.Read))
+        using (var json = new StreamReader(zip.GetEntry("planner.json").Open(),Encoding.UTF8))
+        {
+            string stored = json.ReadToEnd();
+            Check(!stored.Contains("TEST-PERSON") && !stored.Contains("\"Worker\""), "portable ZIP contains no assignment metadata");
+        }
+        var restore = new PlannerStore(Path.Combine(root,"restored-ordinary.json"));
+        PortableBackup.Inspect(oldPath).RestoreAsync(restore,folder).GetAwaiter().GetResult();
+        var repaired = restore.Appointment("old-job");
+        Check(repaired.Activity == DesignActivity.General && repaired.Notes == "가상 작업 메모" && repaired.StartsAt == "09:15",
+            "restoring an original assignment backup keeps the ordinary appointment and its free-text note");
+        legacy.AddQuickTask("가상 검토");
+        Check(!File.ReadAllText(oldPath).Contains("TEST-PERSON") && new PlannerStore(oldPath).Events.Single(e=>e.Id=="old-job").Start.TimeOfDay==new TimeSpan(9,15,0),
+            "normal save retires old assignment metadata and retains the appointment time");
     }
 
     private sealed class Reply : HttpMessageHandler

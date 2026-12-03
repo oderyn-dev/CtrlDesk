@@ -100,10 +100,11 @@ namespace WorkCalendar
         }
 
         internal static string Briefing(IEnumerable<CalendarEntry> events, IEnumerable<TodoEntry> tasks, DateTime now,
-            CalendarAudience view = CalendarAudience.All)
+            CalendarAudience view = CalendarAudience.All, DesktopSize hours = null, TimeZoneInfo pc = null)
         {
             var day = now.Date;
-            var appointments = events.Where(e => e != null && e.OccursOn(day) && !e.IsTask && !(e.IsLocal && e.Category == WorkCategory.Note));
+            var all = events.ToArray();
+            var appointments = all.Where(e => e != null && e.OccursOn(day) && !e.IsTask && !(e.IsLocal && e.Category == WorkCategory.Note));
             var today = appointments.Select(e => ForNotification(e, view)).Where(e => e != null).OrderBy(e => e.AllDay ? 0 : 1).ThenBy(e => e.Start).ToArray();
             var lines = new List<string>();
             if (today.Length == 0) lines.Add("오늘 일정 없음");
@@ -116,7 +117,7 @@ namespace WorkCalendar
             var late = open.Count(t => !t.WeekOnly && t.Due.Value.Date < day);
             if (dueToday > 0 || late > 0)
                 lines.Add("오늘 마감 할 일 " + dueToday + "건" + (late > 0 ? " · 마감 지난 할 일 " + late + "건" : ""));
-            var free = FreeTime.Find(today, now, TimeSpan.FromHours(1), day + FreeTime.DayEnd);
+            var free = FreeTime.Find(all, now, TimeSpan.FromHours(1), day.AddDays(1), hours, pc);
             if (free.HasValue && free.Value.Date == day)
                 lines.Add("가장 빠른 빈 1시간 " + free.Value.ToString("HH:mm", CultureInfo.InvariantCulture));
             return Fit(String.Join("\n", lines));
@@ -131,33 +132,27 @@ namespace WorkCalendar
 
     internal static class FreeTime
     {
-        internal static readonly TimeSpan DayStart = new TimeSpan(8, 30, 0), DayEnd = new TimeSpan(17, 30, 0);
-        internal static readonly TimeSpan LunchStart = new TimeSpan(12, 0, 0), LunchEnd = new TimeSpan(13, 0, 0);
         private static readonly TimeSpan Assumed = TimeSpan.FromHours(1);
 
-        // The earliest weekday slot of the given length, inside working hours and outside lunch, that overlaps no timed
-        // appointment. Without a deadline it looks two weeks ahead.
-        internal static DateTime? Find(IEnumerable<CalendarEntry> events, DateTime from, TimeSpan length, DateTime? deadline)
+        internal static DateTime? Find(IEnumerable<CalendarEntry> events, DateTime from, TimeSpan length, DateTime? deadline,
+            DesktopSize hours = null, TimeZoneInfo pc = null)
         {
-            if (length <= TimeSpan.Zero || length > DayEnd - DayStart) return null;
-            var busy = events.Where(e => !e.ShowAsFree && (Reminders.Timed(e) || e.AllDay && !e.WeekOnly && !e.IsTask &&
-                (e.SubscriptionKey != null || e.Category != WorkCategory.Note && e.Activity == DesignActivity.Commission))).Select(e => new Busy { Start = e.Start, End = e.End > e.Start ? e.End : e.Start + Assumed })
-                .Where(b => b.End > from).OrderBy(b => b.Start).ToArray();
-            var last = deadline ?? from.Date.AddDays(14) + DayEnd;
-            var start = RoundUp(from);
-            for (var day = start.Date; day <= last.Date; day = day.AddDays(1))
+            if (length <= TimeSpan.Zero || length >= TimeSpan.FromDays(1)) return null;
+            var last = deadline ?? from.Date.AddDays(15);
+            if (last <= from) return null;
+            var busy = events.Where(e => e != null && !e.ShowAsFree && (Reminders.Timed(e) || e.AllDay && !e.WeekOnly && !e.IsTask &&
+                (e.SubscriptionKey != null || e.Category != WorkCategory.Note && e.Activity == DesignActivity.Commission)))
+                .Select(e => new Busy { Start = e.Start, End = e.End > e.Start ? e.End : e.Start + Assumed })
+                .Where(b => b.End > from && b.Start < last).OrderBy(b => b.Start).ToArray();
+            foreach (var period in WorkingHours.Between(hours, RoundUp(from), last, pc))
             {
-                if (day.DayOfWeek == DayOfWeek.Saturday || day.DayOfWeek == DayOfWeek.Sunday) continue;
-                var cursor = day + DayStart;
-                if (cursor < start) cursor = start;
-                while (cursor + length <= day + DayEnd && cursor + length <= last)
+                var cursor = period.Start;
+                foreach (var item in busy)
                 {
-                    var end = cursor + length;
-                    if (cursor < day + LunchEnd && end > day + LunchStart) { cursor = day + LunchEnd; continue; }
-                    var clash = busy.FirstOrDefault(b => b.Start < end && b.End > cursor);
-                    if (clash == null) return cursor;
-                    cursor = RoundUp(clash.End);
+                    if (cursor + length > period.End || item.Start >= cursor + length) break;
+                    if (item.End > cursor) cursor = RoundUp(item.End);
                 }
+                if (cursor + length <= period.End) return cursor;
             }
             return null;
         }
@@ -184,12 +179,13 @@ namespace WorkCalendar
         private readonly Func<CalendarAudience> currentView;
         private readonly DispatcherTimer timer;
         private readonly Func<DateTimeOffset> clock;
+        private readonly DesktopPreferences preferences;
         private readonly Action<string,string> notify;
         private ReminderSettings settings;
         private bool loaded;
 
         internal ReminderClock(string path, PlannerStore planner, CloudLibrary cloud, Forms.NotifyIcon tray, Func<CalendarAudience> currentView = null,
-            Func<DateTimeOffset> clock = null, Action<string,string> notify = null)
+            Func<DateTimeOffset> clock = null, Action<string,string> notify = null, DesktopPreferences preferences = null)
         {
             this.path = path;
             this.planner = planner;
@@ -198,6 +194,7 @@ namespace WorkCalendar
             this.currentView = currentView ?? (() => CalendarAudience.All);
             this.clock = clock ?? (() => DateTimeOffset.Now);
             this.notify = notify;
+            this.preferences = preferences;
             settings = new ReminderSettings();
             EnsureLoaded();
             planner.Changed += SourceChanged;
@@ -284,7 +281,7 @@ namespace WorkCalendar
         {
             var view = currentView();
             Show("오늘 " + now.ToString("M/d", CultureInfo.InvariantCulture) + "(" + AssistantContext.Weekday(now) + ")",
-                Reminders.Briefing(Events(now, now), VisibleTasks(view), now, view));
+                Reminders.Briefing(Events(now, now), VisibleTasks(view), now, view, preferences == null ? null : preferences.Size));
         }
 
         private void Show(string title, string text, bool agenda = false)

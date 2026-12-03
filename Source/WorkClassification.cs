@@ -1,11 +1,25 @@
 using System;
+using System.ComponentModel;
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
 namespace WorkCalendar
 {
     public enum WorkCategory { Automatic, Schedule, Meeting, Task, NextWeekTask, Note }
-    public enum DesignActivity { Automatic, CustomerMeeting, Drawing, SiteCrew, General, Approval, Purchase, PanelBuild, Commission, Family, Social }
+    [TypeConverter(typeof(DesignActivityConverter))]
+    public enum DesignActivity { Automatic, CustomerMeeting, Drawing, General = 4, Approval, Purchase, PanelBuild, Commission, Family, Social }
+
+    // A few imported backups use the old enum name instead of its numeric value.
+    internal sealed class DesignActivityConverter : EnumConverter
+    {
+        public DesignActivityConverter() : base(typeof(DesignActivity)) { }
+        public override object ConvertFrom(ITypeDescriptorContext context, CultureInfo culture, object value)
+        {
+            if (String.Equals(value as string, "SiteCrew", StringComparison.OrdinalIgnoreCase)) return DesignActivity.General;
+            return base.ConvertFrom(context, culture, value);
+        }
+    }
 
     internal sealed class WorkLine
     {
@@ -80,9 +94,14 @@ namespace WorkCalendar
             }
         }
 
+        // Persisted enum values have stable numbers. Old assignment records used 3.
+        internal static DesignActivity StoredActivity(DesignActivity value)
+        {
+            return (int)value == 3 ? DesignActivity.General : value;
+        }
+
         internal static DesignActivity ActivityFor(string title, DesignActivity selected)
         {
-            if (selected == DesignActivity.SiteCrew) return DesignActivity.General; // Older planner files stored this value.
             if (selected != DesignActivity.Automatic) return selected;
             var text = (title ?? "").Normalize(NormalizationForm.FormKC);
             if (Customer.IsMatch(text) && Discussion.IsMatch(text)) return DesignActivity.CustomerMeeting;

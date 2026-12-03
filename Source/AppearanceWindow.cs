@@ -33,6 +33,7 @@ namespace WorkCalendar
         private int selectedPage;
         private SubscriptionPanel calendarSharing;
         private WeatherSettings weatherForm;
+        private WorkHoursSettings hoursForm;
         private bool exiting;
 
         internal AppearanceWindow(DesktopPreferences preferences, Action showAccounts, Action showAi = null,
@@ -59,7 +60,7 @@ namespace WorkCalendar
                 tabs[i].Height=32; tabs[i].Margin=new Thickness(0,0,3,0); nav.Children.Add(tabs[i]);
             }
             var footer=new DockPanel { Margin=new Thickness(0,10,0,0) };
-            var done=Ui.Button("완료",delegate { if(weatherForm==null || !weatherForm.Edited || weatherForm.ApplyChanges())Dismiss(); },Ui.Accent,Ui.AccentInk);
+            var done=Ui.Button("완료",delegate { if(SaveLocationChanges())Dismiss(); },Ui.Accent,Ui.AccentInk);
             DockPanel.SetDock(done,Dock.Right); footer.Children.Add(done);
             DesktopSize prior=null;
             var revert=Ui.Button("되돌리기",null,null,Ui.Accent);
@@ -98,10 +99,16 @@ namespace WorkCalendar
             Activate();
         }
         internal void OpenWeather(){Open();OpenPage(3);}
+        private bool SaveLocationChanges()
+        {
+            return (weatherForm == null || !weatherForm.Edited || weatherForm.ApplyChanges()) &&
+                (hoursForm == null || !hoursForm.Edited || hoursForm.ApplyChanges());
+        }
+
         private void OpenPage(int index)
         {
-            if (IsVisible && weatherForm!=null && weatherForm.Edited && !weatherForm.ApplyChanges()) return;
-            weatherForm=null; calendarSharing=null;
+            if (IsVisible && !SaveLocationChanges()) return;
+            weatherForm=null; hoursForm=null; calendarSharing=null;
             selectedPage=index;
             pageHeading.Text=tabs[index].Content.ToString();
             layoutReset.Visibility=index==1?Visibility.Visible:Visibility.Collapsed;
@@ -112,7 +119,15 @@ namespace WorkCalendar
             else if(index==2) ConnectionsPage();
             else if(index==4) ProgramPage();
             else if(index==5) AddDataSettings();
-            else {var weather=Section("날씨");weather.Children.Add(weatherForm = new WeatherSettings(preferences));}
+            else
+            {
+                var hours = new Expander { Header = "근무시간", Foreground = Ui.Ink, FontSize = 14,
+                    Margin = new Thickness(0,2,0,10), Padding = new Thickness(0,5,0,0) };
+                AutomationProperties.SetName(hours, "근무시간");
+                hours.Content = hoursForm = new WorkHoursSettings(preferences);
+                page.Children.Add(hours);
+                Section("날씨").Children.Add(weatherForm = new WeatherSettings(preferences));
+            }
             Refresh();
         }
 

@@ -12,8 +12,8 @@ using Forms = System.Windows.Forms;
 [assembly: AssemblyTitle("CtrlDesk")]
 [assembly: AssemblyDescription("일정과 할 일, 날짜별 이력을 모은 Windows 바탕화면 달력")]
 [assembly: AssemblyProduct("CtrlDesk")]
-[assembly: AssemblyVersion("1.8.11.0")]
-[assembly: AssemblyFileVersion("1.8.11.0")]
+[assembly: AssemblyVersion("1.8.12.0")]
+[assembly: AssemblyFileVersion("1.8.12.0")]
 #if CTRLDESK_RELEASE
 [assembly: AssemblyMetadata("CtrlDesk.Channel", "Release")]
 #endif
@@ -189,7 +189,7 @@ namespace WorkCalendar
             using (var iconStream = typeof(Program).Assembly.GetManifestResourceStream("WorkCalendar.Calendar.ico"))
             using (var icon = new System.Drawing.Icon(iconStream, Forms.SystemInformation.SmallIconSize))
             using (var tray = new Forms.NotifyIcon { Icon = icon, Text = AppTitle })
-            using (var reminders = new ReminderClock(Path.Combine(DataDirectory, "reminders.json"), planner, cloud, tray, () => preferences.Size.Audience))
+            using (var reminders = new ReminderClock(Path.Combine(DataDirectory, "reminders.json"), planner, cloud, tray, () => preferences.Size.Audience, preferences: preferences))
             {
                 app.MainWindow = search;
                 search.ArchiveRoot = archive.Root;
