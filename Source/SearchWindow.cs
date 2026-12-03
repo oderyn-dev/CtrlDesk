@@ -248,7 +248,7 @@ namespace WorkCalendar
             var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
             var phrase = query.Text;
             var source = filter;
-            var meetings=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetings;
+            var meetings=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetingsFor(cloud.Events);
             Task.Run(() => UnifiedSearch.Find(events, tasks, source, phrase, request.Token, meetings,view==CalendarAudience.Life?null:ArchiveRoot), request.Token).ContinueWith(task =>
             {
                 Dispatcher.BeginInvoke(new Action(() => ApplySearch(request, phrase, task)));

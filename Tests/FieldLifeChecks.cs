@@ -105,7 +105,7 @@ internal static class FieldLifeChecks
         desk.Open("업무 진척", day);
         WindowProbe.Idle();
         Func<string, bool> has = t => WindowProbe.All<TextBlock>(desk).Any(x => x.IsVisible && x.Text.Contains(t));
-        Check(has("조치 완료 0 / 2") && has("회신 대기 0"), "received reply and drawing completion are counted separately");
+        Check(has("조치 완료 0 / 2") && has("후속 확인 1") && has("판정 대기"), "a received reply remains pending until an explicit approval and does not complete drawing work");
         var done = WindowProbe.Named<CheckBox>(desk, "조치 완료 · " + drawing);
         done.IsChecked = true;
         done.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent)); WindowProbe.Idle();

@@ -211,7 +211,9 @@ namespace WorkCalendar
         private void OpenEvent(CalendarEntry entry)
         {
             if(entry.IsBusyPlaceholder)return;
-            if (IsMeeting(entry))
+            if (entry.ReviewMeetingId != null)
+                OpenWorkspace("회의·회신", entry.Start.Date, entry.ReviewMeetingId);
+            else if (IsMeeting(entry))
                 OpenWorkspace("회의·회신",entry.Start.Date,entry.Id);
             else if (!entry.IsTask && entry.Activity == DesignActivity.SiteCrew && !String.IsNullOrEmpty(entry.Worker))
                 OpenWorkspace("현장 인원",entry.Start.Date,entry.Id);
@@ -341,7 +343,9 @@ namespace WorkCalendar
 
         private void EditEntry(CalendarEntry entry)
         {
-            if (entry.IsTask)
+            if (entry.ReviewMeetingId != null)
+                OpenWorkspace("회의·회신", entry.Start.Date, entry.ReviewMeetingId);
+            else if (entry.IsTask)
                 editor.Task(entry.Id);
             else if (entry.IsLocal)
                 editor.Appointment(entry.Start.Date, entry.Id);
@@ -367,7 +371,7 @@ namespace WorkCalendar
             var view=preferences.Size.Audience;
             var events=planner.Events.Concat(cloud.Events).Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
             var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
-            var records=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetings;
+            var records=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetingsFor(cloud.Events);
             var rail=new DockPanel();var head=new DockPanel();
             var close=Ui.IconButton("\uE8BB","검색 닫기",delegate{SearchRail(null);});
             DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);head.Children.Add(Ui.Text(view == CalendarAudience.Life ? "생활 일정 검색" : "내 업무 검색",16,Ui.Ink,true));
@@ -397,16 +401,22 @@ namespace WorkCalendar
             if (calendar.UpdateUndo != null) calendar.UpdateUndo();
             if (!String.IsNullOrWhiteSpace(findPhrase)) SearchRail(findPhrase);
             waiting.Children.Clear();
-            var unanswered = (preferences.Size.Audience == CalendarAudience.Life ? new MeetingRecord[0] : planner.WorkMeetings).Where(m => !String.IsNullOrWhiteSpace(m.Question) && String.IsNullOrWhiteSpace(m.Answer))
-                .OrderBy(m => String.IsNullOrEmpty(m.CheckDay) ? "9999" : m.CheckDay).ToArray();
-            if (unanswered.Length > 0) waiting.Children.Add(Ui.Text("회신 대기  " + unanswered.Length, 12, Ui.NextWeekAccent,true));
-            foreach (var record in unanswered)
+            var pending = (preferences.Size.Audience == CalendarAudience.Life ? new MeetingRecord[0] : planner.WorkMeetingsFor(cloud.Events))
+                .Where(MeetingReview.Pending).OrderBy(m => String.IsNullOrEmpty(m.CheckDay) ? "9999" : m.CheckDay).ToArray();
+            if (pending.Length > 0) waiting.Children.Add(Ui.Text("후속 확인  " + pending.Length, 12, Ui.NextWeekAccent, true));
+            foreach (var record in pending.Take(3))
             {
                 var m = record;
-                var line = Ui.Text(UnifiedSearch.Join(m.Owner,m.CheckDay,m.Question),12,Ui.Ink); line.TextWrapping = TextWrapping.Wrap;
-                var b = Ui.Button("",delegate { OpenWorkspace("회의·회신",PlannerStore.ParseDay(m.Day),m.EventId); });
-                b.Content = line; b.HorizontalContentAlignment=HorizontalAlignment.Left; waiting.Children.Add(b);
+                var caption = UnifiedSearch.Join(MeetingReview.Status(m), m.Owner, String.IsNullOrEmpty(m.CheckDay) ? "확인일 미정" : m.CheckDay);
+                var row = new StackPanel();
+                row.Children.Add(CalculatorUi.Paragraph(m.Title, 13, Ui.Ink));
+                row.Children.Add(CalculatorUi.Paragraph(caption, 12, Ui.Dim));
+                var b = Ui.Button("", delegate { OpenWorkspace("회의·회신", PlannerStore.ParseDay(m.Day), m.EventId); });
+                b.Content = row; b.ToolTip = m.Question; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                AutomationProperties.SetName(b, UnifiedSearch.Join(m.Title, caption)); waiting.Children.Add(b);
             }
+            if (pending.Length > 3)
+                waiting.Children.Add(Ui.Button("업무 진척에서 전체 보기", delegate { OpenWorkspace("업무 진척", DateTime.Today, null); }, null, Ui.Accent));
             var tasksChanged = !ReferenceEquals(observedTasks, planner.Tasks);
             if (tasksChanged || !ReferenceEquals(lastLocal, planner.Events) || !ReferenceEquals(lastGoogle, cloud.Events))
             {
@@ -416,7 +426,8 @@ namespace WorkCalendar
                 var all=lastLocal.Concat(lastGoogle).ToArray();
                 var datedTasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).SelectMany(t=>t.CalendarDates());
                 agendaEntries=all.Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
-                calendar.SetEvents(CalendarVisibility.Grid(all,view).Concat(datedTasks).ToArray());
+                var checks = pending.Select(MeetingReview.CheckEntry).Where(e => e != null);
+                calendar.SetEvents(CalendarVisibility.Grid(all,view).Concat(datedTasks).Concat(checks).ToArray());
                 agenda.Refresh(agendaEntries, DateTime.Today);
                 nextMeetings.Refresh(agendaEntries, DateTime.Today);
             }

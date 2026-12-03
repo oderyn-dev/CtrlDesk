@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 
@@ -16,7 +17,7 @@ namespace WorkCalendar
 {
     // The desktop surface stays with Explorer. This window accepts normal keyboard/IME input
     // for longer records, and always returns to the date from which it was opened.
-    internal sealed class ProjectDesk : Window
+    internal sealed partial class ProjectDesk : Window
     {
         private readonly PlannerStore planner;
         private readonly FolderArchive archive;
@@ -26,9 +27,11 @@ namespace WorkCalendar
         private readonly StackPanel page = new StackPanel();
         private readonly WrapPanel tabs = new WrapPanel();
         private readonly TextBlock status = Ui.Text("", 12, Ui.Warning);
-        private DateTime day;
+        private DateTime day, returnDate;
         private string section, meetingId;
         private Action saveDraft;
+        private Button saveMeetingButton;
+        private static readonly RoutedCommand SaveMeetingCommand = new RoutedCommand();
         private bool dirty, filing;
         internal ProjectDesk(PlannerStore store, CloudLibrary calendars, FolderArchive files, AiAssistant assistant, Action<DateTime> calendar)
         {
@@ -38,9 +41,13 @@ namespace WorkCalendar
             MinWidth = Math.Min(420, Width); MinHeight = Math.Min(340, Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen; Ui.UseSoftwareRendering(this);
             FormControls.StyleScrolling(this);
+            InputBindings.Add(new KeyBinding(SaveMeetingCommand, Key.Enter, ModifierKeys.Control));
+            CommandBindings.Add(new CommandBinding(SaveMeetingCommand,
+                delegate { if (saveMeetingButton != null) saveMeetingButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); },
+                delegate(object sender, CanExecuteRoutedEventArgs e) { e.CanExecute = saveMeetingButton != null && !filing; }));
             var main = new DockPanel { Margin = new Thickness(20, 14, 20, 12) };
             var header = new DockPanel();
-            var back = Ui.Button("달력으로", delegate { if (MayLeave()) { Hide(); returnToDay(day); } }, null, Ui.Accent);
+            var back = Ui.Button("달력으로", delegate { if (MayLeave()) { Hide(); returnToDay(returnDate); } }, null, Ui.Accent);
             DockPanel.SetDock(back,Dock.Right); header.Children.Add(back); header.Children.Add(tabs);
             DockPanel.SetDock(header,Dock.Top); main.Children.Add(header);
             status.TextWrapping = TextWrapping.Wrap; DockPanel.SetDock(status,Dock.Bottom); main.Children.Add(status);
@@ -59,7 +66,7 @@ namespace WorkCalendar
         internal void Open(string target, DateTime date, string id = null)
         {
             if (!MayLeave()) return;
-            section = target; day = date.Date; meetingId = id;
+            section = target; day = returnDate = date.Date; meetingId = id;
             Render(); if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate();
         }
 
@@ -68,12 +75,12 @@ namespace WorkCalendar
             if (filing) { status.Text = "자료를 보관하는 중입니다."; return false; }
             if (!dirty || saveDraft == null) return true;
             try { saveDraft(); dirty = false; return true; }
-            catch (Exception e) { status.Text = e.Message; return false; }
+            catch (Exception e) { status.Foreground = Ui.Warning; status.Text = e.Message; return false; }
         }
 
         private void Render()
         {
-            page.Children.Clear(); tabs.Children.Clear(); status.Text = ""; dirty = false; saveDraft = null;
+            page.Children.Clear(); tabs.Children.Clear(); status.Text = ""; status.Foreground = Ui.Warning; dirty = false; saveDraft = null; saveMeetingButton = null;
             foreach (var name in new[] { "업무 진척", "회의·회신", "현장 인원", "자료 이력" })
             {
                 var item = name;
@@ -106,6 +113,7 @@ namespace WorkCalendar
         {
             var button = Ui.Button(label, delegate
             {
+                message.Foreground = Ui.Warning;
                 try { action(); }
                 catch (PlannerInputException e) { message.Text = e.Message; }
                 catch (IOException e) { message.Text = e.Message; }
@@ -124,7 +132,7 @@ namespace WorkCalendar
 
         private void Meetings()
         {
-            var records = planner.WorkMeetings;
+            var records = planner.WorkMeetingsFor(cloud.Events);
             var all = planner.Events.Concat(cloud.Events).Where(e=>!CalendarVisibility.Personal(e.Activity)).Where(e => WorkClassification.ForTitle(e.Title,e.Category) == WorkCategory.Meeting || e.Activity == DesignActivity.CustomerMeeting ||
                 e.Id == meetingId || records.Any(m => m.EventId == e.Id)).ToList();
             foreach (var record in records.Where(r => all.All(e => e.Id != r.EventId)))
@@ -143,8 +151,7 @@ namespace WorkCalendar
                 foreach (var e in sorted)
                 {
                     var entry = e; var m = planner.Meeting(e);
-                    var caption = e.Start.ToString("yyyy.MM.dd") + "   " + e.Title +
-                        (String.IsNullOrWhiteSpace(m.Question) ? "" : String.IsNullOrWhiteSpace(m.Answer) ? "   ·   회신 대기" : "   ·   회신 확인");
+                    var caption = UnifiedSearch.Join(e.Start.ToString("yyyy.MM.dd"), e.Title, ReviewCaption(m));
                     var b = ActionButton(caption, delegate { meetingId = entry.Id; Render(); }, status);
                     b.HorizontalContentAlignment = HorizontalAlignment.Left; page.Children.Add(b);
                 }
@@ -152,28 +159,49 @@ namespace WorkCalendar
             }
             day = selected.Start.Date;
             var note = planner.Meeting(selected);
-            page.Children.Add(ActionButton("‹  회의 목록", delegate { if (MayLeave()) { meetingId = null; Render(); } }, status));
+            var listButton = ActionButton("‹  회의 목록", delegate { if (MayLeave()) { meetingId = null; Render(); } }, status);
+            listButton.HorizontalAlignment = HorizontalAlignment.Left; page.Children.Add(listButton);
             Heading(selected.Title);
             Hint(selected.Start.ToString("yyyy.MM.dd  ddd") + (selected.AllDay ? "  ·  종일" : "  ·  " + selected.Start.ToString("HH:mm")) + "  ·  " + selected.Calendar);
+            var reviewStatus = ReviewCaption(note);
+            if (reviewStatus.Length > 0) page.Children.Add(CalculatorUi.Paragraph(reviewStatus, 14, Ui.Accent));
+            if (!String.IsNullOrWhiteSpace(note.Answer)) Hint("최근 답장   " + note.Answer);
+            var project = CalculatorUi.Input("고객사 · 프로젝트", note.Project ?? "");
+            var owner = CalculatorUi.Input("회신 담당자", note.Owner ?? "");
+            page.Children.Add(CalculatorUi.Row(CalculatorUi.Field("고객사 · 프로젝트", project), CalculatorUi.Field("다음 담당자", owner)));
+            DatePicker due; ComboBox revision;
+            page.Children.Add(ReviewFields(note, out due, out revision));
+            var question = Field("확인할 질문", note.Question);
+            var answer = CalculatorUi.Input("받은 회신", "");
+            page.Children.Add(CalculatorUi.Field("새로 받은 회신", answer));
+            var receivedAt = AddReceiptTime();
             var drawings = CalculatorUi.Input("도면 기준값", note.DrawingValue ?? "");
             var sheet = CalculatorUi.Input("부하표 원문값", note.SheetValue ?? "");
-            page.Children.Add(CalculatorUi.Row(CalculatorUi.Field("도면 기준값 · 단위 포함", drawings), CalculatorUi.Field("부하표 원문값 · 단위 포함", sheet)));
-            var project = Field("고객사 · 프로젝트", note.Project);
-            var owner = Field("회신 담당자", note.Owner);
-            var due = DateField("다음 회신 확인일", String.IsNullOrWhiteSpace(note.CheckDay) ? (DateTime?)null : PlannerStore.ParseDay(note.CheckDay));
-            var question = Field("확인할 질문", note.Question); var answer = Field("받은 회신", note.Answer);
-            saveDraft = delegate
+            Action<string> commit = delegate(string decision)
             {
-                note.Title = selected.Title; note.Day = PlannerStore.DayKey(day); note.Project=project.Text.Trim();
+                note.Title = selected.Title; note.Day = PlannerStore.DayKey(day); note.Project = project.Text.Trim();
                 note.DrawingValue = drawings.Text.Trim(); note.SheetValue = sheet.Text.Trim(); note.Owner = owner.Text.Trim();
                 note.CheckDay = due.SelectedDate.HasValue ? PlannerStore.DayKey(due.SelectedDate.Value) : null;
-                note.Question = question.Text.Trim(); note.Answer = answer.Text.Trim();
-                planner.SaveMeeting(note); dirty = false;
+                note.Question = question.Text.Trim();
+                var evidence = decision != null || !String.IsNullOrWhiteSpace(answer.Text) ? SelectedEvidence(note, revision.Text) : null;
+                note = planner.SaveMeetingReview(note, answer.Text, decision, evidence, receivedAt.Text);
+                answer.Clear(); receivedAt.Clear(); dirty = false;
             };
-            foreach (var f in new[] { drawings, sheet, project, owner, question, answer }) f.TextChanged += delegate { dirty = true; };
+            saveDraft = delegate { if (dirty) commit(null); };
+            foreach (var field in new[] { drawings, sheet, project, owner, question, answer, receivedAt }) field.TextChanged += delegate { dirty = true; };
             due.SelectedDateChanged += delegate { dirty = true; };
             var commands = new WrapPanel();
-            commands.Children.Add(ActionButton("회의 기록 저장", delegate { saveDraft(); status.Text = "회의 기록을 저장했습니다."; }, status));
+            saveMeetingButton = ActionButton("회의 기록 저장", delegate { saveDraft(); Render(); status.Foreground = Ui.Accent; status.Text = "회의 기록을 저장했습니다."; }, status);
+            saveMeetingButton.ToolTip = "회의 기록 저장 · Ctrl+Enter";
+            AutomationProperties.SetAcceleratorKey(saveMeetingButton, "Ctrl+Enter");
+            commands.Children.Add(saveMeetingButton);
+            foreach (var choice in MeetingReview.Actions(note))
+            {
+                var action = choice;
+                commands.Children.Add(ActionButton(MeetingReview.Label(action), delegate {
+                    commit(action); Render(); status.Foreground = Ui.Accent; status.Text = MeetingReview.Label(action) + " 기록을 저장했습니다.";
+                }, status));
+            }
             if (ai != null) commands.Children.Add(ActionButton("AI에 회신 초안 작성", delegate {
                 saveDraft();
                 var evidence = String.Join("\n", (note.Files ?? new MeetingEvidence[0]).Select(f => f.FileName + " " + f.Revision + " " + f.Location));
@@ -181,6 +209,8 @@ namespace WorkCalendar
                     selected.Title + "\n도면 " + note.DrawingValue + " / 부하표 " + note.SheetValue + "\n" + note.Question + "\n" + evidence);
             }, status));
             page.Children.Add(commands);
+            AddReviewHistory(note);
+            page.Children.Add(CalculatorUi.Row(CalculatorUi.Field("도면 기준값 · 단위 포함", drawings), CalculatorUi.Field("부하표 원문값 · 단위 포함", sheet)));
             Heading("후속 조치");
             foreach(var id in note.ActionIds??new string[0])
             {
@@ -311,26 +341,23 @@ namespace WorkCalendar
         private void Progress()
         {
             Heading("업무 진척");
-            var groups=planner.WorkMeetings.GroupBy(m=>String.IsNullOrWhiteSpace(m.Project)?"프로젝트 미지정":m.Project.Trim(),StringComparer.CurrentCultureIgnoreCase)
+            var groups=planner.WorkMeetingsFor(cloud.Events).GroupBy(m=>String.IsNullOrWhiteSpace(m.Project)?"프로젝트 미지정":m.Project.Trim(),StringComparer.CurrentCultureIgnoreCase)
                 .OrderBy(g=>g.Key,StringComparer.CurrentCultureIgnoreCase).ToArray();
             if(groups.Length==0)
             {
-                Hint("회의에 프로젝트와 후속 조치를 적으면 회신 대기와 조치 완료 건수가 표시됩니다.");
+                Hint("회의에 담당자와 확인일을 적으면 검토 상태와 후속 조치를 여기서 볼 수 있습니다.");
                 page.Children.Add(ActionButton("회의 열기",delegate {section="회의·회신";meetingId=null;Render();},status));
             }
             foreach(var group in groups)
             {
                 Heading(group.Key);
                 var actions=group.SelectMany(m=>m.ActionIds??new string[0]).Distinct().Select(planner.Task).Where(t=>t!=null).ToArray();
-                var outstanding=group.Count(m=>!String.IsNullOrWhiteSpace(m.Question)&&String.IsNullOrWhiteSpace(m.Answer));
-                page.Children.Add(Ui.Text("조치 완료 "+actions.Count(t=>t.Done)+" / "+actions.Length+"   ·   회신 대기 "+outstanding,13,Ui.Accent,true));
+                var outstanding = group.Count(MeetingReview.Pending);
+                page.Children.Add(Ui.Text("조치 완료 "+actions.Count(t=>t.Done)+" / "+actions.Length+"   ·   후속 확인 "+outstanding,13,Ui.Accent,true));
                 foreach(var record in group.OrderByDescending(m=>m.Day))
                 {
                     var m=record;
-                    var pending=!String.IsNullOrWhiteSpace(m.Question)&&String.IsNullOrWhiteSpace(m.Answer);
-                    var detail=(pending?"   ·   회신 대기":"")+(pending && !String.IsNullOrWhiteSpace(m.Owner)?" · "+m.Owner:"")+
-                        (pending && !String.IsNullOrWhiteSpace(m.CheckDay)?" · "+m.CheckDay+" 확인":"");
-                    var link=ActionButton(m.Day+"   "+m.Title+detail,delegate {meetingId=m.EventId;section="회의·회신";Render();},status);
+                    var link=ActionButton(UnifiedSearch.Join(m.Day, m.Title, ReviewCaption(m)),delegate {meetingId=m.EventId;section="회의·회신";Render();},status);
                     link.HorizontalContentAlignment=HorizontalAlignment.Left;page.Children.Add(link);
                     foreach(var id in m.ActionIds??new string[0]) {var action=planner.Task(id);if(action!=null)AddActionRow(action);}
                 }

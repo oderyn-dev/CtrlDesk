@@ -13,6 +13,11 @@ namespace WorkCalendar
         public string Location { get; set; }
         public int? PdfPage { get; set; }
         public string Digest { get; set; }
+        internal bool SameReference(MeetingEvidence other)
+        {
+            return other != null && FileName == other.FileName && Revision == other.Revision &&
+                Location == other.Location && PdfPage == other.PdfPage && String.Equals(Digest, other.Digest, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     public sealed class MeetingRecord
@@ -29,6 +34,17 @@ namespace WorkCalendar
         public string DrawingValue { get; set; }
         public string SheetValue { get; set; }
         public MeetingEvidence[] Files { get; set; }
+        public string ReviewState { get; set; }
+        public MeetingReviewEntry[] ReviewHistory { get; set; }
+        internal bool HasReviewBaseline;
+        internal string OriginalOwner, OriginalCheckDay, OriginalReviewId;
+        internal string LastReviewId { get { return ReviewHistory == null || ReviewHistory.Length == 0 ? null : ReviewHistory[ReviewHistory.Length - 1].Id; } }
+        internal MeetingRecord ForEditing()
+        {
+            var draft = Copy();
+            draft.HasReviewBaseline = true; draft.OriginalOwner = Owner; draft.OriginalCheckDay = CheckDay; draft.OriginalReviewId = LastReviewId;
+            return draft;
+        }
         internal MeetingRecord Copy() { return (MeetingRecord)MemberwiseClone(); }
     }
 
@@ -38,30 +54,26 @@ namespace WorkCalendar
     {
         internal MeetingRecord[] Meetings { get { return document.Meetings ?? new MeetingRecord[0]; } }
 
-        internal MeetingRecord[] WorkMeetings
+        internal MeetingRecord[] WorkMeetings { get { return WorkMeetingsFor(null); } }
+        internal MeetingRecord[] WorkMeetingsFor(IEnumerable<CalendarEntry> external)
         {
-            get
-            {
-                var personal = new HashSet<string>(document.Appointments.Where(a => CalendarVisibility.Personal(a.Activity)).Select(a => a.Id));
-                return Meetings.Where(m => !personal.Contains(RecurringPlan.SeriesId(m.EventId))).ToArray();
-            }
+            var personal = new HashSet<string>(document.Appointments.Where(a => CalendarVisibility.Personal(a.Activity)).Select(a => a.Id));
+            if (external != null) personal.UnionWith(external.Where(e => CalendarVisibility.Personal(e.Activity)).Select(e => e.Id));
+            return Meetings.Where(m => !personal.Contains(m.EventId) && !personal.Contains(RecurringPlan.SeriesId(m.EventId))).ToArray();
         }
 
         internal MeetingRecord Meeting(CalendarEntry entry)
         {
             var found = Meetings.FirstOrDefault(m => m.EventId == entry.Id);
-            return found != null ? found.Copy() : new MeetingRecord { EventId = entry.Id, Day = DayKey(entry.Start), Title = entry.Title };
+            return (found ?? new MeetingRecord { EventId = entry.Id, Day = DayKey(entry.Start), Title = entry.Title }).ForEditing();
         }
 
         internal void SaveMeeting(MeetingRecord meeting)
         {
-            if (String.IsNullOrWhiteSpace(meeting.EventId)) throw new PlannerInputException("먼저 회의를 선택하세요.");
-            if (!String.IsNullOrWhiteSpace(meeting.CheckDay)) ParseDay(meeting.CheckDay);
-            var saved = meeting.Copy();
-            var current = Meetings.FirstOrDefault(x => x.EventId == meeting.EventId);
-            if (current != null) saved.ActionIds = current.ActionIds;
-            Commit(new PlannerDocument { Appointments = document.Appointments, Tasks = document.Tasks,
-                Meetings = Meetings.Where(x => x.EventId != saved.EventId).Concat(new[] { saved }).ToArray() });
+            var current = Meetings.FirstOrDefault(m => m.EventId == meeting.EventId);
+            var reply = current == null || (!meeting.HasReviewBaseline || current.LastReviewId == meeting.OriginalReviewId)
+                ? meeting.Answer : null;
+            SaveMeetingReview(meeting, current != null && reply == current.Answer ? null : reply, null, null);
         }
 
         internal PlannerTask AddMeetingAction(MeetingRecord meeting,string title,DateTime? due)

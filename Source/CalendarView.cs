@@ -803,6 +803,7 @@ namespace WorkCalendar
 
         private static string EditLabel(CalendarEntry entry)
         {
+            if (entry.ReviewMeetingId != null) return "회의·회신 열기";
             return entry.IsTask ? "할 일 수정" : entry.IsLocal ? "일정 수정" : "읽기 전용 일정 보기";
         }
 
@@ -850,7 +851,7 @@ namespace WorkCalendar
             var chosen = entry.IsLocal ? Ui.EntryColor(entry.Color) : null;
             var accent = chosen ?? Ui.ActivityAccent(entry.Activity, entry.IsLocal ? Ui.CategoryAccent(entry.Category) : Ui.CloudAccent);
             var shade = (Color)((SolidColorBrush)accent).Color;
-            var emphasized = chosen != null || LastDay(entry) > entry.Start.Date || entry.IsTask;
+            var emphasized = chosen != null || LastDay(entry) > entry.Start.Date || entry.IsTask || entry.ReviewMeetingId != null;
             button.Background = emphasized ? new SolidColorBrush(Color.FromArgb((byte)(chosen != null ? 86 : 52), shade.R, shade.G, shade.B)) : Brushes.Transparent;
             var stripe = new Border
             {
@@ -874,11 +875,11 @@ namespace WorkCalendar
             else title.TextTrimming = TextTrimming.CharacterEllipsis;
             row.Children.Add(title);
             button.Content = row;
-            button.ToolTip = UnifiedSearch.Join(time, activity, category, entry.Title, entry.Location, entry.Completed ? "완료" : "");
+            button.ToolTip = UnifiedSearch.Join(time, activity, category, entry.Title, entry.Location, entry.ReviewMeetingId == null ? null : entry.Description, entry.Completed ? "완료" : "");
             AutomationProperties.SetName(button, (string)button.ToolTip);
             var menu = Ui.Menu();
             menu.Items.Add(Ui.MenuAction(EditLabel(entry), delegate { if (EditEntry != null) EditEntry(entry); else openEvent(entry); }));
-            if (!entry.IsTask && OpenWorkspace != null)
+            if (!entry.IsTask && entry.ReviewMeetingId == null && OpenWorkspace != null)
                 menu.Items.Add(Ui.MenuAction("회의 자료·회신 열기", delegate { OpenWorkspace("회의·회신", entry.Start.Date, entry.Id); }));
             if (entry.IsLocal && !entry.IsTask && MoveEntry != null) EnableEntryDrag(button, entry);
             menu.Items.Add(Ui.MenuAction(FolderMenuLabel(), delegate { OpenFolders(day); }));

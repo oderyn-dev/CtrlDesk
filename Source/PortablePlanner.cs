@@ -38,6 +38,7 @@ namespace WorkCalendar
             }
             foreach (var m in incoming.Meetings ?? new MeetingRecord[0])
             {
+                MeetingReview.Validate(m);
                 if (!String.IsNullOrWhiteSpace(m.Day)) ParseDay(m.Day);
                 if (!String.IsNullOrEmpty(m.CheckDay)) ParseDay(m.CheckDay);
                 if ((m.Files ?? new MeetingEvidence[0]).Any(f => f == null || String.IsNullOrWhiteSpace(f.FileName) ||
@@ -74,17 +75,20 @@ namespace WorkCalendar
                 var updated = false;
                 foreach (var file in m.Files ?? new MeetingEvidence[0])
                 {
-                    var existing = files.FindIndex(f => f.FileName == file.FileName && f.Revision == file.Revision &&
-                        f.Location == file.Location && f.PdfPage == file.PdfPage &&
-                        String.Equals(f.Digest, file.Digest, StringComparison.OrdinalIgnoreCase));
+                    var existing = files.FindIndex(f => f.SameReference(file));
                     if (existing < 0) { files.Add(file); updated = true; }
                     else if (!String.IsNullOrEmpty(file.ArchivedPath) &&
                         !String.Equals(files[existing].ArchivedPath, file.ArchivedPath, StringComparison.OrdinalIgnoreCase))
                     { files[existing] = file; updated = true; }
                 }
                 var actions = (current.ActionIds ?? new string[0]).Union(m.ActionIds ?? new string[0]).ToArray();
-                if (!updated && actions.Length == (current.ActionIds ?? new string[0]).Length) continue;
+                var history = MeetingReview.History(current);
+                var known = new HashSet<string>(history.Select(h => h.Id), StringComparer.Ordinal);
+                var additional = MeetingReview.History(m).Where(h => known.Add(h.Id)).ToArray();
+                if (!updated && additional.Length == 0 && actions.Length == (current.ActionIds ?? new string[0]).Length) continue;
                 var merged = current.Copy(); merged.Files = files.ToArray(); merged.ActionIds = actions;
+                if (additional.Length > 0)
+                    merged.ReviewHistory = history.Concat(additional).OrderBy(h => h.RecordedUtc, StringComparer.Ordinal).ToArray();
                 meetings[at] = merged; changed++;
             }
             var colors = new Dictionary<string,string>(document.Colors ?? new Dictionary<string,string>());

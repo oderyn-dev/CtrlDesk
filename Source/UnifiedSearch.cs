@@ -83,13 +83,18 @@ namespace WorkCalendar
                 {
                     cancel.ThrowIfCancellationRequested();
                     var refs=String.Join(" ",(m.Files??new MeetingEvidence[0]).Select(f=>Join(f.FileName,f.Revision,f.Location)));
-                    if (!Matches(terms, m.Title, m.Project, m.Day, m.CheckDay, m.Owner, m.Question, m.Answer, m.DrawingValue, m.SheetValue, refs)) continue;
+                    var state = MeetingReview.Status(m);
+                    var history = MeetingReview.History(m).Reverse().Select(h => Join(MeetingReview.Label(h.Kind), MeetingReview.LocalStamp(h), MeetingReview.ReceiptLabel(h.ReceivedAt), h.Text, h.Owner, h.CheckDay, MeetingReview.EvidenceLabel(h.Evidence))).ToArray();
+                    if (!Matches(terms, m.Title, m.Project, m.Day, m.CheckDay, m.Owner, m.Question, m.Answer, m.DrawingValue, m.SheetValue, refs, state, String.Join(" ", history))) continue;
                     count++;
                     if (resources.Count < VisibleLimit)
                     {
                         var followUp = String.IsNullOrWhiteSpace(m.CheckDay) ? null : "회신 확인 " + m.CheckDay;
+                        var matched = history.Select(h => new { Text = h, Normalized = Fold(h) })
+                            .Select(h => new { h.Text, Score = terms.Count(t => h.Normalized.Contains(t)) })
+                            .Where(h => h.Score > 0).OrderByDescending(h => h.Score).Select(h => h.Text).FirstOrDefault();
                         resources.Add(new UnifiedHit { Meeting = m, Name = m.Title, Location = Join(m.Project, m.Day),
-                            Excerpt = CloudText.Preview(Join(followUp, m.Question, m.Answer, refs)) });
+                            Excerpt = CloudText.Preview(Join(state, followUp, matched, m.Question, m.Answer, refs)) });
                     }
                 }
                 foreach(var hit in FindFiles(archiveRoot,terms,cancel)) {count++;if(resources.Count<VisibleLimit)resources.Add(hit);}
