@@ -22,6 +22,40 @@ final class MeetingRecordingTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(20))
         }
     }
+    func testExcerptKeepsKoreanCompositionAndCaretAcrossFastEdits() throws {
+        let source = "도면을 승인했습니다."
+        let input = MeetingExcerptInput(source)
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let previousWindow = scene.windows.first(where: \.isKeyWindow)
+        let window = UIWindow(windowScene: scene), controller = UIViewController(), view = UITextView()
+        window.rootViewController = controller
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true; previousWindow?.makeKeyAndVisible() }
+        view.frame = CGRect(x: 0, y: 0, width: 400, height: 160)
+        controller.view.addSubview(view)
+        input.attach(view)
+        XCTAssertTrue(view.becomeFirstResponder())
+        XCTAssertEqual(view.text, source)
+        input.clear()
+        var expected = ""
+        for character in "E-PLC.03 / 24.5 V / 12 mm" {
+            view.insertText(String(character))
+            expected.append(character)
+            XCTAssertEqual(view.text, expected)
+            XCTAssertEqual(input.text, expected)
+            XCTAssertEqual(view.selectedRange, NSRange(location: expected.utf16.count, length: 0))
+        }
+        view.selectedRange = NSRange(location: 0, length: 0)
+        view.setMarkedText("도", selectedRange: NSRange(location: 1, length: 0))
+        view.setMarkedText("도면", selectedRange: NSRange(location: 2, length: 0))
+        XCTAssertNotNil(view.markedTextRange)
+        XCTAssertEqual(input.confirmed(), "도면" + expected)
+        XCTAssertNil(view.markedTextRange)
+        view.selectedRange = NSRange(location: 2, length: 0)
+        view.insertText(" ")
+        XCTAssertEqual(input.confirmed(), "도면 " + expected)
+        XCTAssertEqual(source, "도면을 승인했습니다.")
+    }
     func testSyntheticKoreanVoiceRecordsPlaysInterruptsRecoversAndDeletes() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

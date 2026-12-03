@@ -22,6 +22,7 @@ final class MeetingUITests: XCTestCase {
         XCTAssertTrue(app.buttons["send-meeting-share"].isEnabled)
     }
     func testOpenCalendarMeetingWriteReopenAndReadTheSameNote() throws {
+        continueAfterFailure = false
         let app = XCUIApplication()
         app.launch()
         let row = app.buttons["open-meeting-record"].firstMatch

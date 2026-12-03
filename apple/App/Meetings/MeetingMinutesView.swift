@@ -1,5 +1,6 @@
 #if os(iOS)
 import SwiftUI
+import UIKit
 
 @MainActor
 struct MeetingMinutesView: View {
@@ -185,6 +186,62 @@ private struct MeetingExcerpt: Identifiable {
 }
 
 @MainActor
+final class MeetingExcerptInput: NSObject, ObservableObject, UITextViewDelegate {
+    @Published private(set) var text: String
+    private weak var editor: UITextView?
+
+    init(_ original: String) { text = original }
+
+    func attach(_ view: UITextView) {
+        editor = view
+        view.font = .preferredFont(forTextStyle: .body)
+        view.adjustsFontForContentSizeCategory = true
+        view.backgroundColor = .clear
+        view.autocapitalizationType = .none
+        view.autocorrectionType = .no
+        view.spellCheckingType = .no
+        view.smartDashesType = .no
+        view.smartQuotesType = .no
+        view.smartInsertDeleteType = .no
+        view.inlinePredictionType = .no
+        view.accessibilityLabel = "PC로 보낼 글"
+        view.accessibilityIdentifier = "meeting-excerpt"
+        view.text = text
+        view.delegate = self
+    }
+    func textViewDidChange(_ textView: UITextView) {
+        guard textView === editor else { return }
+        let value = textView.text ?? ""
+        if text != value { text = value }
+    }
+    func clear() {
+        editor?.unmarkText()
+        editor?.text = ""
+        editor?.selectedRange = NSRange(location: 0, length: 0)
+        if !text.isEmpty { text = "" }
+    }
+    func confirmed() -> String {
+        guard let editor else { return text }
+        if editor.markedTextRange != nil { editor.unmarkText() }
+        textViewDidChange(editor)
+        return text
+    }
+}
+
+@MainActor
+private struct MeetingExcerptEditor: UIViewRepresentable {
+    let input: MeetingExcerptInput
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        input.attach(view)
+        return view
+    }
+    func updateUIView(_ view: UITextView, context: Context) {
+        // UIKit owns the selection and marked text until the user clears or confirms.
+    }
+}
+
+@MainActor
 private struct MeetingExcerptView: View {
     let excerpt: MeetingExcerpt
     let pc: String
@@ -192,14 +249,14 @@ private struct MeetingExcerptView: View {
     @ObservedObject var model: CompanionModel
     let sent: () -> Void
     @Environment(\.dismiss) private var dismiss
-    @State private var text: String
+    @StateObject private var input: MeetingExcerptInput
     @State private var sending = false
     @State private var attempted = false
     @State private var notice = ""
 
     init(excerpt: MeetingExcerpt, pc: String, recorder: MeetingRecorder, model: CompanionModel, sent: @escaping () -> Void) {
         self.excerpt = excerpt; self.pc = pc; self.recorder = recorder; self.model = model; self.sent = sent
-        _text = State(initialValue: excerpt.text)
+        _input = StateObject(wrappedValue: MeetingExcerptInput(excerpt.text))
     }
     var body: some View {
         NavigationStack {
@@ -209,16 +266,15 @@ private struct MeetingExcerptView: View {
                         Text(existing.text).textSelection(.enabled)
                         Text("PC 수신을 확인하지 못한 글입니다. 같은 전송 번호로 다시 확인합니다.").font(.footnote).foregroundStyle(.secondary)
                     } else {
-                        TextEditor(text: $text).frame(minHeight: 128)
-                            .accessibilityLabel("PC로 보낼 글").accessibilityIdentifier("meeting-excerpt")
+                        MeetingExcerptEditor(input: input).frame(minHeight: 128)
                     }
                     HStack {
-                        Text("\(text.utf16.count)/4000").font(.caption).foregroundStyle(.secondary)
+                        Text("\(input.text.utf16.count)/4000").font(.caption).foregroundStyle(.secondary)
                         if recorder.record.pendingShare == nil {
                             Spacer()
-                            Button("입력 지우기") { text = "" }
+                            Button("입력 지우기", action: input.clear)
                                 .font(.footnote).buttonStyle(.borderless)
-                                .disabled(text.isEmpty || sending).accessibilityIdentifier("clear-meeting-excerpt")
+                                .disabled(input.text.isEmpty || sending).accessibilityIdentifier("clear-meeting-excerpt")
                         }
                     }
                 }
@@ -230,14 +286,16 @@ private struct MeetingExcerptView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(sending ? "보내는 중…" : "확인하고 보내기") {
                         guard !sending else { return }
+                        let selected = input.confirmed()
+                        guard DeskHandoff.validText(selected) else { return }
                         let retry = excerpt.delivery ?? (attempted ? recorder.record.pendingShare?.id : nil)
                         sending = true; attempted = true
                         Task {
                             defer { sending = false }
-                            do { try await recorder.sendSelection(text, retry: retry, pc: pc, session: excerpt.session, model: model); sent() }
+                            do { try await recorder.sendSelection(selected, retry: retry, pc: pc, session: excerpt.session, model: model); sent() }
                             catch { notice = error.localizedDescription }
                         }
-                    }.disabled(sending || !DeskHandoff.validText(text)).accessibilityIdentifier("send-meeting-share")
+                    }.disabled(sending || !DeskHandoff.validText(input.text)).accessibilityIdentifier("send-meeting-share")
                 }
             }
         }.presentationDetents([.medium,.large]).interactiveDismissDisabled(sending)
