@@ -17,6 +17,7 @@
     <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
     <key>NSCameraUsageDescription</key><string>Windows에서 만든 1회용 기기 연결 QR을 스캔합니다.</string>
     <key>CFBundleURLTypes</key><array><dict>
+        <key>CFBundleTypeRole</key><string>Viewer</string>
         <key>CFBundleURLName</key><string>dev.oderyn.ctrldesk.pair</string>
         <key>CFBundleURLSchemes</key><array><string>ctrldesk</string></array>
     </dict></array>
