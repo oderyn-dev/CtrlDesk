@@ -133,25 +133,29 @@ namespace WorkCalendar
             return document.Tasks.FirstOrDefault(item => item.Id == id);
         }
 
-        internal void AddQuickAppointment(DateTime day, string line)
+        internal void AddQuickAppointment(DateTime day, string line) { AddQuickAppointment(day,line,DesignActivity.Automatic); }
+        internal void AddQuickAppointment(DateTime day, string line,DesignActivity activity)
         {
-            if (SaveRepeating(line, day)) return;
+            activity=CalendarVisibility.ReadPrefix(ref line,activity);
+            if (SaveRepeating(line, day,activity)) return;
             var plan = QuickPlan.Read(line, day, true);
             if (plan.Day == day.Date && !plan.WeekOnly && plan.Input.Time.Length == 0 &&
                 plan.Input.ExplicitCategory == WorkCategory.Automatic &&
                 WorkClassification.ForTitle(plan.Input.Title, WorkCategory.Automatic) == WorkCategory.Schedule)
                 plan.Input.ExplicitCategory = WorkCategory.Note;
-            SaveQuick(plan, false);
+            SaveQuick(plan, false,activity);
         }
 
-        internal void AddQuickTask(string line)
+        internal void AddQuickTask(string line) { AddQuickTask(line,DesignActivity.Automatic); }
+        internal void AddQuickTask(string line,DesignActivity activity)
         {
-            if (SaveRepeating(line, DateTime.Today)) return;
-            SaveQuick(QuickPlan.Read(line, DateTime.Today, false), true);
+            activity=CalendarVisibility.ReadPrefix(ref line,activity);
+            if (SaveRepeating(line, DateTime.Today,activity)) return;
+            SaveQuick(QuickPlan.Read(line, DateTime.Today, false), true,activity);
         }
 
         // "매주 월 09:00 주간회의", "평일 08:30 조회", "매월 25일 경비 정산" become one repeating appointment.
-        private bool SaveRepeating(string line, DateTime reference)
+        private bool SaveRepeating(string line, DateTime reference,DesignActivity activity)
         {
             string kind, rest;
             DateTime first;
@@ -160,11 +164,11 @@ namespace WorkCalendar
             var category = WorkClassification.ForTitle(plan.Input.Title, plan.Input.ExplicitCategory);
             if (WorkClassification.IsTask(category) || category == WorkCategory.Note) category = WorkCategory.Schedule;
             Save(new PlannerAppointment { Day = DayKey(plan.Day ?? first), StartsAt = plan.Input.Time, EndsAt = plan.End, Title = plan.Input.Title,
-                Place = plan.Location.Length > 0 ? plan.Location : null, Category = category, Repeat = kind });
+                Place = plan.Location.Length > 0 ? plan.Location : null, Category = category, Activity=activity, Repeat = kind });
             return true;
         }
 
-        private void SaveQuick(QuickPlan plan, bool sidebar)
+        private void SaveQuick(QuickPlan plan, bool sidebar,DesignActivity activity)
         {
             var input = plan.Input;
             var category = WorkClassification.ForTitle(input.Title, input.ExplicitCategory);
@@ -174,12 +178,12 @@ namespace WorkCalendar
             var day = plan.Day.HasValue ? DayKey(plan.Day.Value) : null;
             if (appointment)
                 Save(new PlannerAppointment { Day = day, StartsAt = input.Time, EndsAt = plan.WeekOnly ? "" : plan.End, Title = input.Title,
-                    Place = plan.Location.Length > 0 ? plan.Location : null, Category = category, WeekOnly = plan.WeekOnly });
+                    Place = plan.Location.Length > 0 ? plan.Location : null, Category = category, Activity=activity, WeekOnly = plan.WeekOnly });
             else
             {
                 if (day == null && input.Time.Length > 0)
                     throw new PlannerInputException("시간 앞에 오늘, 내일 또는 다음 주 화요일처럼 날짜를 적어 주세요.");
-                Save(new PlannerTask { Title = plan.Location.Length > 0 ? input.Title + " @" + plan.Location : input.Title, DueDay = day, DueTime = input.Time, WeekOnly = plan.WeekOnly,
+                Save(new PlannerTask { Title = plan.Location.Length > 0 ? input.Title + " @" + plan.Location : input.Title, DueDay = day, DueTime = input.Time, WeekOnly = plan.WeekOnly, Activity=activity,
                     Category = plan.WeekOnly && plan.LaterWeek ? WorkCategory.NextWeekTask : WorkClassification.ForTitle(input.Title, input.ExplicitCategory, true) });
             }
         }

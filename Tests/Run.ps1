@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([ValidateSet('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks')] [string[]]$Suite = @('CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks'))
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path -Parent $PSScriptRoot
@@ -20,23 +20,24 @@ $references = $frameworkAssemblies | ForEach-Object { '/reference:' + (Join-Path
 $references = @($references) + @(& (Join-Path $project 'CalendarDependencies.ps1') -Framework $framework)
 $sources = Get-ChildItem -File -LiteralPath (Join-Path $project 'Source') -Filter '*.cs' |
     Sort-Object Name | Select-Object -ExpandProperty FullName
+$windowProbe = Join-Path $PSScriptRoot 'WindowProbe.cs'
 $manifest = Join-Path $project 'app.manifest'
 
-foreach ($suite in 'CircuitChecks', 'DesignChecks', 'WorkspaceChecks', 'EquipmentChecks') {
-    $executable = Join-Path $runDirectory ($suite + '.exe')
-    $testSource = Join-Path $PSScriptRoot ($suite + '.cs')
+foreach ($suiteName in $Suite) {
+    $executable = Join-Path $runDirectory ($suiteName + '.exe')
+    $testSource = Join-Path $PSScriptRoot ($suiteName + '.cs')
     & $compiler /nologo /target:exe /platform:x64 /codepage:65001 /utf8output /warnaserror+ `
-        "/main:$suite" "/win32manifest:$manifest" "/out:$executable" $references $sources $testSource
-    if ($LASTEXITCODE -ne 0) { throw "$suite failed to compile." }
+        "/main:$suiteName" "/win32manifest:$manifest" "/out:$executable" $references $sources $testSource $windowProbe
+    if ($LASTEXITCODE -ne 0) { throw "$suiteName failed to compile." }
 
-    if ($suite -eq 'EquipmentChecks') {
+    if ($suiteName -eq 'EquipmentChecks') {
         foreach ($mode in 'model', 'ui', 'native') {
             & $executable $mode (Join-Path $runDirectory $mode)
-            if ($LASTEXITCODE -ne 0) { throw "$suite ($mode) failed." }
+            if ($LASTEXITCODE -ne 0) { throw "$suiteName ($mode) failed." }
         }
     } else {
         & $executable $runDirectory
-        if ($LASTEXITCODE -ne 0) { throw "$suite failed." }
+        if ($LASTEXITCODE -ne 0) { throw "$suiteName failed." }
     }
 }
 Write-Output "All checks passed. Test output: $runDirectory"

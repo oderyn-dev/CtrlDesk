@@ -133,12 +133,12 @@ namespace WorkCalendar
             if (planner == null || scope == AssistantScope.None) return "";
             var text = new StringBuilder();
             var monday = WeekStart(today);
-            var events = planner.Events.Concat(others ?? new CalendarEntry[0]).Where(e => e != null && !e.IsTask).ToArray();
+            var events = planner.Events.Concat(others ?? new CalendarEntry[0]).Where(e => e != null && !e.IsTask && !CalendarVisibility.Personal(e.Activity)).ToArray();
             if ((scope & AssistantScope.ThisWeek) != 0) Week(text, events, "이번 주 일정", monday);
             if ((scope & AssistantScope.NextWeek) != 0) Week(text, events, "다음 주 일정", monday.AddDays(7));
             if ((scope & AssistantScope.OpenTasks) != 0)
             {
-                var open = planner.Tasks.Where(t => !t.Completed).Take(60).ToArray();
+                var open = planner.Tasks.Where(t => !t.Completed && !CalendarVisibility.Personal(t.Activity)).Take(60).ToArray();
                 text.AppendLine("■ 미완료 할 일 (" + open.Length + "건)");
                 if (open.Length == 0) text.AppendLine("- 없음");
                 foreach (var task in open)

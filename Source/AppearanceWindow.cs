@@ -21,12 +21,15 @@ namespace WorkCalendar
         private readonly DispatcherTimer saveTimer;
         private readonly StackPanel page = new StackPanel();
         private readonly List<Action> refresh = new List<Action>();
-        private readonly Button[] tabs = new Button[4];
+        private readonly Button[] tabs = new Button[5];
+        private readonly Button layoutReset;
+        private readonly TextBlock pageHeading=Ui.Text("",22,Ui.Ink,true);
         private readonly TextBlock message = Ui.Text("", 11, Ui.Warning);
         private readonly Action google, ai;
         private readonly CloudLibrary services;
         private readonly PlannerStore planner;
         private int selectedPage;
+        private WeatherSettings weatherForm;
         private bool exiting;
 
         internal AppearanceWindow(DesktopPreferences preferences, Action showAccounts, Action showAi = null,
@@ -34,21 +37,16 @@ namespace WorkCalendar
         {
             this.preferences = preferences; google = showAccounts; ai = showAi;
             this.services = services; this.planner = planner;
-            Title = "CtrlDesk 화면 설정"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize;
-            AllowsTransparency = true; Background = Brushes.Transparent; FontFamily = Ui.Typeface;
+            Title = "CtrlDesk 설정"; WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize;
+            Background = Ui.Surface; FontFamily = Ui.Typeface;
             WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true;
             Ui.UseSoftwareRendering(this);
+            FormControls.StyleScrolling(this);
             saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
             saveTimer.Tick += delegate { SavePending(); };
             var body = new DockPanel { Margin = new Thickness(22,18,22,17) };
-            var header = new DockPanel { Margin = new Thickness(0,0,0,12) };
-            var close = Ui.IconButton("\uE8BB", "화면 설정 닫기", delegate { Dismiss(); });
-            DockPanel.SetDock(close,Dock.Right); header.Children.Add(close);
-            var title = Ui.Text("달력 설정", 24, Ui.Ink, true);
-            title.MouseLeftButtonDown += delegate { if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); };
-            header.Children.Add(title); DockPanel.SetDock(header,Dock.Top); body.Children.Add(header);
             var nav = new StackPanel { Width=112, Margin = new Thickness(0,0,16,0) };
-            var names = new[]{"달력 보기","화면 배치","서비스 연결","프로그램"};
+            var names = new[]{"달력 보기","화면 배치","서비스 연결","생활·출장","프로그램"};
             for (int i=0;i<names.Length;i++)
             {
                 var n=i;
@@ -56,13 +54,13 @@ namespace WorkCalendar
                 tabs[i].Height=32; tabs[i].Margin=new Thickness(0,0,3,0); nav.Children.Add(tabs[i]);
             }
             var footer=new DockPanel { Margin=new Thickness(0,10,0,0) };
-            var done=Ui.Button("완료",delegate { Dismiss(); },Ui.Accent,Ui.AccentInk);
+            var done=Ui.Button("완료",delegate { if(weatherForm==null || !weatherForm.Edited || weatherForm.ApplyChanges())Dismiss(); },Ui.Accent,Ui.AccentInk);
             DockPanel.SetDock(done,Dock.Right); footer.Children.Add(done);
             DesktopSize prior=null;
             var revert=Ui.Button("되돌리기",null,null,Ui.Accent);
             revert.Visibility=Visibility.Collapsed;
             revert.Click+=delegate { if(prior!=null){preferences.Apply(prior);SetMessage(preferences.Save());prior=null;}revert.Visibility=Visibility.Collapsed; };
-            var reset=Ui.Button("배치 기본값 복원",delegate {
+            var reset=layoutReset=Ui.Button("배치 기본값 복원",delegate {
                 saveTimer.Stop(); prior=preferences.Size.Copy(); var s=prior.Copy(); var defaults=new DesktopSize();
                 s.Width=s.Height=s.TasksWidth=0;s.Left=s.Top=0;s.FreePosition=false;s.Monitor="";s.Position=defaults.Position;
                 s.BackgroundTransparency=defaults.BackgroundTransparency;s.EventTextSize=defaults.EventTextSize;s.ReadingMode=false;s.MiniMode=false;
@@ -72,6 +70,7 @@ namespace WorkCalendar
             DockPanel.SetDock(reset,Dock.Left); footer.Children.Add(reset); footer.Children.Add(message);
             DockPanel.SetDock(footer,Dock.Bottom); body.Children.Add(footer);
             DockPanel.SetDock(nav,Dock.Left); body.Children.Add(nav);
+            pageHeading.Margin=new Thickness(0,2,0,10);DockPanel.SetDock(pageHeading,Dock.Top);body.Children.Add(pageHeading);
             body.Children.Add(new ScrollViewer { Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled });
             Content=new Border { Background=Ui.Surface,BorderBrush=Ui.Line,BorderThickness=new Thickness(1),
@@ -86,21 +85,27 @@ namespace WorkCalendar
         {
             if (!IsVisible)
             {
-                Width=WindowWidth();
+                Width=WindowWidth(); Height=Math.Min(660,SystemParameters.WorkArea.Height-12);MinWidth=Math.Min(455,Width);MinHeight=Math.Min(340,Height);
                 OpenPage(0); Show();
             }
             if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
             Activate();
         }
+        internal void OpenWeather(){Open();OpenPage(3);}
         private void OpenPage(int index)
         {
+            if (IsVisible && weatherForm!=null && weatherForm.Edited && !weatherForm.ApplyChanges()) return;
+            weatherForm=null;
             selectedPage=index;
+            pageHeading.Text=tabs[index].Content.ToString();
+            layoutReset.Visibility=index==1?Visibility.Visible:Visibility.Collapsed;
             for(int i=0;i<tabs.Length;i++) Paint(tabs[i],i==index);
             refresh.Clear(); page.Children.Clear();
             if(index==0) CalendarPage();
             else if(index==1) LayoutPage();
             else if(index==2) ConnectionsPage();
-            else ProgramPage();
+            else if(index==4) ProgramPage();
+            else {var weather=Section("날씨");weather.Children.Add(weatherForm = new WeatherSettings(preferences));}
             Refresh();
         }
 
@@ -305,7 +310,8 @@ namespace WorkCalendar
             var tools=Section("연결할 서비스");
             var calendar=Ui.Button("Google Calendar 연결",delegate {Dismiss();google();},Ui.Raised);
             calendar.Margin=new Thickness(0,8,0,5);tools.Children.Add(calendar);
-            if(ai!=null)tools.Children.Add(Ui.Button("AI 연결 · Claude / Ollama",delegate {Dismiss();ai();},Ui.Raised));
+            if(ai!=null)tools.Children.Add(Ui.Button("AI 서비스 설정…",delegate {Dismiss();ai();},Ui.Raised));
+            tools.Children.Add(Ui.Button("날씨 지역 설정…",delegate {OpenPage(3);},null,Ui.Accent));
             if(services==null || planner==null)return;
             var subscriptions=Section("다른 달력 구독");
             var address=CalculatorUi.Input("ICS 구독 주소","");
@@ -315,7 +321,7 @@ namespace WorkCalendar
             var subscribe=Ui.Button("구독 저장",null,Ui.Raised,Ui.Accent);
             var sync=Ui.Button("지금 갱신",null);
             var remove=Ui.Button("구독 해제",null);
-            Action status=delegate {state.Text=services.Feed.Status;sync.IsEnabled=remove.IsEnabled=services.Feed.Configured;};
+            Action status=delegate {state.Text=services.Feed.Status;sync.Visibility=remove.Visibility=services.Feed.Configured?Visibility.Visible:Visibility.Collapsed;};
             Func<bool,Task> update=async replace=>{
                 row.IsEnabled=false;state.Text="일정을 읽는 중…";
                 try
@@ -456,16 +462,7 @@ namespace WorkCalendar
         private void Refresh()
         {
             foreach(var action in refresh)action();
-            var work=SystemParameters.WorkArea;
-            // Size the window to the page it shows, so nothing is cut off; scroll only when the screen is too short.
-            var width=(Double.IsNaN(Width)||Width<=0?WindowWidth():Width)-174;
-            page.Measure(new Size(Math.Max(100,width),Double.PositiveInfinity));
-            var preferred=page.DesiredSize.Height+Chrome;
-            Height=Math.Min(preferred,Math.Max(1,work.Height-12));
-            if(IsVisible && Top+Height>work.Bottom)Top=Math.Max(work.Top,work.Bottom-Height);
         }
-        // Header, tab row, footer and the window's own margins around the scrolling page.
-        private const double Chrome=124;
         private static double WindowWidth(){return Math.Min(694,SystemParameters.WorkArea.Width-12);}
         private void SavePending(){if(!saveTimer.IsEnabled)return;saveTimer.Stop();SetMessage(preferences.Save());}
         private void SetMessage(bool valid){message.Text=valid?"":"설정 저장 실패";}

@@ -24,6 +24,7 @@ namespace WorkCalendar
         internal Action<CalendarEntry> EditEntry;
         internal Action<CalendarEntry,DateTime> MoveEntry;
         internal Action<string> InlineSearch;
+        private Button audienceButton;
 
         internal void AttachWorkspace(Action<string,DateTime,string> open, Action<CalendarEntry> edit, Action<CalendarEntry,DateTime> move,
             Action undo, Func<bool> canUndo)
@@ -32,7 +33,7 @@ namespace WorkCalendar
             var layout = (DockPanel)Child;
             var bar = new WrapPanel { Margin = new Thickness(0,0,0,6) };
             bar.Children.Add(Ui.Text("CtrlDesk", 15, Ui.Ink, true));
-            foreach (var label in new[] { "업무 달력", "회의·회신", "현장 인원", "자료 이력" })
+            foreach (var label in new[] { "업무 달력", "업무 진척", "회의·회신", "현장 인원", "자료 이력" })
             {
                 var name = label;
                 bar.Children.Add(Ui.Button(name, delegate
@@ -41,6 +42,21 @@ namespace WorkCalendar
                     open(name, SelectedDay, null);
                 }, null, name == "업무 달력" ? Ui.Accent : Ui.Dim));
             }
+            var audience = audienceButton = Ui.Button(CalendarVisibility.Label(preferences.Size.Audience)+" ▾",null,null,Ui.Accent);
+            AutomationProperties.SetName(audience,"표시할 일정 선택");
+            audience.Click+=delegate {
+                var menu=Ui.Menu();
+                foreach(CalendarAudience item in Enum.GetValues(typeof(CalendarAudience)))
+                {
+                    var choice=item;
+                    var option=Ui.MenuAction(CalendarVisibility.Label(item)+" 일정",delegate {
+                        var size=preferences.Size.Copy();size.Audience=choice;preferences.Apply(size);preferences.Save();
+                    });
+                    option.IsCheckable=true;option.IsChecked=choice==preferences.Size.Audience;menu.Items.Add(option);
+                }
+                menu.PlacementTarget=audience;menu.IsOpen=true;
+            };
+            bar.Children.Add(audience);
             var restore = Ui.IconButton("\uE7A7", "최근 일정 변경 되돌리기", delegate { if (canUndo()) undo(); });
             restore.IsEnabled = canUndo(); bar.Children.Add(restore);
             UpdateUndo = () => restore.IsEnabled = canUndo();

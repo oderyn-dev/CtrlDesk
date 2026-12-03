@@ -20,6 +20,8 @@ namespace WorkCalendar
         public string Title { get; set; }
         public string Day { get; set; }
         public string Owner { get; set; }
+        public string Project { get; set; }
+        public string[] ActionIds { get; set; }
         public string CheckDay { get; set; }
         public string Question { get; set; }
         public string Answer { get; set; }
@@ -35,6 +37,15 @@ namespace WorkCalendar
     {
         internal MeetingRecord[] Meetings { get { return document.Meetings ?? new MeetingRecord[0]; } }
 
+        internal MeetingRecord[] WorkMeetings
+        {
+            get
+            {
+                var personal = new HashSet<string>(document.Appointments.Where(a => CalendarVisibility.Personal(a.Activity)).Select(a => a.Id));
+                return Meetings.Where(m => !personal.Contains(RecurringPlan.SeriesId(m.EventId))).ToArray();
+            }
+        }
+
         internal MeetingRecord Meeting(CalendarEntry entry)
         {
             var found = Meetings.FirstOrDefault(m => m.EventId == entry.Id);
@@ -45,8 +56,30 @@ namespace WorkCalendar
         {
             if (String.IsNullOrWhiteSpace(meeting.EventId)) throw new PlannerInputException("먼저 회의를 선택하세요.");
             if (!String.IsNullOrWhiteSpace(meeting.CheckDay)) ParseDay(meeting.CheckDay);
+            var saved = meeting.Copy();
+            var current = Meetings.FirstOrDefault(x => x.EventId == meeting.EventId);
+            if (current != null) saved.ActionIds = current.ActionIds;
             Commit(new PlannerDocument { Appointments = document.Appointments, Tasks = document.Tasks,
-                Meetings = Meetings.Where(x => x.EventId != meeting.EventId).Concat(new[] { meeting.Copy() }).ToArray() });
+                Meetings = Meetings.Where(x => x.EventId != saved.EventId).Concat(new[] { saved }).ToArray() });
+        }
+
+        internal PlannerTask AddMeetingAction(MeetingRecord meeting,string title,DateTime? due)
+        {
+            if(String.IsNullOrWhiteSpace(meeting.EventId))throw new PlannerInputException("회의를 먼저 선택하세요.");
+            title=RequiredTitle(title);
+            var deadline=due.HasValue?DayKey(due.Value):null;
+            var current = Meetings.FirstOrDefault(m => m.EventId == meeting.EventId) ?? meeting;
+            var ids = current.ActionIds ?? new string[0];
+            var existing=ids.Select(Task).FirstOrDefault(t=>t!=null && t.Title==title && t.DueDay==deadline);
+            if(existing!=null)return existing;
+            var action=new PlannerTask {Id=Guid.NewGuid().ToString("N"),Title=title,DueDay=deadline,Category=WorkCategory.Task,
+                Activity=WorkClassification.ActivityFor(title,DesignActivity.Automatic)};
+            action.ToEntry();
+            var updated=current.Copy();updated.ActionIds=ids.Concat(new[]{action.Id}).Distinct().ToArray();
+            Commit(new PlannerDocument {Appointments=document.Appointments,Tasks=document.Tasks.Concat(new[]{action}).ToArray(),
+                Meetings=Meetings.Where(m=>m.EventId!=meeting.EventId).Concat(new[]{updated}).ToArray()});
+            meeting.ActionIds=updated.ActionIds;
+            return action;
         }
 
         internal void EditOccurrence(string id, DateTime occurrence, PlannerAppointment edit, RepeatScope scope)

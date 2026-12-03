@@ -72,6 +72,8 @@ namespace WorkCalendar
                 case DesignActivity.Purchase: return NextWeekAccent;
                 case DesignActivity.PanelBuild: return Sunday;
                 case DesignActivity.Commission: return Accent;
+                case DesignActivity.Family: return FolderAccent;
+                case DesignActivity.Social: return CloudAccent;
                 default: return fallback;
             }
         }

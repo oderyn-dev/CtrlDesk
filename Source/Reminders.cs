@@ -147,16 +147,18 @@ namespace WorkCalendar
         private readonly PlannerStore planner;
         private readonly CloudLibrary cloud;
         private readonly Forms.NotifyIcon tray;
+        private readonly Func<CalendarAudience> currentView;
         private readonly DispatcherTimer timer;
         private readonly HashSet<string> announced = new HashSet<string>();
         private readonly ReminderSettings settings;
 
-        internal ReminderClock(string path, PlannerStore planner, CloudLibrary cloud, Forms.NotifyIcon tray)
+        internal ReminderClock(string path, PlannerStore planner, CloudLibrary cloud, Forms.NotifyIcon tray, Func<CalendarAudience> currentView = null)
         {
             this.path = path;
             this.planner = planner;
             this.cloud = cloud;
             this.tray = tray;
+            this.currentView = currentView ?? (() => CalendarAudience.All);
             settings = Load(path);
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
             timer.Tick += delegate { Tick(DateTime.Now); };
@@ -211,12 +213,18 @@ namespace WorkCalendar
 
         private IEnumerable<CalendarEntry> Events()
         {
-            return planner.Events.Concat(cloud.Events ?? new CalendarEntry[0]);
+            return CalendarVisibility.Grid(planner.Events.Concat(cloud.Events ?? new CalendarEntry[0]), currentView());
+        }
+
+        private IEnumerable<TodoEntry> VisibleTasks()
+        {
+            var view = currentView();
+            return planner.Tasks.Where(t => CalendarVisibility.Includes(view, t.Activity));
         }
 
         private void Announce(DateTime now)
         {
-            var due = Reminders.Due(Events().Concat(Reminders.Deadlines(planner.Tasks)), now, settings.Lead, announced);
+            var due = Reminders.Due(Events().Concat(Reminders.Deadlines(VisibleTasks())), now, settings.Lead, announced);
             if (due.Length == 0) return;
             Show(due.Length == 1 ? "곧 시작 · " + due[0].Title : "곧 시작하는 일정 " + due.Length + "건", Reminders.Message(due, now));
         }
@@ -224,7 +232,7 @@ namespace WorkCalendar
         private void Brief(DateTime now)
         {
             Show("오늘 " + now.ToString("M/d", CultureInfo.InvariantCulture) + "(" + AssistantContext.Weekday(now) + ")",
-                Reminders.Briefing(Events(), planner.Tasks, now));
+                Reminders.Briefing(Events(), VisibleTasks(), now));
         }
 
         private void Show(string title, string text)

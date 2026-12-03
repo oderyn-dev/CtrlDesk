@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace WorkCalendar
 {
     public enum WorkCategory { Automatic, Schedule, Meeting, Task, NextWeekTask, Note }
-    public enum DesignActivity { Automatic, CustomerMeeting, Drawing, SiteCrew, General, Approval, Purchase, PanelBuild, Commission }
+    public enum DesignActivity { Automatic, CustomerMeeting, Drawing, SiteCrew, General, Approval, Purchase, PanelBuild, Commission, Family, Social }
 
     internal sealed class WorkLine
     {
@@ -102,6 +102,8 @@ namespace WorkCalendar
                 case DesignActivity.Purchase: return "발주";
                 case DesignActivity.PanelBuild: return "제작";
                 case DesignActivity.Commission: return "시운전";
+                case DesignActivity.Family: return "가족";
+                case DesignActivity.Social: return "모임";
                 default: return "";
             }
         }

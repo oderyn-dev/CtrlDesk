@@ -10,20 +10,42 @@ using System.Threading.Tasks;
 
 namespace WorkCalendar
 {
-    internal enum QueryMode { Google, Claude, Ollama }
+    internal enum QueryMode { Google, Claude, Ollama, GPT, Gemini }
     public sealed class AiOptions
     {
         public string ClaudeKey { get; set; }
         public string Workspace { get; set; }
         public string ClaudeModel { get; set; }
         public string LocalModel { get; set; }
+        public string OpenAIKey { get; set; }
+        public string OpenAIModel { get; set; }
+        public string GeminiKey { get; set; }
+        public string GeminiModel { get; set; }
+        public string PreferredService { get; set; }
+        public bool SkipOpenAIPreview { get; set; }
+        public bool SkipGeminiPreview { get; set; }
         public bool ModelChosen { get; set; }
         // After the first confirmed send the person can skip the preview; each sent message still shows what went out.
         public bool SendWithoutPreview { get; set; }
         internal const string DefaultModel = "claude-opus-5-5";
         internal const string PreviousDefault = "claude-haiku-5-5";
         internal static readonly string[] SuggestedModels = { "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5" };
-        public AiOptions() { ClaudeModel = DefaultModel; }
+        public AiOptions() { ClaudeModel = DefaultModel; OpenAIModel = "gpt-6.2-sol"; GeminiModel = "gemini-4-neon"; }
+        internal string Model(QueryMode mode)
+        {
+            switch(mode) { case QueryMode.Claude: return ClaudeModel; case QueryMode.GPT: return OpenAIModel;
+                case QueryMode.Gemini: return GeminiModel; case QueryMode.Ollama: return LocalModel; default: return null; }
+        }
+        internal bool SkipPreview(QueryMode mode)
+        {
+            return mode==QueryMode.Claude ? SendWithoutPreview : mode==QueryMode.GPT ? SkipOpenAIPreview : mode==QueryMode.Gemini && SkipGeminiPreview;
+        }
+        internal void SetSkipPreview(QueryMode mode, bool skip)
+        {
+            if(mode==QueryMode.Claude) SendWithoutPreview=skip;
+            else if(mode==QueryMode.GPT) SkipOpenAIPreview=skip;
+            else if(mode==QueryMode.Gemini) SkipGeminiPreview=skip;
+        }
         internal AiOptions Copy() { return (AiOptions)MemberwiseClone(); }
     }
 
@@ -77,6 +99,8 @@ namespace WorkCalendar
                 // unless the person picked a model on purpose.
                 if (!Options.ModelChosen && (String.IsNullOrWhiteSpace(Options.ClaudeModel) || Options.ClaudeModel == AiOptions.PreviousDefault))
                     Options.ClaudeModel = AiOptions.DefaultModel;
+                QueryMode chosen;
+                if (Enum.TryParse(Options.PreferredService, out chosen) && Enum.IsDefined(typeof(QueryMode),chosen)) Mode=chosen;
             }
             catch(Exception e)
             {
@@ -105,18 +129,24 @@ namespace WorkCalendar
 
         internal void Select(QueryMode mode)
         {
+            if(mode!=Mode && SettingsProblem==null)
+            {
+                var saved=Options.Copy(); saved.PreferredService=mode.ToString();
+                try { Save(saved); } catch(PlannerInputException) { /* Selection still works for this session. */ }
+            }
             Mode = mode; var changed = ModeChanged; if(changed != null)changed(this,EventArgs.Empty);
         }
 
-        internal void OpenSettings() { OpenSettings(Mode == QueryMode.Ollama); }
-        internal void OpenSettings(bool ollama)
+        internal void OpenSettings() { OpenSettings(Mode); }
+        internal void OpenSettings(QueryMode mode)
         {
             if(settings == null)
             {
-                settings = new AiSettingsWindow(this, ollama);
+                settings = new AiSettingsWindow(this, mode);
                 settings.Closed += delegate { settings = null; };
                 settings.Show();
             }
+            else settings.FocusProvider(mode);
             if(settings.WindowState == System.Windows.WindowState.Minimized)settings.WindowState = System.Windows.WindowState.Normal;
             settings.Activate();
         }
@@ -132,7 +162,7 @@ namespace WorkCalendar
         {
             if(answer == null)
             {
-                answer = new AiAnswerWindow(this, Mode == QueryMode.Ollama ? QueryMode.Ollama : QueryMode.Claude);
+                answer = new AiAnswerWindow(this, Mode == QueryMode.Google ? QueryMode.Claude : Mode);
                 answer.Closed += delegate { answer = null; };
                 answer.Show();
             }
@@ -143,8 +173,8 @@ namespace WorkCalendar
 
         internal bool Ready(QueryMode mode)
         {
-            return mode == QueryMode.Claude ? !String.IsNullOrWhiteSpace(Options.ClaudeKey) && !String.IsNullOrWhiteSpace(Options.ClaudeModel) :
-                mode == QueryMode.Ollama && !String.IsNullOrWhiteSpace(Options.LocalModel);
+            if(String.IsNullOrWhiteSpace(Options.Model(mode)))return false;
+            return mode==QueryMode.Ollama || !String.IsNullOrWhiteSpace(AiProviders.Key(Options,mode));
         }
 
         internal async Task<string[]> InstalledModels(CancellationToken cancel)
@@ -178,6 +208,7 @@ namespace WorkCalendar
 
         internal string RequestBody(QueryMode mode, string system, System.Collections.Generic.IList<ChatTurn> turns, bool thorough)
         {
+            if(mode==QueryMode.GPT || mode==QueryMode.Gemini) return AiProviders.Body(mode,Options.Model(mode),system,turns);
             var messages = turns.Select(t => new System.Collections.Generic.Dictionary<string,object> { {"role", t.Role}, {"content", t.Text} }).ToList();
             if (mode == QueryMode.Claude)
             {
@@ -197,11 +228,11 @@ namespace WorkCalendar
 
         internal async Task<ChatReply> Chat(QueryMode mode, string system, System.Collections.Generic.IList<ChatTurn> turns, bool thorough, CancellationToken cancel)
         {
-            if(!Ready(mode))throw new PlannerInputException(mode == QueryMode.Claude ? "Claude API 키와 모델을 먼저 연결하세요." : "이 PC의 Ollama 모델을 먼저 선택하세요.");
+            if(!Ready(mode))throw new PlannerInputException(mode==QueryMode.Ollama ? "Ollama 모델을 먼저 선택하세요." : mode+" API 키와 모델을 먼저 연결하세요.");
             if(turns == null || turns.Count == 0 || turns[turns.Count-1].Role != "user")throw new PlannerInputException("보낼 질문이 없어요.");
             bool claude = mode == QueryMode.Claude;
             var json = RequestBody(mode, system, turns, thorough);
-            using(var request = new HttpRequestMessage(HttpMethod.Post,claude ? "https://api.anthropic.com/v1/messages" : "http://127.0.0.1:11434/api/chat"))
+            using(var request = new HttpRequestMessage(HttpMethod.Post,AiProviders.Endpoint(mode,Options.Model(mode))))
             {
                 if(claude)
                 {
@@ -210,8 +241,10 @@ namespace WorkCalendar
                     if(SupportsFallback(Options.ClaudeModel))request.Headers.Add("anthropic-beta","server-side-fallback-2026-07-01");
                     if(!String.IsNullOrWhiteSpace(Options.Workspace))request.Headers.Add("anthropic-workspace-id",Options.Workspace);
                 }
+                else if(mode==QueryMode.GPT)request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",Options.OpenAIKey);
+                else if(mode==QueryMode.Gemini)request.Headers.Add("x-goog-api-key",Options.GeminiKey);
                 request.Content = new StringContent(json,Encoding.UTF8,"application/json");
-                using(var response = await (claude ? remote : local).SendAsync(request,cancel))
+                using(var response = await (mode==QueryMode.Ollama ? local : remote).SendAsync(request,cancel))
                 {
                     var code = (int)response.StatusCode;
                     if(code == 401 || code == 403)throw new PlannerInputException("API 키, 워크스페이스 권한 및 모델 접근 권한을 확인하세요.");
@@ -219,7 +252,9 @@ namespace WorkCalendar
                     if(code == 400 || code == 402 || code == 404)throw new PlannerInputException("연결 설정의 모델 이름과 계정의 사용 가능 여부를 확인하세요. (HTTP " + code + ")");
                     if(code == 529 || code >= 500)throw new PlannerInputException("AI 서비스가 잠시 혼잡해요. 잠시 뒤 다시 보내세요. (HTTP " + code + ")");
                     if(!response.IsSuccessStatusCode)throw new PlannerInputException("AI 서비스 응답 오류 (HTTP " + code + ")");
-                    var reply = CloudJson.Read<Reply>(await response.Content.ReadAsStringAsync());
+                    var jsonReply=await response.Content.ReadAsStringAsync();
+                    if(mode==QueryMode.GPT || mode==QueryMode.Gemini)return AiProviders.Parse(mode,jsonReply);
+                    var reply = CloudJson.Read<Reply>(jsonReply);
                     if(claude && reply != null && reply.stop_reason == "refusal")
                         throw new PlannerInputException("Claude가 이 요청에는 답하지 않았어요. 표현을 바꿔 다시 보내세요.");
                     var text = reply == null ? "" : claude && reply.content != null ?

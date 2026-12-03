@@ -51,6 +51,7 @@ namespace WorkCalendar
             UseLayoutRounding = true;
             WindowStartupLocation = WindowStartupLocation.Manual;
             Ui.UseSoftwareRendering(this);
+            FormControls.StyleScrolling(this);
 
             var panel = new Border
             {
@@ -191,7 +192,13 @@ namespace WorkCalendar
             UpdateQuery();
         }
 
-        private void OnLayoutChanged(object sender, EventArgs args) { if (IsVisible) FitWindow(); }
+        private CalendarAudience displayedAudience;
+        private void OnLayoutChanged(object sender, EventArgs args)
+        {
+            if (!IsVisible) return;
+            FitWindow();
+            if (displayedAudience != preferences.Size.Audience) { ShowEmpty(""); UpdateQuery(); }
+        }
 
         private void FitWindow()
         {
@@ -219,6 +226,7 @@ namespace WorkCalendar
 
         private void UpdateQuery()
         {
+            displayedAudience = preferences.Size.Audience;
             searchTimer.Stop();
             CancelSearch();
             placeholder.Visibility = query.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -232,12 +240,13 @@ namespace WorkCalendar
         {
             var request = new CancellationTokenSource();
             activeSearch = request;
-            var events = planner.Events.Concat(cloud.Events).ToArray();
-            var tasks = planner.Tasks;
+            var view=preferences.Size.Audience;
+            var events=planner.Events.Concat(cloud.Events).Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
+            var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
             var phrase = query.Text;
             var source = filter;
-            var meetings=planner.Meetings;
-            Task.Run(() => UnifiedSearch.Find(events, tasks, source, phrase, request.Token, meetings,ArchiveRoot), request.Token).ContinueWith(task =>
+            var meetings=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetings;
+            Task.Run(() => UnifiedSearch.Find(events, tasks, source, phrase, request.Token, meetings,view==CalendarAudience.Life?null:ArchiveRoot), request.Token).ContinueWith(task =>
             {
                 Dispatcher.BeginInvoke(new Action(() => ApplySearch(request, phrase, task)));
             }, TaskScheduler.Default);
@@ -400,6 +409,7 @@ namespace WorkCalendar
         public void Dispose()
         {
             exiting = true;
+            displayedAudience = preferences.Size.Audience;
             searchTimer.Stop();
             CancelSearch();
             cloud.Changed -= OnDataChanged;

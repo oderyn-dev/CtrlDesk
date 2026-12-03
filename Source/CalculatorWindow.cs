@@ -29,6 +29,7 @@ namespace WorkCalendar
             FontFamily = Ui.Typeface;
             UseLayoutRounding = true;
             Ui.UseSoftwareRendering(this);
+            FormControls.StyleScrolling(this);
             tabs = new TabControl { Background = DesignUi.Back, BorderThickness = new Thickness(0), Padding = new Thickness(0),
                 Margin = new Thickness(16, 12, 16, 10), ItemContainerStyle = TabStyle() };
             drop = new VoltageDropPanel();
@@ -114,6 +115,20 @@ namespace WorkCalendar
                 Padding = new Thickness(6, 2, 5, 2), ItemsSource = values, SelectedIndex = selected };
             AutomationProperties.SetName(box, name);
             return box;
+        }
+
+        private static readonly ControlTemplate EditableTemplate=(ControlTemplate)System.Windows.Markup.XamlReader.Parse(
+            @"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='ComboBox'>
+                <Grid><Border Background='#252E33' BorderBrush='#546268' BorderThickness='1' CornerRadius='3'/>
+                  <TextBox x:Name='PART_EditableTextBox' Margin='7,1,31,1' Padding='0' VerticalContentAlignment='Center' Background='Transparent' BorderThickness='0' Foreground='#EFF3F9' CaretBrush='#A1EBD8'/>
+                  <ToggleButton Content='▾' Foreground='#E8EDF1' Background='#313B40' BorderThickness='0' Focusable='False' HorizontalAlignment='Right' Width='25' Margin='1' ClickMode='Press' IsChecked='{Binding IsDropDownOpen,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}'/>
+                  <Popup Name='PART_Popup' Placement='Bottom' AllowsTransparency='True' IsOpen='{TemplateBinding IsDropDownOpen}' Focusable='False'>
+                    <Border MinWidth='{Binding ActualWidth,RelativeSource={RelativeSource TemplatedParent}}' MaxHeight='200' Background='#222A30' BorderBrush='#546268' BorderThickness='1'>
+                      <ScrollViewer><ItemsPresenter/></ScrollViewer></Border></Popup></Grid></ControlTemplate>");
+        internal static ComboBox EditableChoice(string name)
+        {
+            var box=new ComboBox {IsEditable=true,Height=32,FontSize=13,Template=EditableTemplate,ItemContainerStyle=DesignUi.ComboItem};
+            AutomationProperties.SetName(box,name);return box;
         }
 
         internal static StackPanel Field(string name, UIElement content)

@@ -4,7 +4,6 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Markup;
 using System.Windows.Media;
 
 namespace WorkCalendar
@@ -31,7 +30,7 @@ namespace WorkCalendar
             var form = new EditForm(preferences, previous == null ? "일정 추가" : "일정 수정", 540);
             var title = form.Text("제목", previous == null ? "" : previous.Title);
             form.AddClassifications(previous == null ? WorkCategory.Automatic : previous.Category,
-                previous == null ? DesignActivity.Automatic : previous.Activity,
+                previous != null ? previous.Activity : preferences.Size.Audience == CalendarAudience.Life ? DesignActivity.Family : DesignActivity.Automatic,
                 WorkCategory.Automatic, WorkCategory.Schedule, WorkCategory.Meeting, WorkCategory.Note);
             var occurrence = previous != null && id.Contains("@") ? day.Date : previous != null ? PlannerStore.ParseDay(previous.Day) : day.Date;
             var when = form.Date("날짜", moveTo ?? occurrence);
@@ -96,7 +95,7 @@ namespace WorkCalendar
             var form = new EditForm(preferences, previous == null ? "할 일 추가" : "할 일 수정", 438);
             var title = form.Text("제목", previous == null ? "" : previous.Title);
             form.AddClassifications(previous == null ? WorkCategory.Automatic : previous.Category,
-                previous == null ? DesignActivity.Automatic : previous.Activity,
+                previous != null ? previous.Activity : preferences.Size.Audience == CalendarAudience.Life ? DesignActivity.Family : DesignActivity.Automatic,
                 WorkCategory.Automatic, WorkCategory.Task, WorkCategory.NextWeekTask);
             var due = form.Date("마감일  선택", previous == null || String.IsNullOrEmpty(previous.DueDay)
                 ? (DateTime?)null : PlannerStore.ParseDay(previous.DueDay));
@@ -130,15 +129,6 @@ namespace WorkCalendar
             private readonly StackPanel actions;
             private readonly ComboBox categories = Combo("Tag");
             private readonly ComboBox activities = Combo("Tag");
-            private static readonly Style DateText = (Style)XamlReader.Parse(
-                @"<Style xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' TargetType='DatePickerTextBox'>
-                  <Setter Property='Foreground' Value='#EFF6FE'/><Setter Property='CaretBrush' Value='#97E8D1'/>
-                  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='DatePickerTextBox'>
-                    <Border Background='#232E40' BorderBrush='#3A475C' BorderThickness='1' CornerRadius='4' Padding='6,0'>
-                      <ScrollViewer x:Name='PART_ContentHost' VerticalAlignment='Center'/></Border>
-                  </ControlTemplate></Setter.Value></Setter></Style>");
-
-            // Dark controls that match the rest of the window instead of the default light Windows look.
             internal static ComboBox Combo(string valuePath = null)
             {
                 var box = new ComboBox { FontSize = 13, Height = 31, Template = DesignUi.ComboSkin, ItemContainerStyle = DesignUi.ComboItem };
@@ -148,10 +138,7 @@ namespace WorkCalendar
 
             internal static DatePicker Picker(DateTime? date)
             {
-                var picker = new DatePicker { SelectedDate = date, FontSize = 13, Height = 31, Background = Brushes.Transparent,
-                    BorderThickness = new Thickness(0), Padding = new Thickness(0) };
-                picker.Resources.Add(typeof(System.Windows.Controls.Primitives.DatePickerTextBox), DateText);
-                return picker;
+                return FormControls.Date(date);
             }
             internal WorkCategory Category { get { return (WorkCategory)categories.SelectedValue; } }
             internal DesignActivity Activity { get { return (DesignActivity)activities.SelectedValue; } }
@@ -162,19 +149,13 @@ namespace WorkCalendar
                 window = new Window
                 {
                     Title = title, Left = bounds.Left, Top = bounds.Top, Width = bounds.Width, Height = bounds.Height,
-                    WindowStartupLocation = WindowStartupLocation.Manual, WindowStyle = WindowStyle.None,
-                    ResizeMode = ResizeMode.NoResize, AllowsTransparency = true, Background = Brushes.Transparent,
+                    WindowStartupLocation = WindowStartupLocation.Manual, WindowStyle = WindowStyle.SingleBorderWindow,
+                    ResizeMode = ResizeMode.CanResize, Background = Ui.Surface,
+                    MinWidth = Math.Min(bounds.Width, 345), MinHeight = Math.Min(bounds.Height, 310),
                     FontFamily = Ui.Typeface
                 };
                 layout = new DockPanel { LastChildFill = true, Margin = new Thickness(17, 12, 17, 12) };
-                var heading = Ui.Text(title, 20, Ui.Ink, true);
-                heading.Margin = new Thickness(0, 0, 0, 9);
-                heading.MouseLeftButtonDown += delegate
-                {
-                    if (Mouse.LeftButton == MouseButtonState.Pressed) window.DragMove();
-                };
-                DockPanel.SetDock(heading, Dock.Top);
-                layout.Children.Add(heading);
+                FormControls.StyleScrolling(window);
                 actions = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 9, 0, 0) };
                 var foot = new StackPanel();
                 error = Ui.Text("", 11, Ui.Accent);
@@ -189,11 +170,7 @@ namespace WorkCalendar
                     Content = fields, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
                 });
-                window.Content = new Border
-                {
-                    CornerRadius = new CornerRadius(14), Background = Ui.Surface, BorderBrush = Ui.Line,
-                    BorderThickness = new Thickness(1), Child = layout
-                };
+                window.Content = layout;
             }
 
             internal void Add(string label, Control control)

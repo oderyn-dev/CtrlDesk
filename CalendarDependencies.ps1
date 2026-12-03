@@ -37,7 +37,10 @@ foreach ($p in $packages) {
             [IO.Compression.ZipFileExtensions]::ExtractToFile($entry,$dll,$true)
         }
     } finally { $zip.Dispose() }
-    if ($name -in 'Ical.Net','Portable.System.DateTimeOnly') { Write-Output ('/reference:' + $dll) }
+    if ($name -in 'Ical.Net','NodaTime','Portable.System.DateTimeOnly') { Write-Output ('/reference:' + $dll) }
     Write-Output ('/resource:' + $dll + ',CtrlDesk.Library.' + $name + '.dll')
 }
 Write-Output ('/resource:' + (Join-Path $PSScriptRoot 'ThirdPartyNotices.txt') + ',CtrlDesk.Licenses.txt')
+
+Write-Output ('/resource:' + (Join-Path $PSScriptRoot 'Source\Cities.tsv.gz') + ',CtrlDesk.Cities.tsv.gz')
+Write-Output ('/reference:' + (Join-Path $Framework 'System.Device.dll'))

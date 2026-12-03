@@ -28,6 +28,7 @@ namespace WorkCalendar
             WindowStyle = WindowStyle.ToolWindow;
             ResizeMode = ResizeMode.NoResize;
             Background = Ui.Surface;
+            FormControls.StyleScrolling(this);
             WindowStartupLocation = WindowStartupLocation.Manual;
             FontFamily = Ui.Typeface;
             var panel = new StackPanel { Margin = new Thickness(17, 12, 17, 12) };
@@ -36,7 +37,7 @@ namespace WorkCalendar
             status.TextWrapping = TextWrapping.Wrap;
             status.Margin = new Thickness(0, 8, 0, 10);
             panel.Children.Add(status);
-            var hint = Ui.Text("Google Cloud의 데스크톱 OAuth JSON으로 일정을 읽기 연결할 수 있어요.", 12, Ui.Dim);
+            var hint = Ui.Text("Google Cloud에서 내려받은 데스크톱용 OAuth JSON을 선택하고, 일정을 읽을 Google 계정에 로그인하세요.", 12, Ui.Dim);
             hint.TextWrapping = TextWrapping.Wrap;
             panel.Children.Add(hint);
             var buttons = new WrapPanel { Margin = new Thickness(0, 11, 0, 8) };
@@ -110,7 +111,10 @@ namespace WorkCalendar
         {
             status.Text = cloud.Google.Status;
             choose.IsEnabled = !cloud.Google.Busy;
-            connect.IsEnabled = cloud.Google.Configured;
+            choose.Content = cloud.Google.Configured ? "설정 파일 변경" : "OAuth JSON 선택";
+            choose.Background = cloud.Google.Configured ? Ui.Raised : Ui.Accent;
+            choose.Foreground = cloud.Google.Configured ? Ui.Ink : Ui.AccentInk;
+            connect.Visibility = cloud.Google.Configured ? Visibility.Visible : Visibility.Collapsed;
             connect.Content = cloud.Google.Busy ? "취소" : cloud.Google.Connected ? "다시 연결" : "연결";
             disconnect.Visibility = cloud.Google.Connected && !cloud.Google.Busy ? Visibility.Visible : Visibility.Collapsed;
         }

@@ -42,6 +42,7 @@ namespace WorkCalendar
         private readonly Thumb leftGrip, rightGrip, topGrip, bottomGrip;
         private readonly Border taskCard;
         private readonly ExchangeRateCard exchangeCard;
+        private readonly WeatherCard weatherCard;
         private readonly UpcomingAgenda agenda;
         private readonly UpcomingAgenda nextMeetings;
         private readonly FieldTools fieldTools;
@@ -51,13 +52,14 @@ namespace WorkCalendar
         private readonly Expander completed = new Expander();
         private readonly TextBlock taskStatus;
         private CalendarEntry[] lastLocal, lastGoogle;
-        private TodoEntry[] lastTasks;
+        private TodoEntry[] lastTasks, observedTasks;
+        private CalendarAudience currentAudience;
         private int transparency = -1;
         private int textSize;
 
         internal DashboardView(CloudLibrary cloud, PlannerStore planner, DesktopPreferences preferences,
             PlannerEditor editor, FolderArchive archive, ExchangeRateFeed exchange, Action<string> search, Action showAppearance, Action showCalculator,
-            AiAssistant ai = null, Action<FeederScenario> openFeeder = null)
+            AiAssistant ai = null, Action<FeederScenario> openFeeder = null, WeatherForecasts weather=null, Action weatherSettings=null)
         {
             this.cloud = cloud;
             this.planner = planner;
@@ -69,6 +71,7 @@ namespace WorkCalendar
             archive.LinkImports = preferences.Size.LinkArchive;
             if (ai != null) { ai.Planner = planner; ai.Calendars = cloud; }
             UseLayoutRounding = true;
+            FormControls.StyleScrolling(this);
             ColumnDefinitions.Add(leftEdge);
             ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(DesktopLayout.Divider) });
@@ -79,7 +82,7 @@ namespace WorkCalendar
             RowDefinitions.Add(bottomEdge);
 
             calendar = new CalendarView(cloud.SetVisibleMonth, day => editor.Appointment(day),
-                planner.AddQuickAppointment, OpenEvent, search, showAppearance, showCalculator, preferences, archive, planner.RenameMemo, ai, planner.SetColor);
+                (date,text)=>planner.AddQuickAppointment(date,text,DefaultActivity), OpenEvent, search, showAppearance, showCalculator, preferences, archive, planner.RenameMemo, ai, planner.SetColor);
             calendar.AttachWorkspace(OpenWorkspace, EditEntry, MoveEntry, delegate {
                 try { planner.Undo(); calendar.ShowNotice("최근 변경을 되돌렸습니다."); }
                 catch (IOException) { calendar.ShowNotice("되돌리기를 저장하지 못했습니다."); }
@@ -109,7 +112,7 @@ namespace WorkCalendar
             DockPanel.SetDock(heading, Dock.Top);
             todoPanel.Children.Add(heading);
             var taskInput = new InlineEntry("할 일 바로 입력", "할 일 입력 · Enter", "", 31,
-                planner.AddQuickTask, help: "예: 내일 오후 2시~3시 고객사 회의 @본사 / 12/3 도면 회신 / 매주 월 09:00 주간회의. Enter로 저장합니다.");
+                text=>planner.AddQuickTask(text,DefaultActivity), help: "예: 내일 오후 2시~3시 고객사 회의 @본사 / 12/3 도면 회신 / 매주 월 09:00 주간회의. Enter로 저장합니다.");
             taskInput.Margin = new Thickness(0, 0, 0, 12);
             DockPanel.SetDock(taskInput, Dock.Top);
             todoPanel.Children.Add(taskInput);
@@ -138,6 +141,11 @@ namespace WorkCalendar
             var rail = new DockPanel();
             DockPanel.SetDock(exchangeCard, Dock.Bottom);
             rail.Children.Add(exchangeCard);
+            if(weather!=null)
+            {
+                weatherCard=new WeatherCard(preferences,weather,weatherSettings);
+                DockPanel.SetDock(weatherCard,Dock.Bottom);rail.Children.Add(weatherCard);
+            }
             railBody.Content = todoPanel;
             rail.Children.Add(railBody);
             taskCard = new Border
@@ -178,6 +186,7 @@ namespace WorkCalendar
         {
             calendar.UpdateToday();
             exchangeCard.Tick(DateTime.UtcNow);
+            if(weatherCard!=null) weatherCard.Tick(DateTimeOffset.UtcNow);
             if (agendaEntries != null) { agenda.Refresh(agendaEntries, DateTime.Today); nextMeetings.Refresh(agendaEntries, DateTime.Today); }
             if (riskDate!=DateTime.Today) {RefreshRisk();if(lastTasks!=null) RenderTasks();}
         }
@@ -187,7 +196,7 @@ namespace WorkCalendar
         private void RefreshRisk()
         {
             riskDate=DateTime.Today;
-            var next=planner.Tasks.FirstOrDefault(t=>!t.Completed && t.Due.HasValue);
+            var next=(lastTasks??new TodoEntry[0]).FirstOrDefault(t=>!t.Completed && t.Due.HasValue);
             int year;
             miniText.Text=riskDate.ToString("M월 d일 ddd")+"  ·  "+CalendarView.IsoWeek(riskDate,out year)+"W\n"+
                 (next==null?"예정된 마감 없음":next.Due.Value.ToString("M/d")+"   "+next.Title);
@@ -197,8 +206,10 @@ namespace WorkCalendar
             if(risk!=null){dueMilestone.Text=FieldPlan.Countdown(risk.Due.Value,riskDate)+"  "+risk.Title;dueMilestone.ToolTip=risk.DueLabel;}
         }
 
+        private DesignActivity DefaultActivity {get {return preferences.Size.Audience==CalendarAudience.Life?DesignActivity.Family:DesignActivity.Automatic;}}
         private void OpenEvent(CalendarEntry entry)
         {
+            if(entry.IsBusyPlaceholder)return;
             if (IsMeeting(entry))
                 OpenWorkspace("회의·회신",entry.Start.Date,entry.Id);
             else if (!entry.IsTask && entry.Activity == DesignActivity.SiteCrew && !String.IsNullOrEmpty(entry.Worker))
@@ -208,7 +219,7 @@ namespace WorkCalendar
 
         private bool IsMeeting(CalendarEntry entry)
         {
-            return !entry.IsTask && (WorkClassification.ForTitle(entry.Title,entry.Category) == WorkCategory.Meeting ||
+            return !entry.IsBusyPlaceholder && !CalendarVisibility.Personal(entry.Activity) && !entry.IsTask && (WorkClassification.ForTitle(entry.Title,entry.Category) == WorkCategory.Meeting ||
                 entry.Activity == DesignActivity.CustomerMeeting || planner.Meetings.Any(m => m.EventId == entry.Id));
         }
 
@@ -248,7 +259,8 @@ namespace WorkCalendar
             var title = Ui.Text(task.Title, 15, Ui.Ink, true); title.TextWrapping = TextWrapping.Wrap;
             pane.Children.Add(title);
             pane.Children.Add(Ui.Text("달력에서 작업일을 선택하세요.",12,Ui.Accent));
-            var picker = new DatePicker { SelectedDate = task.Planned, Margin = new Thickness(0,8,0,4) };
+            var picker = FormControls.Date(task.Planned);
+            picker.Margin = new Thickness(0, 8, 0, 4);
             AutomationProperties.SetName(picker, "작업일");
             picker.SelectedDateChanged += delegate { if (picker.SelectedDate.HasValue) AssignTask(task.Id, picker.SelectedDate.Value); };
             pane.Children.Add(picker);
@@ -264,28 +276,34 @@ namespace WorkCalendar
             panel.Children.Add(Ui.Button("‹ 내 할 일과 회의", delegate { ShowOverview(); }, null, Ui.Accent));
             panel.Children.Add(Ui.Text(day.ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR")), 16, Ui.Ink, true));
             var entries = calendar.EntriesOn(day);
+            var conflicts = CalendarVisibility.Overlaps(planner.Events.Concat(cloud.Events), day);
+            foreach (var interval in conflicts)
+                panel.Children.Add(Ui.Text(interval + "  ·  일정 겹침", 12, Ui.NextWeekAccent, true));
             if (entries.Length == 0) panel.Children.Add(Ui.Text("등록된 일정 없음", 12, Ui.Dim));
             foreach (var entry in entries)
             {
                 var current = entry;
-                var item = Ui.Button("", delegate { OpenEvent(current); });
+                var item = Ui.Button("", delegate { if(!current.IsBusyPlaceholder) OpenEvent(current); });
                 var title = Ui.Text((entry.AllDay ? "" : entry.TimeOn(day)+"  ") + entry.Title, 13, Ui.Ink);
                 title.TextWrapping=TextWrapping.Wrap; item.Content=title; item.HorizontalContentAlignment=HorizontalAlignment.Left;
                 panel.Children.Add(item);
             }
             panel.Children.Add(Ui.Button("이 날짜에 일정 쓰기", delegate { calendar.WriteOn(day); },null,Ui.Accent));
-            var listing = archive.NamesOn(day);
-            panel.Children.Add(Ui.Text((archive.ByWeek ? "이 주의 자료" : "이 날짜의 자료") + "  " + listing.Length, 14, Ui.Ink, true));
-            if (listing.Length == 0) panel.Children.Add(Ui.Text("보관한 자료 없음",12,Ui.Dim));
-            var folder = archive.FolderPath(day);
-            foreach (var name in listing)
+            if (preferences.Size.Audience != CalendarAudience.Life)
             {
-                var path = Path.Combine(folder,name);
-                var item = Ui.Button(name, delegate { try { ProjectDesk.RevealPath(path); } catch (Exception ex) { calendar.ShowNotice(ex.Message); } });
-                item.HorizontalContentAlignment = HorizontalAlignment.Left; item.ToolTip = path; panel.Children.Add(item);
+                var listing = archive.NamesOn(day);
+                panel.Children.Add(Ui.Text((archive.ByWeek ? "이 주의 자료" : "이 날짜의 자료") + "  " + listing.Length, 14, Ui.Ink, true));
+                if (listing.Length == 0) panel.Children.Add(Ui.Text("보관한 자료 없음",12,Ui.Dim));
+                var folder = archive.FolderPath(day);
+                foreach (var name in listing)
+                {
+                    var path = Path.Combine(folder,name);
+                    var item = Ui.Button(name, delegate { try { ProjectDesk.RevealPath(path); } catch (Exception ex) { calendar.ShowNotice(ex.Message); } });
+                    item.HorizontalContentAlignment = HorizontalAlignment.Left; item.ToolTip = path; panel.Children.Add(item);
+                }
+                panel.Children.Add(Ui.Button("이력 폴더 열기",delegate { calendar.OpenFolders(day); },null,Ui.Accent));
+                panel.Children.Add(Ui.Button("파일·폴더 추가…",delegate { calendar.PickArchiveItems(day); }));
             }
-            panel.Children.Add(Ui.Button("이력 폴더 열기",delegate { calendar.OpenFolders(day); },null,Ui.Accent));
-            panel.Children.Add(Ui.Button("파일·폴더 추가…",delegate { calendar.PickArchiveItems(day); }));
             railBody.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
@@ -339,15 +357,18 @@ namespace WorkCalendar
             detailDate=null; pickingTask=null;
             if(String.IsNullOrWhiteSpace(query)){ShowOverview();return;}
             var request = new CancellationTokenSource(); findRequest=request;
-            var events=planner.Events.Concat(cloud.Events).ToArray(); var tasks=planner.Tasks;var records=planner.Meetings;
+            var view=preferences.Size.Audience;
+            var events=planner.Events.Concat(cloud.Events).Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
+            var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
+            var records=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetings;
             var rail=new DockPanel();var head=new DockPanel();
             var close=Ui.IconButton("\uE8BB","검색 닫기",delegate{SearchRail(null);});
-            DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);head.Children.Add(Ui.Text("내 업무 검색",16,Ui.Ink,true));
+            DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);head.Children.Add(Ui.Text(view == CalendarAudience.Life ? "생활 일정 검색" : "내 업무 검색",16,Ui.Ink,true));
             DockPanel.SetDock(head,Dock.Top);rail.Children.Add(head);
             var results=new StackPanel();results.Children.Add(Ui.Text("검색 중…",12,Ui.Dim));
             rail.Children.Add(new ScrollViewer{Content=results,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});railBody.Content=rail;
             try {
-                var found=await Task.Run(()=>UnifiedSearch.Find(events,tasks,SearchSource.All,query,request.Token,records,archive.Root),request.Token);
+                var found=await Task.Run(()=>UnifiedSearch.Find(events,tasks,SearchSource.All,query,request.Token,records,view==CalendarAudience.Life?null:archive.Root),request.Token);
                 if(request.IsCancellationRequested || findPhrase!=query)return;
                 results.Children.Clear();var count=Ui.Text(query+"  ·  "+found.Count+"건",12,Ui.Accent);count.TextWrapping=TextWrapping.Wrap;results.Children.Add(count);
                 foreach(var h in found.Hits){
@@ -369,7 +390,7 @@ namespace WorkCalendar
             if (calendar.UpdateUndo != null) calendar.UpdateUndo();
             if (!String.IsNullOrWhiteSpace(findPhrase)) SearchRail(findPhrase);
             waiting.Children.Clear();
-            var unanswered = planner.Meetings.Where(m => !String.IsNullOrWhiteSpace(m.Question) && String.IsNullOrWhiteSpace(m.Answer))
+            var unanswered = (preferences.Size.Audience == CalendarAudience.Life ? new MeetingRecord[0] : planner.WorkMeetings).Where(m => !String.IsNullOrWhiteSpace(m.Question) && String.IsNullOrWhiteSpace(m.Answer))
                 .OrderBy(m => String.IsNullOrEmpty(m.CheckDay) ? "9999" : m.CheckDay).ToArray();
             if (unanswered.Length > 0) waiting.Children.Add(Ui.Text("회신 대기  " + unanswered.Length, 12, Ui.NextWeekAccent,true));
             foreach (var record in unanswered)
@@ -379,20 +400,23 @@ namespace WorkCalendar
                 var b = Ui.Button("",delegate { OpenWorkspace("회의·회신",PlannerStore.ParseDay(m.Day),m.EventId); });
                 b.Content = line; b.HorizontalContentAlignment=HorizontalAlignment.Left; waiting.Children.Add(b);
             }
-            var tasksChanged = !ReferenceEquals(lastTasks, planner.Tasks);
+            var tasksChanged = !ReferenceEquals(observedTasks, planner.Tasks);
             if (tasksChanged || !ReferenceEquals(lastLocal, planner.Events) || !ReferenceEquals(lastGoogle, cloud.Events))
             {
                 lastLocal = planner.Events;
                 lastGoogle = cloud.Events;
-                var datedTasks = planner.Tasks.SelectMany(task => task.CalendarDates());
-                agendaEntries = lastLocal.Concat(lastGoogle).ToArray();
-                calendar.SetEvents(agendaEntries.Concat(datedTasks).ToArray());
+                var view=preferences.Size.Audience;
+                var all=lastLocal.Concat(lastGoogle).ToArray();
+                var datedTasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).SelectMany(t=>t.CalendarDates());
+                agendaEntries=all.Where(e=>CalendarVisibility.Includes(view,e.Activity)).ToArray();
+                calendar.SetEvents(CalendarVisibility.Grid(all,view).Concat(datedTasks).ToArray());
                 agenda.Refresh(agendaEntries, DateTime.Today);
                 nextMeetings.Refresh(agendaEntries, DateTime.Today);
             }
             if (detailDate.HasValue) ShowDayDetails(detailDate.Value);
             if (!tasksChanged) return;
-            lastTasks = planner.Tasks;
+            observedTasks=planner.Tasks;
+            lastTasks=observedTasks.Where(t=>CalendarVisibility.Includes(preferences.Size.Audience,t.Activity)).ToArray();
             RefreshRisk();
             RenderTasks();
         }
@@ -667,6 +691,9 @@ namespace WorkCalendar
         private void OnPreferencesChanged(object sender, EventArgs args)
         {
             var size = preferences.Size;
+            if(currentAudience!=size.Audience)
+            {currentAudience=size.Audience;observedTasks=null;ShowOverview();OnDataChanged(this,EventArgs.Empty);}
+            nextMeetings.Visibility = fieldTools.Visibility = size.Audience == CalendarAudience.Life ? Visibility.Collapsed : Visibility.Visible;
             mini.Visibility=size.MiniMode?Visibility.Visible:Visibility.Collapsed;
             calendar.Visibility=taskCard.Visibility=size.MiniMode?Visibility.Collapsed:Visibility.Visible;
             archive.ByWeek = size.FolderByWeek;
@@ -710,6 +737,7 @@ namespace WorkCalendar
         {
             if(findRequest!=null)findRequest.Cancel();
             exchangeCard.Dispose();
+            if(weatherCard!=null)weatherCard.Dispose();
             preferences.Changed -= OnPreferencesChanged;
             planner.Changed -= OnDataChanged;
             cloud.Changed -= OnDataChanged;

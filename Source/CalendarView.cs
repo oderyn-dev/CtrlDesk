@@ -454,6 +454,7 @@ namespace WorkCalendar
 
         internal void ApplyRange(DesktopSize settings)
         {
+            if (audienceButton != null) audienceButton.Content = CalendarVisibility.Label(settings.Audience) + " ▾";
             var before = rangeSettings;
             rangeSettings = settings;
             if (before.DetailView == settings.DetailView && before.WeekView == settings.WeekView && before.WeeksBefore == settings.WeeksBefore &&
@@ -529,7 +530,7 @@ namespace WorkCalendar
             {
                 var day = first.AddDays(index);
                 var items = CellEntriesOn(day);
-                var stored = archive.NamesOn(day,false);
+                var stored = rangeSettings.Audience == CalendarAudience.Life ? new string[0] : archive.NamesOn(day,false);
                 folders.Add(day, stored);
                 var cell = MakeCell(day, items, stored);
                 cells.Add(day, cell);
@@ -561,6 +562,7 @@ namespace WorkCalendar
             };
             label.ToolTip = (current ? "이번 주 · " : "") + year + "년 " + number + "주차 · " + monday.ToString("M.d") + " – " + monday.AddDays(6).ToString("M.d");
             AutomationProperties.SetName(label, (string)label.ToolTip);
+            if (rangeSettings.Audience == CalendarAudience.Life) return label;
             var stored = archive.NamesOn(monday,true);
             if (archive.ByWeek || stored.Length > 0)
             {
@@ -789,6 +791,12 @@ namespace WorkCalendar
         // slot is the entry's position in a calendar cell; -1 for the day list, which shows every entry in full.
         private Button EventButton(DateTime day, CalendarEntry entry, double height, bool wrap = true, int slot = -1)
         {
+            if(entry.IsBusyPlaceholder)
+            {
+                var busy=Ui.Text(entry.TimeOn(day)+"  바쁨",Math.Max(11,height-8),Ui.Dim);
+                busy.TextTrimming=TextTrimming.CharacterEllipsis;busy.ToolTip="개인 일정 · 바쁨";
+                var tile=Ui.Button("",null,null,Ui.Dim);tile.Content=busy;tile.Focusable=false;tile.IsHitTestVisible=false;return tile;
+            }
             if (entry.IsCrewSummary)
             {
                 var crew = Ui.Button(entry.Title,delegate { if (OpenWorkspace != null) OpenWorkspace("현장 인원",day,null); },null,Ui.Accent);

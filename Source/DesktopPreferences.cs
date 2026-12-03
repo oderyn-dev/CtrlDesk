@@ -48,6 +48,11 @@ namespace WorkCalendar
         // Opaque panels so the wallpaper and other desktop programs do not show through the text.
         public bool ReadingMode { get; set; }
         public bool MiniMode { get; set; }
+        public CalendarAudience Audience { get; set; }
+        public string WeatherMode { get; set; }
+        public string HomeCity { get; set; }
+        public string TravelCity { get; set; }
+        public string TravelUntil { get; set; }
 
         // Monitor device name such as \\.\DISPLAY2; empty means the primary monitor.
         public string Monitor { get; set; }
@@ -108,7 +113,8 @@ namespace WorkCalendar
                 Size.WeeksAfter == next.WeeksAfter && Size.KoreanHolidays == next.KoreanHolidays && Size.VietnamHolidays == next.VietnamHolidays &&
                 Size.CurrencyFromWon == next.CurrencyFromWon && Size.ShowConversion == next.ShowConversion && Size.KoreaClosing == next.KoreaClosing &&
                 Size.ShowLunar == next.ShowLunar && Size.FolderByWeek == next.FolderByWeek && Size.LinkArchive == next.LinkArchive && Size.ReadingMode == next.ReadingMode && Size.MiniMode == next.MiniMode &&
-                Size.Monitor == next.Monitor && Size.FreePosition == next.FreePosition && Size.Left == next.Left && Size.Top == next.Top)
+                Size.WeatherMode==next.WeatherMode && Size.HomeCity==next.HomeCity && Size.TravelCity==next.TravelCity && Size.TravelUntil==next.TravelUntil &&
+                Size.Audience == next.Audience && Size.Monitor == next.Monitor && Size.FreePosition == next.FreePosition && Size.Left == next.Left && Size.Top == next.Top)
                 return;
             Size = next;
             var changed = Changed;
@@ -130,6 +136,7 @@ namespace WorkCalendar
 
         private static void Clean(DesktopSize size)
         {
+            if(!Enum.IsDefined(typeof(CalendarAudience),size.Audience)) size.Audience=CalendarAudience.All;
             size.Width = CleanDimension(size.Width);
             if (size.DetailView != "주" && size.DetailView != "일" && size.DetailView != "목록") size.DetailView = null;
             size.Height = CleanDimension(size.Height);

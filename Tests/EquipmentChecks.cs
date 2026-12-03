@@ -339,7 +339,7 @@ internal static class EquipmentChecks
                 Check(Named<TextBox>(answer,"전송 미리보기").Text.Contains("새 질문")&&!Visuals<TextBox>(answer).Any(b=>b.IsVisible&&AutomationProperties.GetName(b)=="AI 답변"),"remote send waits for the preview");
                 Click(answer,"미리보기 확인 후 보내기");
                 for(int i=0;i<40 && !Visuals<TextBox>(answer).Any(b=>b.IsVisible&&AutomationProperties.GetName(b)=="AI 답변");i++)Wait(30);
-                Check(Named<TextBox>(answer,"AI 답변").Text=="Claude response","confirmed question renders a provider response in the assistant");Check(ai.Options.SendWithoutPreview&&Visuals<Button>(answer).Any(b=>b.IsVisible&&Equals(b.Content,"보낸 내용 보기")),"preview is asked once and each sent message keeps what went out");answer.Close();
+                Check(Named<TextBox>(answer,"AI 답변").Text=="Claude response","confirmed question renders a provider response in the assistant");Check(!ai.Options.SendWithoutPreview&&Visuals<Button>(answer).Any(b=>b.IsVisible&&Equals(b.Content,"보낸 내용 보기")),"preview stays enabled until explicitly changed and submitted contents remain visible");answer.Close();
                 ai.Select(QueryMode.Google);Idle();
                 Check(Named<TextBox>(board,"Google 검색").IsVisible&&DesktopLink.GoogleQuery("PLC A&B").Query.Contains("%26"),"Google mode restored and query stays URL encoded");
             }
