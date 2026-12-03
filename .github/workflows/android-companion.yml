@@ -22,14 +22,22 @@ jobs:
           java-version: '17'
       - name: Install Android SDK packages
         run: |
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' emulator 'platform-tools' 'system-images;android-30;default;x86_64'
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          tools_dir="$sdk/cmdline-tools/latest/bin"
+          if [[ ! -x "$tools_dir/sdkmanager" ]]; then
+            tools_dir=$(dirname "$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit)")
+          fi
+          test -x "$tools_dir/sdkmanager"
+          echo "$tools_dir" >> "$GITHUB_PATH"
+          echo "$sdk/platform-tools" >> "$GITHUB_PATH"
+          JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}" "$tools_dir/sdkmanager" 'platforms;android-35' 'build-tools;35.0.0' emulator 'platform-tools' 'system-images;android-30;default;x86_64'
       - name: Build APKs and run local checks
         run: bash gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Run widget, offline and device-link checks on Android
         run: |
           set -euo pipefail
           sudo chmod a+rw /dev/kvm
-          echo no | avdmanager create avd -n CtrlDeskQA -k 'system-images;android-30;default;x86_64' -d pixel_4
+          echo no | JAVA_HOME="${JAVA_HOME_21_X64:-$JAVA_HOME}" avdmanager create avd -n CtrlDeskQA -k 'system-images;android-30;default;x86_64' -d pixel_4
           "$ANDROID_HOME/emulator/emulator" -avd CtrlDeskQA -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/ctrldesk-emulator.log" 2>&1 &
           emulator_pid=$!
           python qa/fixture.py --link-file "$RUNNER_TEMP/qa-pair.txt" &
