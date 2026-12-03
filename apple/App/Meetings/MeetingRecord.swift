@@ -68,6 +68,25 @@ struct MeetingRecord: Codable, Equatable {
 enum MeetingSummary {
     struct Candidates { var topics: [String] = []; var decisions: [String] = []; var actions: [String] = [] }
 
+    private static func isInternalPeriod(_ words: String, at dot: String.Index, prefix: String) -> Bool {
+        let next = words.index(after: dot)
+        guard dot > words.startIndex, next < words.endIndex else { return false }
+        let before = words[words.index(before: dot)], after = words[next]
+        if before.isNumber && after.isNumber { return true }
+        func identifier(_ c: Character) -> Bool {
+            c.isASCII && (c.isLetter || c.isNumber || c == "-" || c == "_")
+        }
+        guard identifier(before), identifier(after) else { return false }
+        let left = prefix.dropLast().reversed().prefix { identifier($0) || $0 == "." }
+        guard left.contains(where: { $0.isLetter }) else { return false }
+        let right = words[next...].prefix(while: identifier)
+        let equipmentPrefix = left.contains { $0.isNumber || $0 == "-" || $0 == "_" } ||
+            (after.isNumber && left.allSatisfy { !$0.isLetter || $0.isUppercase })
+        let equipmentSuffix = after.isNumber || right.contains(where: { $0.isNumber }) ||
+            right.allSatisfy { !$0.isLetter || $0.isUppercase }
+        return equipmentPrefix && equipmentSuffix
+    }
+
     private static func sentences(_ words: String) -> [String] {
         var text = "", parts: [String] = []
         func flush() {
@@ -81,8 +100,7 @@ enum MeetingSummary {
             text.append(c)
             if ".!?。！？".contains(c) {
                 let next = words.index(after: i)
-                if c == ".", i > words.startIndex, next < words.endIndex,
-                   words[words.index(before: i)].isNumber, words[next].isNumber { continue }
+                if c == ".", isInternalPeriod(words, at: i, prefix: text) { continue }
                 if next == words.endIndex || !".!?。！？".contains(words[next]) { flush() }
             }
         }

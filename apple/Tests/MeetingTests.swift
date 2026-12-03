@@ -45,6 +45,17 @@ final class MeetingTests: XCTestCase {
         XCTAssertTrue(summary.decisions.isEmpty); XCTAssertTrue(summary.actions.isEmpty)
     }
 
+    func testDesignCodesDecimalsAndSentenceStopsStayInTheQuotedSource() {
+        let sentences = ["E-PLC.03 도면 간격은 12 mm입니다.", "X10.2 기준 전압은 24.5 V입니다.", "R3.A 현장 시험은 내일입니다."]
+        func topics(_ input: String) -> [String] {
+            let item = MeetingUtterance(id: UUID(), clip: UUID(), offset: 0, text: input)
+            return MeetingSummary.extract([item]).topics
+        }
+        XCTAssertEqual(topics(sentences.joined(separator: " ")), sentences)
+        XCTAssertEqual(topics("Linked R3.A.Next meeting begins at noon!"), ["Linked R3.A.", "Next meeting begins at noon!"])
+        XCTAssertEqual(topics("도면 PLC.03은 2차 변경입니다. 현장 기준은 12.75 mm입니다."), ["도면 PLC.03은 2차 변경입니다.", "현장 기준은 12.75 mm입니다."])
+    }
+
     func testSelectedTextOutboxIsIsolatedPersistentAndRetriedWithTheSameID() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
