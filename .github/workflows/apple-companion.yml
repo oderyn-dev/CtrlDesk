@@ -12,7 +12,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 45
     env:
       CTRLDESK_TEST_OLD_HOST: 10.253.201.81
@@ -141,7 +141,8 @@ jobs:
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-cards.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/cards"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-move.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/address-change"
           xcrun xcresulttool export attachments --path "$RUNNER_TEMP/ipad-link.xcresult" --output-path "$RUNNER_TEMP/exports/ipad-screens/system-link"
-          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app" "$RUNNER_TEMP/exports/CtrlDesk-iOS-Simulator.zip"
+          xcodebuild -project CtrlDesk.xcodeproj -scheme CtrlDesk-iOS -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/distribution-ios" ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO build
+          ditto -c -k --sequesterRsrc --keepParent "$RUNNER_TEMP/distribution-ios/Build/Products/Debug-iphonesimulator/CtrlDesk-iOS.app" "$RUNNER_TEMP/exports/CtrlDesk-iOS-Simulator.zip"
           python3 - "$RUNNER_TEMP/exports/ipad-screens" <<'PY'
           import json, pathlib, sys
           expected = {"01-iPad-calendar", "02-iPad-pairing", "03-iPad-paired-calendar", "04-iPad-system-link", "05-iPad-address-change", "06-iPad-card-review", "07-iPad-meeting-note", "08-iPad-meeting-summary", "09-iPad-selected-text"}
