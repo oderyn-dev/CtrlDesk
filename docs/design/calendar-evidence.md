@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.15입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.15)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.16입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.16)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,25 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 저장된 일정 파일이 손상됐을 때
+
+1.8.15 설치판에서 가상 고객 회의와 가족 약속, 할 일, 회의록을 저장하고 일정 파일의 끝을 잘라 냈습니다. 다시 시작하면 읽기 오류가 났고 복구할 사본이 없었습니다.
+
+1.8.16은 일정을 저장할 때 현재 Windows 계정으로 암호화한 사본을 남깁니다. 최근에 저장한 7일에서 하루 최대 두 시점을 보관합니다. 파일이 손상되거나 사라지면 달력 오른쪽의 **정상 사본 보기…**에서 PC 현지 저장 시각과 항목 수를 보고 고릅니다. 업무·생활 보기에서는 해당 범위의 개수만 나오며, 복구를 실행하면 선택한 시점의 전체 달력이 열립니다. 회사·집 사이에서 옮길 때는 설정의 ZIP 백업을 사용합니다.
+
+| 가상 사용자에게 일어난 일 | 확인한 결과 |
+| --- | --- |
+| 사본을 열어 보고 Esc로 나옴 | 손상 파일과 다른 날에 저장한 사본의 바이트가 유지됐습니다. |
+| 회의록을 쓰기 전과 쓴 후의 사본이 있음 | 저장 시각과 회의록 수로 골랐습니다. 마지막 사본으로 복구한 뒤 다시 실행해 회의 결정, 가족 약속, 할 일을 확인했습니다. |
+| 시점 선택 후 원본을 잠그거나 다른 창에서 먼저 고침 | 잠금 해제 후 재시도할 수 있었습니다. 다른 창에서 먼저 정상 파일을 저장하면 해당 버전을 다시 읽었습니다. |
+| 임시 파일만 남은 중단, 읽을 수 없는 사본, 복구 공간 쓰기 실패 | 중단된 파일은 후보에서 빠졌고 다른 정상 사본을 선택할 수 있었습니다. 사본을 저장할 수 없는 경우에도 저장에 성공한 일정은 다시 열렸습니다. |
+
+Office의 문서 복구 창은 시각으로 사본을 구별합니다. Firefox의 북마크 복원 목록과 소스에서는 날짜·개수 표시와 최근 사본 보관 방식을 확인했습니다. CtrlDesk는 이 정보를 일정 파일에 문제가 생긴 경우에 표시합니다. [Microsoft 문서 복구](https://support.microsoft.com/en-us/office/collab-files/recover-your-microsoft-365-files) · [Firefox 복원 안내](https://support.mozilla.org/en-US/kb/restore-bookmarks-from-backup-or-move-them) · [Firefox 사본 관리 코드](https://github.com/mozilla-firefox/firefox/blob/6c29f9325952064d1f8beba831860f68c3108f29/toolkit/components/places/PlacesBackups.sys.mjs#L413-L491) · [CtrlDesk 복구 검사](../../Tests/PlannerRecoveryChecks.cs)
+
+가상 사용자 폴더는 1.8.15 실행 파일로 만들었습니다. 1.8.16 개인판·공개판 실행 파일로 각각 읽어 정상 내용과 원본을 대조했고, 이 PC에 설치한 실행 파일로도 같은 절차를 통과했습니다. 복구 검사 39개를 포함해 개인판 836개, 공개판 814개를 통과했습니다. 각 배포본의 설치·업데이트·제거 검사 11개와 Explorer 키 입력 검사 41개도 통과했습니다.
+
+![업무 보기에서 정상 사본 두 개의 시각과 일정·할 일·회의록 수를 확인하는 복구 창](native-1.8/recovery-1.8.16.png)
 
 ## 서울 자정 회의를 박닌에서 입력하기
 
@@ -192,6 +211,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 손상 직전의 정상 일정 복원 | 일정 저장은 임시 파일을 쓴 뒤 교체하며 이전 버전의 자동 복구본을 남기지 않습니다. | 가상 일정 파일이 손상되면 원본을 보존하고, 마지막으로 정상 저장한 날짜와 기록 수를 확인해 선택한 사본으로 복구합니다. |
+| 이력 폴더에서 옮긴 도면 다시 연결 | 회의 당시 보관했던 파일이 탐색기에서 옮겨지면 자료 이름을 눌러도 사본을 찾을 수 없다고 표시합니다. | 새 위치에서 해시가 같은 판본을 확인해 다시 연결하고, 동명인 다른 리비전은 원래 도면으로 열리지 않아야 합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

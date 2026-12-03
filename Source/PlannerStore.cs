@@ -157,20 +157,7 @@ namespace WorkCalendar
             displayedZone = displayZone();
             this.path = path;
             Tasks = new TodoEntry[0];
-            if (!File.Exists(path)) return;
-            try
-            {
-                var loaded = CloudJson.Read<PlannerDocument>(File.ReadAllText(path, Encoding.UTF8));
-                if (loaded == null) throw new InvalidDataException();
-                loaded.Appointments = loaded.Appointments ?? new PlannerAppointment[0];
-                loaded.Tasks = loaded.Tasks ?? new PlannerTask[0];
-                loaded.Colors = loaded.Colors ?? new Dictionary<string, string>();
-                Publish(loaded);
-            }
-            catch (Exception)
-            {
-                Problem = "저장된 일정과 할 일을 읽을 수 없어요. 데이터 파일을 확인하세요.";
-            }
+            LoadFromDisk();
         }
 
         internal PlannerAppointment Appointment(string id)
@@ -351,12 +338,12 @@ namespace WorkCalendar
         }
 
         private PlannerDocument undo;
-        internal bool CanUndo { get { return undo != null; } }
+        internal bool CanUndo { get { return undo != null && Problem == null; } }
         internal void Undo()
         {
-            if (undo == null) return;
+            if (!CanUndo) return;
             var restore = undo;
-            LocalFile.Write(path, restore);
+            WritePlanner(restore);
             undo = null;
             Publish(restore);
             if (Changed != null) Changed(this, EventArgs.Empty);
@@ -368,7 +355,7 @@ namespace WorkCalendar
             if (next.Colors == null) next.Colors = document.Colors ?? new Dictionary<string, string>();
             if (next.Meetings == null) next.Meetings = Meetings;
             next.DeletedItems = Recent(next.DeletedItems ?? document.DeletedItems).ToArray();
-            LocalFile.Write(path, next);
+            WritePlanner(next);
             if (persisted != null) persisted();
             undo = document;
             Publish(next);

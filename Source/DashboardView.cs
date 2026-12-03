@@ -25,6 +25,9 @@ namespace WorkCalendar
         private readonly CalendarView calendar;
         private ProjectDesk work;
         private DeletedItemsWindow deletedWindow;
+        private PlannerRecoveryWindow recoveryWindow;
+        private readonly Button recoveryAction;
+        private string shownStorageNotice;
         private readonly AiAssistant assistant;
         private readonly StackPanel waiting = new StackPanel();
         private readonly Border mini = new Border();
@@ -100,6 +103,7 @@ namespace WorkCalendar
             };
             calendar.AttachWorkspace(OpenWorkspace, EditEntry, MoveEntry, delegate {
                 try { planner.Undo(); calendar.ShowNotice("최근 변경을 되돌렸습니다."); }
+                catch (PlannerInputException e) { calendar.ShowNotice(e.Message); }
                 catch (IOException) { calendar.ShowNotice("되돌리기를 저장하지 못했습니다."); }
                 catch (UnauthorizedAccessException) { calendar.ShowNotice("데이터 폴더 권한을 확인하세요."); }
             }, () => planner.CanUndo, ShowDeletedItems, () => planner.HasRecentlyDeleted(preferences.Size.Audience));
@@ -112,7 +116,6 @@ namespace WorkCalendar
             Grid.SetRow(calendar, 1);
             Children.Add(calendar);
 
-            if (planner.Problem != null) calendar.ShowNotice(planner.Problem);
             calendar.AddMoveHandle(MoveHandle());
 
             var todoPanel = new DockPanel { LastChildFill = true };
@@ -156,6 +159,9 @@ namespace WorkCalendar
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
             });
             var rail = new DockPanel();
+            recoveryAction = Ui.Button("", delegate { OpenPlannerRecovery(); }, Ui.Raised, Ui.Accent);
+            recoveryAction.Margin = new Thickness(0, 3, 0, 8);
+            DockPanel.SetDock(recoveryAction, Dock.Top); rail.Children.Add(recoveryAction);
             DockPanel.SetDock(exchangeCard, Dock.Bottom);
             rail.Children.Add(exchangeCard);
             if(weather!=null)
@@ -363,6 +369,24 @@ namespace WorkCalendar
             railBody.Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
         }
 
+        private void OpenPlannerRecovery()
+        {
+            if (!planner.HasRecoveryCopies)
+            {
+                planner.RetryPlanner();
+                calendar.ShowNotice(planner.Problem ?? "일정 파일을 다시 읽었습니다.");
+                return;
+            }
+            if (recoveryWindow == null)
+            {
+                recoveryWindow = new PlannerRecoveryWindow(planner, preferences, calendar.ShowNotice);
+                recoveryWindow.Closed += delegate { recoveryWindow = null; };
+                recoveryWindow.Show();
+            }
+            if (recoveryWindow.WindowState == WindowState.Minimized) recoveryWindow.WindowState = WindowState.Normal;
+            recoveryWindow.Activate();
+        }
+
         private void ShowDeletedItems()
         {
             if (deletedWindow == null)
@@ -476,6 +500,12 @@ namespace WorkCalendar
 
         private void OnDataChanged(object sender, EventArgs args)
         {
+            var notice = planner.Problem ?? planner.RecoveryWarning;
+            recoveryAction.Visibility = planner.Problem == null ? Visibility.Collapsed : Visibility.Visible;
+            recoveryAction.Content = planner.HasRecoveryCopies ? "정상 사본 보기…" : "일정 파일 다시 읽기";
+            recoveryAction.ToolTip = planner.Problem;
+            if (notice != shownStorageNotice && notice != null) calendar.ShowNotice(notice);
+            shownStorageNotice = notice;
             if (calendar.UpdateUndo != null) calendar.UpdateUndo();
             if (!String.IsNullOrWhiteSpace(findPhrase)) SearchRail(findPhrase);
             waiting.Children.Clear();
@@ -839,6 +869,7 @@ namespace WorkCalendar
         {
             if(findRequest!=null)findRequest.Cancel();
             if (deletedWindow != null) deletedWindow.Close();
+            if (recoveryWindow != null) recoveryWindow.Close();
             exchangeCard.Dispose();
             if(weatherCard!=null)weatherCard.Dispose();
             preferences.Changed -= OnPreferencesChanged;
