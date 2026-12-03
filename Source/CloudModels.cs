@@ -17,6 +17,9 @@ namespace WorkCalendar
         internal CalendarEntry Copy() { return (CalendarEntry)MemberwiseClone(); }
         internal string Description;
         internal string Location;
+        internal string TimeZoneId;
+        internal DateTime? OriginStart, OriginEnd, StartUtc;
+        internal DateTime OccurrenceDay { get { return (OriginStart ?? Start).Date; } }
         internal DateTime Start;
         internal DateTime End;
         internal bool AllDay;

@@ -91,6 +91,7 @@ namespace WorkCalendar
             calendar = new CalendarView(cloud.SetVisibleMonth, day => editor.Appointment(day),
                 (date,text)=>planner.AddQuickAppointment(date,text,DefaultActivity), OpenEvent, search, showAppearance, showCalculator, preferences, archive, planner.RenameMemo, ai, planner.SetColor);
             calendar.ReadRange = GridEntries;
+            calendar.ReadDisplayZone = () => planner.DisplayZone;
             calendar.ReadAppointments = (first, last) => first >= calendar.VisibleFirst && last <= calendar.VisibleLast
                 ? gridAppointments : AppointmentsBetween(first, last);
             calendar.SetEventExclusion = delegate(CalendarEntry entry, bool exclude) {
@@ -127,7 +128,8 @@ namespace WorkCalendar
             DockPanel.SetDock(heading, Dock.Top);
             todoPanel.Children.Add(heading);
             var taskInput = new InlineEntry("할 일 바로 입력", "할 일 입력 · Enter", "", 31,
-                text=>planner.AddQuickTask(text,DefaultActivity), help: "예: 내일 오후 2시~3시 고객사 회의 @본사 / 12/3 도면 회신 / 매주 월 09:00 주간회의. Enter로 저장합니다.");
+                text=>planner.AddQuickTask(text,DefaultActivity), help: "예: 내일 오후 2시~3시 고객사 회의 @본사 / 12/3 도면 회신 / 매주 월 09:00 주간회의 · [서울] 내일 00:30 고객 회의. Enter로 저장합니다.",
+                onInput: line => calendar.PreviewZone(line, DateTime.Today, false));
             taskInput.Margin = new Thickness(0, 0, 0, 12);
             DockPanel.SetDock(taskInput, Dock.Top);
             todoPanel.Children.Add(taskInput);
@@ -199,6 +201,7 @@ namespace WorkCalendar
 
         internal void UpdateToday()
         {
+            planner.RefreshDisplayZone();
             calendar.UpdateToday();
             exchangeCard.Tick(DateTime.UtcNow);
             if(weatherCard!=null) weatherCard.Tick(DateTimeOffset.UtcNow);
@@ -397,11 +400,14 @@ namespace WorkCalendar
             var repeating = RecurringPlan.IsRepeating(old.Repeat);
             try
             {
+                var proposed = AppointmentTime.MoveTo(current, date, planner.DisplayZone);
+                if (proposed == null) throw new PlannerInputException("해당 날짜에는 같은 시각으로 옮길 수 없습니다.");
+                var targetDay = proposed.OccurrenceDay;
                 var next = old.Copy();
-                next.Day = PlannerStore.DayKey(date);
+                next.Day = PlannerStore.DayKey(targetDay);
                 if (!String.IsNullOrEmpty(old.EndDay))
-                    next.EndDay = PlannerStore.DayKey(date.Date + (PlannerStore.ParseDay(old.EndDay) - PlannerStore.ParseDay(old.Day)));
-                planner.EditOccurrence(current.Id, current.Start.Date, next, repeating ? RepeatScope.One : RepeatScope.All);
+                    next.EndDay = PlannerStore.DayKey(targetDay + (PlannerStore.ParseDay(old.EndDay) - PlannerStore.ParseDay(old.Day)));
+                planner.EditOccurrence(current.Id, current.OccurrenceDay, next, repeating ? RepeatScope.One : RepeatScope.All);
                 calendar.SetDate(date, true);
                 calendar.ShowNotice(repeating ? "이번 회차를 옮겼습니다." : "일정을 옮겼습니다.");
                 return true;

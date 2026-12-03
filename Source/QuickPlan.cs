@@ -24,6 +24,41 @@ namespace WorkCalendar
         internal string End = "";
         internal string Location = "";
 
+        internal string Repeat, TimeZoneId;
+
+        internal static QuickPlan ForEntry(string line, DateTime reference, bool inCell, ref DesignActivity activity)
+        {
+            activity = CalendarVisibility.ReadPrefix(ref line, activity);
+            var zone = AppointmentTime.ReadPrefix(ref line);
+            if (zone != null) activity = CalendarVisibility.ReadPrefix(ref line, activity);
+            string kind, rest;
+            DateTime first;
+            bool repeating = RecurringPlan.Match(line, reference, out kind, out first, out rest);
+            if (repeating && zone == null) zone = AppointmentTime.ReadPrefix(ref rest);
+            var plan = Read(repeating ? rest : line, repeating ? first : reference, inCell || repeating);
+            plan.Repeat = repeating ? kind : null;
+            if (repeating) plan.WeekOnly = false;
+            plan.TimeZoneId = zone;
+            if (zone != null && (plan.WeekOnly || String.IsNullOrEmpty(plan.Input.Time)))
+                throw new PlannerInputException("시간대 뒤에 시작 시각을 적어 주세요. 예: [서울] 00:30 고객 회의");
+            return plan;
+        }
+
+        internal static CalendarEntry ZonedDraft(string line, DateTime day, bool inCell)
+        {
+            if (String.IsNullOrEmpty(line) || (line.IndexOf("[서울]", StringComparison.Ordinal) < 0 &&
+                line.IndexOf("[박닌]", StringComparison.Ordinal) < 0)) return null;
+            try
+            {
+                var activity = DesignActivity.Automatic;
+                var plan = ForEntry(line, day, inCell, ref activity);
+                if (plan.TimeZoneId == null || !plan.Day.HasValue) return null;
+                return new PlannerAppointment { Day=PlannerStore.DayKey(plan.Day.Value), StartsAt=plan.Input.Time,
+                    EndsAt=plan.End, TimeZoneId=plan.TimeZoneId }.ToEntry();
+            }
+            catch (PlannerInputException) { return null; }
+        }
+
         internal static QuickPlan Read(string line, DateTime reference, bool inCell)
         {
             var location = "";

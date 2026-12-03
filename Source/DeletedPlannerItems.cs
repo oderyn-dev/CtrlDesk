@@ -161,7 +161,7 @@ namespace WorkCalendar
             }
             if (current == null) throw new PlannerInputException("반복 일정 전체를 먼저 복구하세요.");
             if (current.Day != original.Day || current.Repeat != original.Repeat || current.Title != original.Title ||
-                current.StartsAt != original.StartsAt || current.EndsAt != original.EndsAt || current.EndDay != original.EndDay ||
+                current.TimeZoneId != original.TimeZoneId || current.StartsAt != original.StartsAt || current.EndsAt != original.EndsAt || current.EndDay != original.EndDay ||
                 current.WeekOnly != original.WeekOnly)
                 throw new PlannerInputException("반복 일정이 변경되어 복구할 수 없습니다. 현재 일정의 날짜와 시간을 확인하세요.");
             var restored = current.Copy();

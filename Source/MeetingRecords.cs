@@ -81,12 +81,12 @@ namespace WorkCalendar
         internal MeetingRecord Meeting(CalendarEntry entry)
         {
             var found = Meetings.FirstOrDefault(m => m.EventId == entry.Id);
-            return (found ?? new MeetingRecord { EventId = entry.Id, Day = DayKey(entry.Start), Title = entry.Title }).ForEditing();
+            return (found ?? new MeetingRecord { EventId = entry.Id, Day = DayKey(entry.OccurrenceDay), Title = entry.Title }).ForEditing();
         }
 
         internal MeetingRecord SaveMinutes(CalendarEntry entry, MeetingRecord original, string agenda, string decisions, string nextActions)
         {
-            CheckMeetingDate(entry.Id, DayKey(entry.Start));
+            CheckMeetingDate(entry.Id, DayKey(entry.OccurrenceDay));
             var note = Meeting(entry);
             var updated = note.Copy();
             updated.Agenda = MinutesField(original.Agenda, note.Agenda, agenda);
@@ -95,7 +95,7 @@ namespace WorkCalendar
             if (updated.Agenda == note.Agenda && updated.Decisions == note.Decisions && updated.NextActions == note.NextActions)
                 return note;
             updated.Title = entry.Title;
-            updated.Day = DayKey(entry.Start);
+            updated.Day = DayKey(entry.OccurrenceDay);
             Commit(new PlannerDocument { Appointments = document.Appointments, Tasks = document.Tasks,
                 Meetings = Meetings.Where(m => m.EventId != entry.Id).Concat(new[] { updated }).ToArray() });
             return updated.ForEditing();

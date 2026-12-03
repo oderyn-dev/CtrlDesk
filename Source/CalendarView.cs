@@ -65,6 +65,16 @@ namespace WorkCalendar
         private CalendarEntry[] events = new CalendarEntry[0];
         internal Func<DateTime, DateTime, CalendarEntry[]> ReadRange;
         internal Func<DateTime, DateTime, CalendarEntry[]> ReadAppointments;
+        internal Func<TimeZoneInfo> ReadDisplayZone = () => TimeZoneInfo.Local;
+        private string zoneDraft;
+        internal void PreviewZone(string line, DateTime day, bool inCell = true)
+        {
+            var draft = QuickPlan.ZonedDraft(line, day, inCell);
+            var text = draft == null ? null : AppointmentTime.Dual(draft.Start, draft.End, draft.TimeZoneId);
+            if (zoneDraft == text) return;
+            zoneDraft = text;
+            UpdateFooter();
+        }
         internal DateTime VisibleFirst { get; private set; }
         internal DateTime VisibleLast { get; private set; }
         private bool rangeLoaded;
@@ -389,6 +399,21 @@ namespace WorkCalendar
             RenderSelection();
         }
 
+        private void SaveInline(DateTime day, string line)
+        {
+            var draft = QuickPlan.ZonedDraft(line, day, true);
+            saveQuickEvent(day, line);
+            if (draft == null) return;
+            var shown = AppointmentTime.Project(draft, ReadDisplayZone());
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(delegate
+            {
+                if (SelectedDay != day) return;
+                SetDate(shown.Start.Date, true);
+                ShowNotice("저장 · " + AppointmentTime.Dual(shown));
+                if (rangeSettings.DetailView == null) FocusSelectedDay();
+            }));
+        }
+
         private void BeginQuickEntry(DateTime day, string initial = null, Action<string> commit = null)
         {
             SetDate(day);
@@ -401,7 +426,7 @@ namespace WorkCalendar
                 {
                     var at=parent.Children.IndexOf(dayInput);parent.Children.RemoveAt(at);
                     dayInput=new InlineEntry(PlannerStore.DayKey(day)+" 일정 입력","09:30 회의 또는 메모",initial??"",30,
-                        commit??(line=>saveQuickEvent(day,line)));
+                        commit??(line=>SaveInline(day,line)), onInput: text => PreviewZone(text, day));
                     parent.Children.Insert(at,dayInput);dayInput.Begin();
                 }
                 return;
@@ -417,10 +442,11 @@ namespace WorkCalendar
             quickDay = day;
             InlineEntry entry = null;
             entry = new InlineEntry(PlannerStore.DayKey(day) + " 일정 입력", "09:30 회의 또는 메모", initial ?? "", 25,
-                commit ?? (text => saveQuickEvent(day, text)),
+                commit ?? (text => SaveInline(day, text)),
                 delegate { if (quickEntry == entry) FinishQuickEntry(); },
                 returnFocus: delegate { if (SelectedDay == day && quickEntry == null) FocusSelectedDay(); },
-                errorChanged: UpdateFooter);
+                help: "Enter 저장 · Esc 취소 · 예: [서울] 00:30 고객 회의",
+                onInput: line => PreviewZone(line, day), errorChanged: UpdateFooter);
             quickEntry = entry;
             quickEntry.Margin = new Thickness(0, 0, 0, 2);
             host.Children.Insert(0, quickEntry);
@@ -441,6 +467,7 @@ namespace WorkCalendar
             if (quickEntry == null) return;
             var finished = quickEntry;
             quickEntry = null;
+            zoneDraft = null;
             finished.CloseKeyboard(false);
             var parent = finished.Parent as Panel;
             if (parent != null) parent.Children.Remove(finished);
@@ -466,6 +493,7 @@ namespace WorkCalendar
         internal void SetDate(DateTime day, bool navigate = false)
         {
             if (day.Year < 1900 || day.Year > 9997) return;
+            zoneDraft = null;
             if (navigate && ReturnToOverview != null) ReturnToOverview();
             SelectedDay = day;
             if (rangeSettings.WeekView && rangeSettings.DetailView == null && !navigate && cells.ContainsKey(day)) { RenderSelection(); return; }
@@ -889,7 +917,7 @@ namespace WorkCalendar
             else title.TextTrimming = TextTrimming.CharacterEllipsis;
             row.Children.Add(title);
             button.Content = row;
-            button.ToolTip = UnifiedSearch.Join(time, activity, category, entry.Title, entry.Location, entry.ReviewMeetingId == null ? null : entry.Description, entry.Completed ? "완료" : "");
+            button.ToolTip = UnifiedSearch.Join(time, AppointmentTime.Dual(entry), activity, category, entry.Title, entry.Location, entry.ReviewMeetingId == null ? null : entry.Description, entry.Completed ? "완료" : "");
             AutomationProperties.SetName(button, (string)button.ToolTip);
             var menu = Ui.Menu();
             menu.Items.Add(Ui.MenuAction(EditLabel(entry), delegate { if (EditEntry != null) EditEntry(entry); else openEvent(entry); }));
@@ -1022,11 +1050,8 @@ namespace WorkCalendar
             if (moving == null) return FolderArchive.DestinationLabel(date, archive.ByWeek, archive.LinkImports);
             var target = date.ToString("M월 d일 (ddd)", CultureInfo.GetCultureInfo("ko-KR"));
             if (date == moving.Start.Date) return target + " · 현재 날짜";
-            var proposal = moving.Copy();
-            var delta = date.Date - moving.Start.Date;
-            proposal.Start += delta;
-            if (delta > DateTime.MaxValue - moving.End) return target + " · 종료일 범위 초과";
-            proposal.End += delta;
+            var proposal = AppointmentTime.MoveTo(moving, date, ReadDisplayZone());
+            if (proposal == null) return target + " · 같은 시각으로 이동 불가";
             var time = proposal.AllDay ? "종일" : CalendarVisibility.ClockRange(proposal.Start, proposal.End, date);
             if (proposal.AllDay && proposal.LastDay > date) time += " · " + proposal.LastDay.ToString("M/d", CultureInfo.InvariantCulture) + "까지";
             var caption = target + " · " + time;
@@ -1229,6 +1254,11 @@ namespace WorkCalendar
             string[] stored;
             folders.TryGetValue(SelectedDay, out stored);
             var inputError = quickEntry != null && quickDay == SelectedDay ? quickEntry.ErrorMessage : null;
+            if (inputError == null && zoneDraft != null)
+            {
+                selection.Text = zoneDraft; selection.ToolTip = zoneDraft; selection.Foreground = Ui.Accent;
+                return;
+            }
             var status = inputError ?? (importsInProgress > 0 ? "자료 보관 중…" : feedbackDay == SelectedDay ? folderFeedback : notice);
             selection.Foreground = inputError == null ? Ui.Dim : Ui.Warning;
             var keyboard = Keyboard.FocusedElement is DayCell && dates.IsKeyboardFocusWithin;

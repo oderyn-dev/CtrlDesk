@@ -161,8 +161,8 @@ namespace WorkCalendar
             if (requested != null)
             {
                 var original = PlannerStore.ParseDay(requested.Day);
-                if (original < first || original > last)
-                    local = local.Concat(planner.EventsBetween(original, original).Where(e => e.Id == meetingId));
+                if (!local.Any(e => e.Id == meetingId))
+                    local = local.Concat(planner.EventsBetween(AppointmentTime.Near(original, -2), AppointmentTime.Near(original, 2)).Where(e => e.Id == meetingId));
             }
             var all = local.Concat(cloud.Events.Where(e => e.Id == meetingId || e.InPeriod(first, last))).Where(e=>CalendarVisibility.Details(CalendarAudience.Work, e)).Where(e => WorkClassification.ForTitle(e.Title,e.Category) == WorkCategory.Meeting || e.Activity == DesignActivity.CustomerMeeting ||
                 e.Id == meetingId || records.Any(m => m.EventId == e.Id)).ToList();
@@ -211,7 +211,7 @@ namespace WorkCalendar
             var sheet = CalculatorUi.Input("부하표 원문값", note.SheetValue ?? "");
             Action<string> commit = delegate(string decision)
             {
-                note.Title = selected.Title; note.Day = PlannerStore.DayKey(day); note.Project = project.Text.Trim();
+                note.Title = selected.Title; note.Day = PlannerStore.DayKey(selected.OccurrenceDay); note.Project = project.Text.Trim();
                 note.DrawingValue = drawings.Text.Trim(); note.SheetValue = sheet.Text.Trim(); note.Owner = owner.Text.Trim();
                 note.CheckDay = due.SelectedDate.HasValue ? PlannerStore.DayKey(due.SelectedDate.Value) : null;
                 note.Question = question.Text.Trim();

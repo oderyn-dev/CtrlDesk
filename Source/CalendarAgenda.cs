@@ -157,7 +157,7 @@ namespace WorkCalendar
                     header.Margin = new Thickness(4,12,0,4); panel.Children.Add(header);
                     if (mode == "일")
                     {
-                        dayInput=new InlineEntry(PlannerStore.DayKey(d) + " 일정 입력", "09:30 설비 회의", "", 30, line => saveQuickEvent(d, line));
+                        dayInput=new InlineEntry(PlannerStore.DayKey(d) + " 일정 입력", "09:30 설비 회의", "", 30, line => SaveInline(d, line), onInput: text => PreviewZone(text, d));
                         panel.Children.Add(dayInput);
                     }
                     if (dayEvents.Length == 0) panel.Children.Add(Ui.Text("일정 없음",12,Ui.Dim));

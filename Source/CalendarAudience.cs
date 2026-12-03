@@ -128,7 +128,7 @@ namespace WorkCalendar
             if (view != CalendarAudience.Work || entry.IsTask || entry.WeekOnly || entry.ShowAsFree) return null;
             return new CalendarEntry
             {
-                Id = entry.Id == null ? null : CalendarSource.KeyFor("busy", entry.Id), Title = "개인 일정 · 바쁨", Start = entry.Start, End = entry.End,
+                Id = entry.Id == null ? null : CalendarSource.KeyFor("busy", entry.Id), Title = "개인 일정 · 바쁨", Start = entry.Start, End = entry.End, StartUtc = entry.StartUtc,
                 AllDay = entry.AllDay, IsBusyPlaceholder = true, Category = WorkCategory.Schedule
             };
         }

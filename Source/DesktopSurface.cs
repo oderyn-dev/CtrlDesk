@@ -28,6 +28,8 @@ namespace WorkCalendar
             };
             checkTimer.Tick += delegate { Refresh(); };
             preferences.Changed += OnPreferenceChanged;
+            Microsoft.Win32.SystemEvents.TimeChanged += OnClockChanged;
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged += OnRegionChanged;
         }
 
         internal void Start()
@@ -170,10 +172,20 @@ namespace WorkCalendar
             parent = IntPtr.Zero;
         }
 
+        private static void OnRegionChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs args)
+        {
+            if (args.Category == Microsoft.Win32.UserPreferenceCategory.Locale || args.Category == Microsoft.Win32.UserPreferenceCategory.General)
+                TimeZoneInfo.ClearCachedData();
+        }
+
+        private static void OnClockChanged(object sender, EventArgs args) { TimeZoneInfo.ClearCachedData(); }
+
         public void Dispose()
         {
             checkTimer.Stop();
             preferences.Changed -= OnPreferenceChanged;
+            Microsoft.Win32.SystemEvents.TimeChanged -= OnClockChanged;
+            Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnRegionChanged;
             CloseSurface();
         }
     }

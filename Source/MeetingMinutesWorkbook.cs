@@ -20,11 +20,12 @@ namespace WorkCalendar
             var title = String.Concat((meeting.Title ?? "").Select(c => invalid.Contains(c) ? '_' : c)).Trim().TrimEnd('.');
             var info = new StringInfo(title);
             if (info.LengthInTextElements > 70) title = info.SubstringByTextElements(0, 70);
-            return meeting.Start.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "_" + title + "_회의록.xlsx";
+            return meeting.OccurrenceDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "_" + title + "_회의록.xlsx";
         }
 
         internal static string Time(CalendarEntry meeting)
         {
+            if (meeting.OriginStart.HasValue) return AppointmentTime.Dual(meeting);
             if (meeting.WeekOnly) return "요일 미정";
             if (meeting.AllDay) return meeting.LastDay <= meeting.Start.Date ? "종일" : "종일 · " + meeting.LastDay.ToString("yyyy-MM-dd") + "까지";
             if (meeting.End <= meeting.Start) return meeting.Start.ToString("HH:mm");
@@ -53,10 +54,11 @@ namespace WorkCalendar
                     date.InnerText = "";
                     var number = xml.CreateElement("v", SheetNs);
                     // Excel's 1900 date system has a fictitious leap day at serial 60.
-                    var serial = meeting.Start.Date.ToOADate() - (meeting.Start.Date < new DateTime(1900, 3, 1) ? 1 : 0);
+                    var serial = meeting.OccurrenceDay.ToOADate() - (meeting.OccurrenceDay < new DateTime(1900, 3, 1) ? 1 : 0);
                     number.InnerText = serial.ToString(CultureInfo.InvariantCulture);
                     date.AppendChild(number);
                     if (meeting.WeekOnly) TextCell(Cell(rows[5], "B"), "해당 주");
+                    else if (meeting.TimeZoneId != null) TextCell(Cell(rows[5], "B"), meeting.TimeZoneId == AppointmentTime.Seoul ? "서울 날짜" : "박닌 날짜");
                     TextCell(Cell(rows[6], "C"), Time(meeting));
                     TextCell(Cell(rows[7], "C"), meeting.Location);
                     var body = rows[9];

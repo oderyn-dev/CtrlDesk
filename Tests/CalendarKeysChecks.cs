@@ -261,6 +261,24 @@ internal static class CalendarKeysChecks
         }
     }
 
+    private static void TravelKeys(GridTest rig)
+    {
+        var origin = new DateTime(2026,12,8);
+        var expected = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2026,12,7,15,30,0,DateTimeKind.Utc), TimeZoneInfo.Local);
+        rig.Calendar.SetDate(origin,true);
+        rig.Calendar.FocusSelectedDay(); WindowProbe.Idle();
+        NativeKey(rig.Native.Handle, 0x71); // F2
+        var input = rig.Input(origin);
+        input.Text = "[서울] 00:30 가상 출장 회의"; WindowProbe.Idle();
+        Check(WindowProbe.All<TextBlock>(rig.Calendar).Any(t => t.Text.Contains("서울 12/8") && t.Text.Contains("박닌 12/7")),
+            "Explorer desktop shows both dates while the native text-input window owns the keyboard");
+        NativeKey(((HwndSource)PresentationSource.FromVisual(input)).Handle, 0x0d);
+        Check(rig.At(expected.Date) && rig.Calendar.EntriesOn(expected.Date).Any(e=>e.Title=="가상 출장 회의" && e.Start==expected),
+            "native Enter focuses the destination cell and shows the zoned meeting at the PC time");
+        NativeKey(rig.Native.Handle, 0x27);
+        Check(rig.At(expected.Date.AddDays(1)),"the next Windows arrow reaches the calendar after a cross-date save");
+    }
+
     [STAThread] private static int Main(string[] args)
     {
         try
@@ -271,7 +289,7 @@ internal static class CalendarKeysChecks
             var root=Path.Combine(args[0],"calendar-keys");
             if(args.Length>1 && args[1]=="explorer")
             {
-                using(var rig=new GridTest(Path.Combine(root,"explorer"),true,true,true)) Editing(rig,true,true);
+                using(var rig=new GridTest(Path.Combine(root,"explorer"),true,true,true)) { Editing(rig,true,true); TravelKeys(rig); }
                 return 0;
             }
             foreach(var test in new[]{ "month", "rolling", "desktop" })

@@ -29,20 +29,57 @@ namespace WorkCalendar
             };
             var form = new EditForm(preferences, previous == null ? "일정 추가" : "일정 수정", 540);
             var title = form.Text("제목", previous == null ? "" : previous.Title);
-            form.AddClassifications(previous == null ? WorkCategory.Automatic : previous.Category,
-                previous != null ? previous.Activity : preferences.Size.Audience == CalendarAudience.Life ? DesignActivity.Family : DesignActivity.Automatic,
-                WorkCategory.Automatic, WorkCategory.Schedule, WorkCategory.Meeting, WorkCategory.Note);
-            var occurrence = previous != null && id.Contains("@") ? day.Date : previous != null ? PlannerStore.ParseDay(previous.Day) : day.Date;
+            var occurrence = previous == null ? day.Date : AppointmentTime.OccurrenceDay(id, PlannerStore.ParseDay(previous.Day));
             var when = form.Date("날짜", moveTo ?? occurrence);
             var weekOnly = form.WeekChoice(when, previous != null && previous.WeekOnly);
-            var untilDay = form.Date("종료일  여러 날에 걸칠 때", previous != null && !String.IsNullOrEmpty(previous.EndDay)
+            var untilDay = EditForm.Picker(previous != null && !String.IsNullOrEmpty(previous.EndDay)
                 ? (DateTime?)(moveTo ?? occurrence).AddDays((PlannerStore.ParseDay(previous.EndDay) - PlannerStore.ParseDay(previous.Day)).Days) : null);
+            AutomationProperties.SetName(untilDay, "종료일  여러 날에 걸칠 때");
             var times = new UniformPair();
             var start = EditForm.Input("시작 시각", previous == null ? "" : previous.StartsAt);
             var end = EditForm.Input("종료 시각", previous == null ? "" : previous.EndsAt);
             times.Add("시작  예 09:30", start);
             times.Add("종료  선택", end);
             form.Add("시간을 비워두면 종일 일정", times);
+            var zone = EditForm.Combo();
+            foreach (var label in AppointmentTime.Labels) zone.Items.Add(label);
+            zone.SelectedIndex = previous == null ? 0 : Math.Max(0, Array.IndexOf(AppointmentTime.Ids, previous.TimeZoneId));
+            AutomationProperties.SetName(zone, "입력 시간대");
+            zone.Width = 137;
+            var zonedRow = new DockPanel { Margin = new Thickness(0, 4, 0, 3) };
+            DockPanel.SetDock(zone, Dock.Left);
+            zonedRow.Children.Add(zone);
+            var zoneHint = Ui.Text("", 12, Ui.Accent);
+            zoneHint.Margin = new Thickness(9, 0, 0, 0);
+            zoneHint.VerticalAlignment = VerticalAlignment.Center;
+            zoneHint.TextWrapping = TextWrapping.Wrap;
+            AutomationProperties.SetName(zoneHint, "서울·박닌 시각");
+            zonedRow.Children.Add(zoneHint);
+            form.AddRow(zonedRow);
+            Action previewZone = delegate
+            {
+                zonedRow.Visibility = String.IsNullOrWhiteSpace(start.Text) || weekOnly.IsChecked == true ? Visibility.Collapsed : Visibility.Visible;
+                zoneHint.Text = "";
+                if (!when.SelectedDate.HasValue || zone.SelectedIndex <= 0 || zonedRow.Visibility != Visibility.Visible) return;
+                try
+                {
+                    var preview = new PlannerAppointment { Day=PlannerStore.DayKey(when.SelectedDate.Value),
+                        EndDay=untilDay.SelectedDate.HasValue ? PlannerStore.DayKey(untilDay.SelectedDate.Value) : null,
+                        StartsAt=start.Text, EndsAt=end.Text }.ToEntry();
+                    zoneHint.Text = AppointmentTime.Dual(preview.Start, preview.End, AppointmentTime.Ids[zone.SelectedIndex]);
+                }
+                catch (PlannerInputException) { }
+            };
+            zone.SelectionChanged += delegate { previewZone(); };
+            start.TextChanged += delegate { previewZone(); };
+            end.TextChanged += delegate { previewZone(); };
+            when.SelectedDateChanged += delegate { previewZone(); };
+            untilDay.SelectedDateChanged += delegate { previewZone(); };
+            previewZone();
+            form.Add("종료일  여러 날에 걸칠 때", untilDay);
+            form.AddClassifications(previous == null ? WorkCategory.Automatic : previous.Category,
+                previous != null ? previous.Activity : preferences.Size.Audience == CalendarAudience.Life ? DesignActivity.Family : DesignActivity.Automatic,
+                WorkCategory.Automatic, WorkCategory.Schedule, WorkCategory.Meeting, WorkCategory.Note);
             var repeats = new UniformPair();
             var repeat = EditForm.Combo();
             foreach (var label in RecurringPlan.Labels) repeat.Items.Add(label);
@@ -73,6 +110,7 @@ namespace WorkCalendar
                 {
                     Id = previous == null ? null : previous.Id, Title = title.Text, WeekOnly = weekOnly.IsChecked == true,
                     Day = PlannerStore.DayKey(weekOnly.IsChecked == true ? CalendarView.Monday(when.SelectedDate.Value) : when.SelectedDate.Value),
+                    TimeZoneId = AppointmentTime.Ids[Math.Max(0, zone.SelectedIndex)],
                     StartsAt = start.Text.Trim(), EndsAt = end.Text.Trim(), Place = place.Text.Trim(), Notes = notes.Text.Trim(),
                     EndDay = untilDay.SelectedDate.HasValue ? PlannerStore.DayKey(untilDay.SelectedDate.Value) : null,
                     SourcePrivate = previous != null && previous.SourcePrivate, ShowAsFree = free.IsChecked == true,
@@ -177,6 +215,8 @@ namespace WorkCalendar
                 });
                 window.Content = layout;
             }
+
+            internal void AddRow(UIElement row) { fields.Children.Add(row); }
 
             internal void Add(string label, Control control)
             {

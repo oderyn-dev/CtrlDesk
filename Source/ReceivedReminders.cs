@@ -91,7 +91,16 @@ namespace WorkCalendar
                     if (receipt.Dismissed || receipt.SnoozeUntilUtc < utc - CatchUp.Ticks || receipt.SnoozeUntilUtc == 0 || receipt.SnoozeUntilUtc > utc) continue;
                     repeated++;
                 }
-                else if (row.Entry.Start < (row.Google ? googleFrom : from) || row.Entry.Start > until) continue;
+                else
+                {
+                    var left = row.Google ? googleFrom : from;
+                    if (row.Entry.StartUtc.HasValue)
+                    {
+                        var since = now.UtcDateTime - (now.DateTime - left);
+                        if (row.Entry.StartUtc.Value < since || row.Entry.StartUtc.Value > now.UtcDateTime.AddMinutes(settings.Lead)) continue;
+                    }
+                    else if (row.Entry.Start < left || row.Entry.Start > until) continue;
+                }
                 receipts[row.Key] = new ReminderReceipt { Key = row.Key, ChangedUtc = utc };
                 due.Add(row.Entry);
             }
@@ -105,10 +114,10 @@ namespace WorkCalendar
             lastScan = utc;
             if (advanceGoogle) { lastGoogleScan = utc; lastGoogleSync = cloud.Google.SyncedAt; }
             if (due.Count == 0) return false;
-            var missed = due.All(e => e.Start < now.DateTime - Reminders.Late);
+            var missed = due.All(e => e.StartUtc.HasValue ? e.StartUtc.Value < now.UtcDateTime - Reminders.Late : e.Start < now.DateTime - Reminders.Late);
             var title = repeated == due.Count ? "다시 알림" : missed ? "놓친 알림" : "일정 알림";
             title += due.Count == 1 ? " · " + due[0].Title : " " + due.Count + "건";
-            Show(title, Reminders.Message(due.ToArray(), now.DateTime), true);
+            Show(title, Reminders.Message(due.ToArray(), now.DateTime, now.UtcDateTime), true);
             SourceChanged(this, EventArgs.Empty);
             return true;
         }

@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.14입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.14)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.15입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.15)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,29 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 서울 자정 회의를 박닌에서 입력하기
+
+서울의 12월 8일 00:30 고객 회의는 박닌에서 **12월 7일 22:30**이다. 1.8.14 설치판에 가상 회의를 입력했을 때 8일 00:30에 저장됐고 7일 달력은 비어 있었다. 1.8.15에서는 8일 날짜 칸에 `[서울] 00:30 고객 회의`를 입력하면 달력 아래에 두 도시의 날짜와 요일이 나온다. 박닌 PC에서 Enter를 누르면 7일 칸으로 이동해 저장된 회의를 보여 준다.
+
+![12월 8일 칸에서 입력하는 동안 아래에 서울 8일과 박닌 7일이 표시된 달력](native-1.8/zone-inline-1.8.15.png)
+
+일정 수정 창에서 시각을 입력하면 **PC 현지 시각·서울·박닌**을 선택할 수 있다. 서울 일정은 서울 날짜로 다시 열리고, 회의록 Excel의 날짜와 파일 이름도 그 날짜를 따른다. 한국과 베트남 시각은 회의록의 시간 칸에서 함께 확인할 수 있다. 종일 일정과 시간대를 지정하기 전에 만든 일정은 기존 날짜 규칙을 사용한다.
+
+![일정 수정 창에서 서울 8일 00:30과 박닌 7일 22:30을 비교하는 모습](native-1.8/zone-editor-1.8.15.png)
+
+| 가상 자료로 해 본 일 | 확인한 결과 |
+| --- | --- |
+| 박닌에서 22:20에 알림을 10분 미룬 뒤 서울 시계로 재시작 | 같은 회의가 서울 00:30에 한 번 다시 울렸다. |
+| 서울 매주 화요일 09:00 도면 회의를 뉴욕에서 열기 | 뉴욕의 서머타임 전후에 월요일 19:00에서 20:00으로 바뀌고 서울 09:00과 회차 ID가 유지됐다. |
+| 화면에 월요일로 보이는 화요일 회차를 이틀 옮긴 뒤 되돌리기 | 해당 회차의 회의록이 함께 이동하고 복구됐다. 이전 회차는 같은 날짜에 남았다. |
+| 쓰기를 잠근 일정 파일, 345픽셀 수정 창, 회사·집 간 백업 | 실패한 편집은 창에 남았고, 백업을 다시 불러오자 동일한 순간의 회의가 한 번만 나타났다. |
+
+시간대 변경은 실제 Windows 달력 창과 알림 코드에 검사용 현지 시계와 시간대를 공급해 재현했다. Explorer 바탕화면에 붙인 가상 달력에는 F2와 Enter 키 메시지를 보내 양국 날짜 미리보기와 저장 후 날짜 포커스까지 확인했다. 두 배포본 모두 Explorer 검사 41개를 통과했다. [시간대 회귀 검사](../../Tests/AppointmentZoneChecks.cs) · [바탕화면 키 입력 검사](../../Tests/CalendarKeysChecks.cs)
+
+이 배포본에서 전체 프로그램 검사 775개와 설치·업데이트·제거 검사 11개가 통과했다.
+
+Google Calendar는 일정을 작성할 때 그 일정의 시간대를 정할 수 있다. iCal.NET은 날짜와 현지 시각에 시간대 ID를 붙이고 해당 지역의 규칙으로 순간을 구한다. CtrlDesk는 반복 기준일과 회의록을 원래 지역 날짜에 연결하고, 달력 칸은 PC에서 보이는 날짜로 정한다. [Google Calendar 시간대 안내](https://support.google.com/calendar/answer/37064?hl=en) · [iCal.NET 시간대 변환 코드](https://github.com/ical-org/ical.net/blob/b227bb5decfd7ae3f497971c2c2369dcf1a8a022/Ical.Net/DataTypes/CalDateTime.cs#L350-L365) · [iCalendar 날짜와 시간](https://www.rfc-editor.org/rfc/rfc5545#section-3.3.5)
 
 ## 회의를 끌어 옮기기 전에 확인하는 시간
 
@@ -169,6 +192,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 출장 회의의 원래 시간대와 양국 날짜 표시 | 날짜와 시각을 PC의 현지 시각으로 저장합니다. | 서울 12월 8일 00:30 회의를 입력하면 박닌 12월 7일 22:30도 확인하고, PC 시간대를 바꿔도 같은 순간에 알림을 받습니다. 종일 가족 약속은 입력한 날짜를 유지합니다. |
+| 손상 직전의 정상 일정 복원 | 일정 저장은 임시 파일을 쓴 뒤 교체하며 이전 버전의 자동 복구본을 남기지 않습니다. | 가상 일정 파일이 손상되면 원본을 보존하고, 마지막으로 정상 저장한 날짜와 기록 수를 확인해 선택한 사본으로 복구합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

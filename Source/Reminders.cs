@@ -35,7 +35,7 @@ namespace WorkCalendar
 
         internal static string Key(CalendarEntry item)
         {
-            var start = item.Start.Kind == DateTimeKind.Unspecified ? item.Start : item.Start.ToUniversalTime();
+            var start = item.StartUtc ?? (item.Start.Kind == DateTimeKind.Unspecified ? item.Start : item.Start.ToUniversalTime());
             return CalendarSource.KeyFor("alarm", (item.Id ?? item.Title ?? "") + "|" + start.ToString("yyyyMMddHHmm", CultureInfo.InvariantCulture));
         }
 
@@ -84,12 +84,13 @@ namespace WorkCalendar
             return result.ToArray();
         }
 
-        internal static string Message(CalendarEntry[] due, DateTime now)
+        internal static string Message(CalendarEntry[] due, DateTime now, DateTime? utc = null)
         {
             var lines = new List<string>();
             foreach (var item in due.Take(3))
             {
-                var minutes = (int)Math.Ceiling((item.Start - now).TotalMinutes);
+                var remaining = item.StartUtc.HasValue && utc.HasValue ? item.StartUtc.Value - utc.Value : item.Start - now;
+                var minutes = (int)Math.Ceiling(remaining.TotalMinutes);
                 var when = minutes > 0 ? minutes + "분 후" : minutes >= -1 ? "지금" :
                     minutes > -60 ? (-minutes) + "분 전" : "지난 일정";
                 lines.Add(item.Start.ToString(item.Start.Date == now.Date ? "HH:mm" : "M/d HH:mm", CultureInfo.InvariantCulture) + " " + item.Title + " · " +

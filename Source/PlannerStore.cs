@@ -24,6 +24,7 @@ namespace WorkCalendar
         public string Day { get; set; }
         public bool WeekOnly { get; set; }
         public string StartsAt { get; set; }
+        public string TimeZoneId { get; set; }
         public string EndsAt { get; set; }
         public string Place { get; set; }
         public string Notes { get; set; }
@@ -55,13 +56,16 @@ namespace WorkCalendar
             var end = startsAt.HasValue ? last + (endsAt ?? startsAt.Value) : last.AddDays(1);
             if (end < start)
                 end = end.AddDays(1);
-            return new CalendarEntry
+            var entry = new CalendarEntry
             {
                 Id = Id, Title = Title, Calendar = "내 일정", Start = start, End = end,
+                TimeZoneId = startsAt.HasValue && !WeekOnly && !String.IsNullOrEmpty(TimeZoneId) ? TimeZoneId : null,
                 AllDay = !startsAt.HasValue, IsLocal = true, WeekOnly = WeekOnly, Location = Place, Description = Notes,
                 Category = WorkClassification.ForTitle(Title, Category), Activity = WorkClassification.ActivityFor(Title, Activity),
                 ShowAsFree = ShowAsFree, SourcePrivate = SourcePrivate
             };
+            AppointmentTime.Validate(entry);
+            return entry;
         }
     }
 
@@ -112,6 +116,20 @@ namespace WorkCalendar
         private CalendarEntry[] templates = new CalendarEntry[0];
         private CalendarEntry[] nearby;
         private DateTime nearbyDay;
+        private string nearbyZone;
+        private TimeZoneInfo displayedZone;
+        private readonly Func<TimeZoneInfo> displayZone;
+        internal TimeZoneInfo DisplayZone { get { return displayZone(); } }
+
+        internal void RefreshDisplayZone()
+        {
+            var current = DisplayZone;
+            if (Object.ReferenceEquals(displayedZone, current) || (displayedZone.Id == current.Id && displayedZone.HasSameRules(current))) return;
+            displayedZone = current;
+            nearby = null;
+            Revision++;
+            if (Changed != null) Changed(this, EventArgs.Empty);
+        }
         internal int Revision { get; private set; }
 
         // The undated search also covers nearby repeats and every saved one-off appointment.
@@ -120,18 +138,23 @@ namespace WorkCalendar
             get
             {
                 var day = DateTime.Today;
-                if (nearby == null || nearbyDay != day)
+                var zone = DisplayZone.Id;
+                if (nearby == null || nearbyDay != day || nearbyZone != zone)
                 {
                     nearby = ReadEvents(day.AddDays(-120), day.AddDays(400), true);
-                    nearbyDay = day;
+                    nearbyDay = day; nearbyZone = zone;
                 }
                 return nearby;
             }
         }
         internal TodoEntry[] Tasks { get; private set; }
 
-        internal PlannerStore(string path)
+        internal PlannerStore(string path) : this(path, () => TimeZoneInfo.Local) { }
+
+        internal PlannerStore(string path, Func<TimeZoneInfo> displayZone)
         {
+            this.displayZone = displayZone;
+            displayedZone = displayZone();
             this.path = path;
             Tasks = new TodoEntry[0];
             if (!File.Exists(path)) return;
@@ -164,51 +187,37 @@ namespace WorkCalendar
         internal void AddQuickAppointment(DateTime day, string line) { AddQuickAppointment(day,line,DesignActivity.Automatic); }
         internal void AddQuickAppointment(DateTime day, string line,DesignActivity activity)
         {
-            activity=CalendarVisibility.ReadPrefix(ref line,activity);
-            if (SaveRepeating(line, day,activity)) return;
-            var plan = QuickPlan.Read(line, day, true);
-            if (plan.Day == day.Date && !plan.WeekOnly && plan.Input.Time.Length == 0 &&
+            var plan = QuickPlan.ForEntry(line, day, true, ref activity);
+            if (plan.Repeat == null && plan.Day == day.Date && !plan.WeekOnly && plan.Input.Time.Length == 0 &&
                 plan.Input.ExplicitCategory == WorkCategory.Automatic &&
                 WorkClassification.ForTitle(plan.Input.Title, WorkCategory.Automatic) == WorkCategory.Schedule)
                 plan.Input.ExplicitCategory = WorkCategory.Note;
-            SaveQuick(plan, false,activity);
+            SaveQuick(plan, false, activity);
         }
 
-        internal void AddQuickTask(string line) { AddQuickTask(line,DesignActivity.Automatic); }
-        internal void AddQuickTask(string line,DesignActivity activity)
+        internal void AddQuickTask(string line) { AddQuickTask(line, DesignActivity.Automatic); }
+        internal void AddQuickTask(string line, DesignActivity activity)
         {
-            activity=CalendarVisibility.ReadPrefix(ref line,activity);
-            if (SaveRepeating(line, DateTime.Today,activity)) return;
-            SaveQuick(QuickPlan.Read(line, DateTime.Today, false), true,activity);
-        }
-
-        // "매주 월 09:00 주간회의", "평일 08:30 조회", "매월 25일 경비 정산" become one repeating appointment.
-        private bool SaveRepeating(string line, DateTime reference,DesignActivity activity)
-        {
-            string kind, rest;
-            DateTime first;
-            if (!RecurringPlan.Match(line, reference, out kind, out first, out rest)) return false;
-            var plan = QuickPlan.Read(rest, first, true);
-            var category = WorkClassification.ForTitle(plan.Input.Title, plan.Input.ExplicitCategory);
-            if (WorkClassification.IsTask(category) || category == WorkCategory.Note) category = WorkCategory.Schedule;
-            Save(new PlannerAppointment { Day = DayKey(plan.Day ?? first), StartsAt = plan.Input.Time, EndsAt = plan.End, Title = plan.Input.Title,
-                Place = plan.Location.Length > 0 ? plan.Location : null, Category = category, Activity=activity, Repeat = kind });
-            return true;
+            var plan = QuickPlan.ForEntry(line, DateTime.Today, false, ref activity);
+            SaveQuick(plan, true, activity);
         }
 
         private void SaveQuick(QuickPlan plan, bool sidebar,DesignActivity activity)
         {
             var input = plan.Input;
             var category = WorkClassification.ForTitle(input.Title, input.ExplicitCategory);
-            var appointment = !WorkClassification.IsTask(category) && (!sidebar || plan.Day.HasValue &&
+            if (plan.Repeat != null && (WorkClassification.IsTask(category) || category == WorkCategory.Note)) category = WorkCategory.Schedule;
+            var appointment = plan.Repeat != null || !WorkClassification.IsTask(category) && (!sidebar || plan.Day.HasValue &&
                 (category == WorkCategory.Meeting || input.ExplicitCategory == WorkCategory.Schedule ||
                  input.ExplicitCategory == WorkCategory.Note || input.Time.Length > 0));
             var day = plan.Day.HasValue ? DayKey(plan.Day.Value) : null;
             if (appointment)
                 Save(new PlannerAppointment { Day = day, StartsAt = input.Time, EndsAt = plan.WeekOnly ? "" : plan.End, Title = input.Title,
-                    Place = plan.Location.Length > 0 ? plan.Location : null, Category = category, Activity=activity, WeekOnly = plan.WeekOnly });
+                    Place = plan.Location.Length > 0 ? plan.Location : null, Category = category, Activity=activity, WeekOnly = plan.WeekOnly,
+                    TimeZoneId=plan.TimeZoneId, Repeat=plan.Repeat });
             else
             {
+                if (plan.TimeZoneId != null) throw new PlannerInputException("시간대를 지정할 회의에는 날짜와 시각을 함께 적어 주세요.");
                 if (day == null && input.Time.Length > 0)
                     throw new PlannerInputException("시간 앞에 오늘, 내일 또는 다음 주 화요일처럼 날짜를 적어 주세요.");
                 Save(new PlannerTask { Title = plan.Location.Length > 0 ? input.Title + " @" + plan.Location : input.Title, DueDay = day, DueTime = input.Time, WeekOnly = plan.WeekOnly, Activity=activity,
@@ -274,7 +283,8 @@ namespace WorkCalendar
             if (String.IsNullOrWhiteSpace(item.RepeatUntil)) item.RepeatUntil = null;
             else if (ParseDay(item.RepeatUntil.Trim()) < ParseDay(item.Day)) throw new PlannerInputException("반복 종료일은 시작일 이후로 입력하세요.");
             else item.RepeatUntil = item.RepeatUntil.Trim();
-            item.ToEntry();
+            var template = item.ToEntry();
+            item.TimeZoneId = template.TimeZoneId;
         }
 
         internal void Save(PlannerTask item)
@@ -399,6 +409,9 @@ namespace WorkCalendar
         private CalendarEntry[] ReadEvents(DateTime first, DateTime last, bool allSingles)
         {
             var result = new List<CalendarEntry>();
+            var desktop = DisplayZone;
+            var earliest = AppointmentTime.Near(first, -2);
+            var latest = AppointmentTime.Near(last, 2);
             if (last < first) return result.ToArray();
             for (int i = 0; i < templates.Length; i++)
             {
@@ -406,9 +419,11 @@ namespace WorkCalendar
                 var entry = templates[i];
                 if (entry.WeekOnly || !RecurringPlan.IsRepeating(appointment.Repeat))
                 {
-                    if (allSingles || entry.InPeriod(first, last)) result.Add(entry);
+                    if (!allSingles && entry.TimeZoneId != null && !entry.InPeriod(earliest, latest)) continue;
+                    var shown = AppointmentTime.Project(entry, desktop);
+                    if (allSingles || shown.InPeriod(first, last)) result.Add(shown);
                 }
-                else result.AddRange(Occurrences(appointment, entry, first, last));
+                else result.AddRange(Occurrences(appointment, entry, first, last, desktop));
             }
             return result.OrderBy(e => e.Start).ToArray();
         }
@@ -428,7 +443,7 @@ namespace WorkCalendar
             {
                 var item = document.Appointments[i];
                 if (series.Contains(item.Id) || !RecurringPlan.IsRepeating(item.Repeat)) continue;
-                var entry = Occurrences(item, templates[i], templates[i].Start.Date, new DateTime(9998, 12, 31)).FirstOrDefault();
+                var entry = Occurrences(item, templates[i], AppointmentTime.Near(templates[i].Start, -2), new DateTime(9998, 12, 31), DisplayZone).FirstOrDefault();
                 if (entry != null) yield return entry;
             }
         }
@@ -436,12 +451,20 @@ namespace WorkCalendar
         internal static IEnumerable<CalendarEntry> Expand(PlannerAppointment item, DateTime today)
         {
             var entry = item.ToEntry();
-            if (entry.WeekOnly || !RecurringPlan.IsRepeating(item.Repeat)) return new[] { entry };
-            return Occurrences(item, entry, today.Date.AddDays(-120), today.Date.AddDays(400));
+            if (entry.WeekOnly || !RecurringPlan.IsRepeating(item.Repeat)) return new[] { AppointmentTime.Project(entry, TimeZoneInfo.Local) };
+            return Occurrences(item, entry, today.Date.AddDays(-120), today.Date.AddDays(400), TimeZoneInfo.Local);
         }
 
-        private static IEnumerable<CalendarEntry> Occurrences(PlannerAppointment item, CalendarEntry entry, DateTime first, DateTime last)
+        private static IEnumerable<CalendarEntry> Occurrences(PlannerAppointment item, CalendarEntry entry, DateTime first, DateTime last, TimeZoneInfo desktop)
         {
+            var visibleFirst = first;
+            var visibleLast = last;
+            if (entry.TimeZoneId != null)
+            {
+                // A displayed date can fall up to two calendar dates away across the international date line.
+                first = AppointmentTime.Near(first, -2);
+                last = AppointmentTime.Near(last, 2);
+            }
             var start = entry.Start.Date;
             int carryDays = (entry.LastDay - start).Days;
             var earliest = (first - start).Days > carryDays ? first.AddDays(-carryDays) : start;
@@ -454,13 +477,15 @@ namespace WorkCalendar
             {
                 if (excluded != null && excluded.Contains(DayKey(date))) continue;
                 var shift = date - start;
-                yield return new CalendarEntry
+                var row = new CalendarEntry
                 {
                     Id = RecurringPlan.OccurrenceId(item.Id, date), Title = entry.Title, Calendar = entry.Calendar,
                     Start = entry.Start + shift, End = shift <= DateTime.MaxValue - entry.End ? entry.End + shift : DateTime.MaxValue,
                     AllDay = entry.AllDay, IsLocal = true, Location = entry.Location, Description = description, Color = entry.Color,
-                    Category = entry.Category, Activity = entry.Activity, ShowAsFree = entry.ShowAsFree, SourcePrivate = entry.SourcePrivate
+                    Category = entry.Category, Activity = entry.Activity, ShowAsFree = entry.ShowAsFree, SourcePrivate = entry.SourcePrivate, TimeZoneId = entry.TimeZoneId
                 };
+                var shown = AppointmentTime.Project(row, desktop, true);
+                if (shown != null && (entry.TimeZoneId == null || shown.InPeriod(visibleFirst, visibleLast))) yield return shown;
             }
         }
 

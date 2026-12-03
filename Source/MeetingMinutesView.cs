@@ -23,8 +23,8 @@ namespace WorkCalendar
             var record = planner.WorkMeetingsFor(cloud.Events).FirstOrDefault(m => m.EventId == meetingId);
             var date = record == null ? day : PlannerStore.ParseDay(record.Day);
             var candidates = planner.EventsBetween(day, day).Concat(cloud.Events);
-            if (record != null && date != day)
-                candidates = candidates.Concat(planner.EventsBetween(date, date));
+            if (record != null)
+                candidates = candidates.Concat(planner.EventsBetween(AppointmentTime.Near(date, -2), AppointmentTime.Near(date, 2)));
             var entry = candidates.FirstOrDefault(e => e.Id == meetingId && CalendarVisibility.Details(CalendarAudience.Work, e));
             if (entry == null && record != null)
                 entry = new CalendarEntry { Id = record.EventId, Start = date, End = date, Title = record.Title, AllDay = true, Calendar = "회의 이력" };
