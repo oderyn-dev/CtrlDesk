@@ -22,11 +22,11 @@ namespace WorkCalendar
         private InlineEntry dayInput;
         internal Action<string,DateTime,string> OpenWorkspace;
         internal Action<CalendarEntry> EditEntry;
-        internal Action<CalendarEntry,DateTime> MoveEntry;
+        internal Func<CalendarEntry,DateTime,bool> MoveEntry;
         internal Action<string> InlineSearch;
         private Button audienceButton;
 
-        internal void AttachWorkspace(Action<string,DateTime,string> open, Action<CalendarEntry> edit, Action<CalendarEntry,DateTime> move,
+        internal void AttachWorkspace(Action<string,DateTime,string> open, Action<CalendarEntry> edit, Func<CalendarEntry,DateTime,bool> move,
             Action undo, Func<bool> canUndo, Action showDeleted, Func<bool> hasDeleted)
         {
             OpenWorkspace = open; EditEntry = edit; MoveEntry = move;
@@ -99,6 +99,13 @@ namespace WorkCalendar
             Point start = new Point(); bool armed = false;
             button.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) { start = e.GetPosition(this); armed = true; };
             button.PreviewMouseLeftButtonUp += delegate { armed = false; };
+            button.QueryContinueDrag += delegate(object sender, QueryContinueDragEventArgs e)
+            {
+                if (!e.EscapePressed) return;
+                e.Action = DragAction.Cancel;
+                e.Handled = true;
+                EndMove();
+            };
             button.PreviewMouseMove += delegate(object sender, MouseEventArgs e)
             {
                 if (!armed || e.LeftButton != MouseButtonState.Pressed) return;
@@ -107,8 +114,15 @@ namespace WorkCalendar
                 armed = false; moving = entry; movingTask = taskId; button.ReleaseMouseCapture();
                 var data = new DataObject(); data.SetData(MoveFormat, taskId ?? entry.Id);
                 try { DragDrop.DoDragDrop(button, data, DragDropEffects.Move); }
-                finally { moving = null; movingTask = null; SetDropTarget(null); }
+                finally { EndMove(); }
             };
+        }
+
+        private void EndMove()
+        {
+            moving = null;
+            movingTask = null;
+            SetDropTarget(null);
         }
 
         private void ChooseView(string name)

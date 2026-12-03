@@ -100,10 +100,16 @@ namespace WorkCalendar
             Commit(next);
         }
 
-        private void CheckDeletedMeeting(string id, string day)
+        private void CheckMeetingDate(string id, string day)
         {
             if (Recent(document.DeletedItems).Any(r => r.CoversMeeting(id, day)))
                 throw new PlannerInputException("삭제된 회의입니다. 되돌리기에서 회의를 복구한 뒤 다시 열어 주세요.");
+            var local = Appointment(id);
+            if (local == null) return;
+            var moved = RecurringPlan.IsRepeating(local.Repeat)
+                ? id != local.Id && ((local.ExcludedDays ?? new string[0]).Contains(day) || !ScheduledOn(local, ParseDay(day)))
+                : day != local.Day;
+            if (moved) throw new PlannerInputException("날짜가 바뀐 회의입니다. 새 날짜에서 회의록을 다시 열어 주세요.");
         }
 
         internal bool RestoreDeleted(string token, CalendarAudience view)

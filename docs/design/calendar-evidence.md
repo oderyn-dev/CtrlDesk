@@ -1,6 +1,6 @@
 # CtrlDesk 달력과 도면 업무 검증 기록
 
-2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.13입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.13)
+2026년 12월 3일 Windows에서 가상 일정, 고객 회신, 샘플 도면으로 확인한 기록입니다. 최신 설치판은 1.8.14입니다. [Windows 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/tag/v1.8.14)
 
 ## 달력이 바탕화면에 붙는 과정
 
@@ -33,6 +33,20 @@ CtrlDesk는 설치 후 실제 창의 표시 상태와 부모 창을 조사했습
 ![복원 전에 표시되는 일정과 파일 개수](native-1.8/portable-preview-1.8.5.png)
 
 ![복원한 회의에서 연 R02 가상 도면의 12쪽](native-1.8/portable-page-1.8.5.png)
+
+## 회의를 끌어 옮기기 전에 확인하는 시간
+
+12월 31일의 09:30~10:30 고객 회의를 1월 4일로 끌었습니다. 그날 10:00~11:00 가족 약속이 있는 상태에서 1.8.13 설치판은 `1월 4일 · 일정 이동`만 표시했습니다. 1.8.14는 날짜 칸과 달력 아래에 **겹침 10:00–10:30**을 표시합니다. 그대로 놓으면 옮겨지고 Esc를 누르면 원래 자리에 남습니다. 업무·생활 보기에서 감춘 일정의 제목과 장소는 미리 보기에 들어가지 않습니다.
+
+![1월 4일 날짜 칸과 달력 하단에 10:00~10:30 겹침이 표시된 가상 Windows 달력](native-1.8/drag-preview-1.8.14.png)
+
+- 반복 회의를 끌면 **이번 회차**가 표시됩니다. 옮긴 회차에서 회의록과 후속 할 일을 다시 열었고, 앞뒤 회의는 원래 날짜에 남았습니다. 되돌리기를 누르면 회의록도 원래 회차로 돌아옵니다.
+- 회의 끝과 다음 일정의 시작이 같으면 겹침 표시가 사라집니다. 자정을 넘기는 회의는 다음 날짜까지 비교합니다. 화면의 마지막 칸을 넘는 시간도 포함합니다.
+- Windows 창에 드래그 진입·이동·놓기와 Esc 이벤트를 전달했습니다. 쓰기를 잠근 파일, 취소 직후의 놓기, 보기 변경, 840픽셀 창, 폴더 사본·바로가기와 할 일의 작업일 지정도 확인했습니다. 검사는 격리된 일정 파일을 사용했습니다. [검사 코드](../../Tests/CalendarDragChecks.cs)
+
+이 배포본에서 전체 프로그램 검사 739개와 설치·업데이트·제거 검사 11개가 통과했습니다.
+
+FullCalendar는 옮기는 일정과 기존 일정의 교차 여부를 판단합니다. Nextcloud Calendar는 저장 중 오류가 나면 놓기 직전 상태로 되돌립니다. CtrlDesk에서는 놓기 전 두 시간대의 교집합을 보여 주고, 저장에 성공한 뒤 선택 날짜를 바꾸도록 했습니다. [FullCalendar의 겹침 판정](https://fullcalendar.io/docs/eventOverlap) · [Nextcloud의 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110)
 
 ## 키보드로 새해 첫 회의 적기
 
@@ -155,6 +169,6 @@ Bluebeam은 검토 목록에 답글과 상태를 각각 기록합니다. GitLab�
 
 | 다음 작업 | 현재 확인한 문제 | 합격 기준 |
 | --- | --- | --- |
-| 일정을 끌어서 옮기기 전 겹치는 시간 확인 | 이동 중에는 대상 날짜만 표시됩니다. | 09:30~10:30 회의를 10시 일정이 있는 날에 올리면 겹치는 30분이 먼저 보이고, Esc·저장 실패 시 원래 날짜와 내용이 보존되는지 확인합니다. |
+| 출장 회의의 원래 시간대와 양국 날짜 표시 | 날짜와 시각을 PC의 현지 시각으로 저장합니다. | 서울 12월 8일 00:30 회의를 입력하면 박닌 12월 7일 22:30도 확인하고, PC 시간대를 바꿔도 같은 순간에 알림을 받습니다. 종일 가족 약속은 입력한 날짜를 유지합니다. |
 
 첨부까지 복원하는 절차는 Joplin에서 실제 파일을 다시 연결하는 코드와 중복 가져오기 사례를 살폈습니다. 고객 회신 흐름은 Bluebeam의 마크업 목록·답글·상태를, PDF 쪽 열기는 SumatraPDF의 페이지 검사를 참고했습니다. 달력 드래그를 취소하거나 반복 회차 하나를 옮기는 조건은 Nextcloud의 저장·복구 코드와 사용자 제보에서 가져왔습니다. [Joplin 첨부 복원](https://github.com/laurent22/joplin/blob/20301fdae662c52eae22ba6b2f008e83a00fd5bf/packages/lib/services/interop/InteropService_Importer_Raw.ts#L110-L128) · [Joplin 중복 가져오기 이슈](https://github.com/laurent22/joplin/issues/14791) · [Bluebeam 마크업 목록](https://support.bluebeam.com/user-manual/menus/window/markups-list.html) · [SumatraPDF 페이지 이동](https://github.com/sumatrapdfreader/sumatrapdf/blob/425100b9d040426f2c71ef4cccdf3907707fc021/src/SumatraPDF.cpp#L15189-L15203) · [Nextcloud 일정 이동 처리](https://github.com/nextcloud/calendar/blob/a4f762088b6658c9e9874fd294e29f33cfa6c8ce/src/fullcalendar/interaction/eventDrop.js#L84-L110) · [반복 일정 이동 이슈](https://github.com/nextcloud/calendar/issues/8360)

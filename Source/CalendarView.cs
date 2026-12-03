@@ -36,6 +36,8 @@ namespace WorkCalendar
         private readonly DispatcherTimer dragHold = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.3) };
         private bool dropReady;
         private Border dropHint;
+        private string dropCaption;
+        private bool dropConflict;
         private readonly Grid head;
         private readonly DockPanel tools;
         private readonly StackPanel actions, navigation;
@@ -62,6 +64,7 @@ namespace WorkCalendar
         private string notice;
         private CalendarEntry[] events = new CalendarEntry[0];
         internal Func<DateTime, DateTime, CalendarEntry[]> ReadRange;
+        internal Func<DateTime, DateTime, CalendarEntry[]> ReadAppointments;
         internal DateTime VisibleFirst { get; private set; }
         internal DateTime VisibleLast { get; private set; }
         private bool rangeLoaded;
@@ -947,17 +950,20 @@ namespace WorkCalendar
             var previous = dropTarget;
             dragHold.Stop();
             if (previous != null && dropHint != null) ((Grid)previous.Child).Children.Remove(dropHint);
-            dropHint = null; dropReady = false;
+            dropHint = null; dropReady = false; dropConflict = false; dropCaption = null;
             dropTarget = target;
             if (previous != null) PaintCell(previous);
             if (dropTarget != null)
             {
-                var label = Ui.Text(DropCaption((DateTime)target.Tag),12,Ui.Accent,true);
+                dropCaption = DropCaption((DateTime)target.Tag, out dropConflict);
+                var ink = dropConflict ? Ui.Warning : Ui.Accent;
+                var label = Ui.Text(dropCaption, 12, ink, true);
                 label.TextWrapping = TextWrapping.Wrap;
                 dropHint = new Border { Child=label, IsHitTestVisible=false, VerticalAlignment=VerticalAlignment.Bottom,
-                    Background=Ui.Surface, BorderBrush=Ui.Accent, BorderThickness=new Thickness(1), Padding=new Thickness(4) };
+                    Background=Ui.Surface, BorderBrush=ink, BorderThickness=new Thickness(1), Padding=new Thickness(4) };
                 ((Grid)target.Child).Children.Add(dropHint);
-                PaintCell(dropTarget); dragHold.Start();
+                PaintCell(dropTarget);
+                if (moving == null && movingTask == null) dragHold.Start();
             }
             else dragData = null;
             UpdateFooter();
@@ -971,17 +977,28 @@ namespace WorkCalendar
             bool focused = cell.IsKeyboardFocused;
             var selected = current && day != today;
             KeyboardNavigation.SetIsTabStop(cell, current);
-            AutomationProperties.SetItemStatus(cell, current ? (day == today ? "오늘 · 선택됨" : "선택됨") : day == today ? "오늘" : "");
+            AutomationProperties.SetItemStatus(cell, dragging ? dropCaption.Replace("\n", " · ") : current ? (day == today ? "오늘 · 선택됨" : "선택됨") : day == today ? "오늘" : "");
             cell.Background = dragging ? (dropReady ? Ui.DropHighlight : Ui.CalendarSelected) : CellBackground(day);
-            cell.BorderBrush = dragging || focused ? Ui.Accent : selected ? Ui.CloudAccent : Ui.CalendarGrid;
+            cell.BorderBrush = dragging && dropConflict ? Ui.Warning : dragging || focused ? Ui.Accent : selected ? Ui.CloudAccent : Ui.CalendarGrid;
             cell.BorderThickness = focused ? new Thickness(2) : dragging || selected ? new Thickness(1) : new Thickness(0, 0, 1, 1);
         }
 
         private void OnDragOver(object sender, DragEventArgs e)
         {
-            if ((moving != null || movingTask != null) && e.Data.GetDataPresent(MoveFormat, false))
-            { e.Handled = true; e.Effects = DragDropEffects.Move; SetDropTarget((Border)sender); return; }
-            if (!e.Data.GetDataPresent(DataFormats.FileDrop, false)) return;
+            if (IsMove(e.Data))
+            {
+                e.Handled = true;
+                e.Effects = e.AllowedEffects & DragDropEffects.Move;
+                if (moving != null && !CalendarVisibility.Details(rangeSettings.Audience, moving)) e.Effects = DragDropEffects.None;
+                SetDropTarget(e.Effects == DragDropEffects.Move ? (Border)sender : null);
+                return;
+            }
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop, false))
+            {
+                e.Effects = DragDropEffects.None; e.Handled = true;
+                SetDropTarget(null);
+                return;
+            }
             if (!ReferenceEquals(dragData, e.Data))
             {
                 dragData = e.Data;
@@ -998,26 +1015,61 @@ namespace WorkCalendar
             return allowed & DragDropEffects.Copy;
         }
 
-        private string DropCaption(DateTime date)
+        private string DropCaption(DateTime date, out bool conflict)
         {
+            conflict = false;
             if (movingTask != null) return date.ToString("M월 d일") + " · 작업일 지정";
-            if (moving != null) return date.ToString("M월 d일") + " · 일정 이동";
-            return FolderArchive.DestinationLabel(date, archive.ByWeek, archive.LinkImports);
+            if (moving == null) return FolderArchive.DestinationLabel(date, archive.ByWeek, archive.LinkImports);
+            var target = date.ToString("M월 d일 (ddd)", CultureInfo.GetCultureInfo("ko-KR"));
+            if (date == moving.Start.Date) return target + " · 현재 날짜";
+            var proposal = moving.Copy();
+            var delta = date.Date - moving.Start.Date;
+            proposal.Start += delta;
+            if (delta > DateTime.MaxValue - moving.End) return target + " · 종료일 범위 초과";
+            proposal.End += delta;
+            var time = proposal.AllDay ? "종일" : CalendarVisibility.ClockRange(proposal.Start, proposal.End, date);
+            if (proposal.AllDay && proposal.LastDay > date) time += " · " + proposal.LastDay.ToString("M/d", CultureInfo.InvariantCulture) + "까지";
+            var caption = target + " · " + time;
+            if (moving.Id != RecurringPlan.SeriesId(moving.Id)) caption += " · 이번 회차";
+            if (!CalendarVisibility.ReservesTime(proposal)) return caption;
+            var occupied = ReadAppointments == null ? events : ReadAppointments(date, proposal.LastDay);
+            var overlaps = CalendarVisibility.MoveConflicts(moving, proposal, occupied);
+            conflict = overlaps.Length > 0;
+            if (!conflict) return caption + "\n겹치는 일정 없음";
+            return caption + "\n겹침 " + String.Join(", ", overlaps.Take(2)) +
+                (overlaps.Length > 2 ? " 외 " + (overlaps.Length - 2) + "구간" : "");
+        }
+
+        private bool IsMove(IDataObject data)
+        {
+            var id = movingTask ?? (moving == null ? null : moving.Id);
+            return id != null && data.GetDataPresent(MoveFormat, false) && Equals(data.GetData(MoveFormat, false), id);
         }
 
         private void OnArchiveDrop(object sender, DragEventArgs e)
         {
             SetDropTarget(null);
             dragData = null;
-            if ((moving != null || movingTask != null) && e.Data.GetDataPresent(MoveFormat, false))
+            if (IsMove(e.Data))
             {
-                e.Handled = true; e.Effects = DragDropEffects.Move;
+                e.Handled = true;
+                e.Effects = DragDropEffects.None;
+                if ((e.AllowedEffects & DragDropEffects.Move) == 0) return;
                 var target = (DateTime)((Border)sender).Tag;
-                if (movingTask != null) { if (AssignTask != null) AssignTask(movingTask,target); }
-                else if (target != moving.Start.Date && MoveEntry != null) MoveEntry(moving, target);
+                if (movingTask != null && AssignTask != null)
+                {
+                    AssignTask(movingTask, target);
+                    e.Effects = DragDropEffects.Move;
+                }
+                else if (moving != null && MoveEntry != null && MoveEntry(moving, target)) e.Effects = DragDropEffects.Move;
                 return;
             }
-            if (!e.Data.GetDataPresent(DataFormats.FileDrop, false)) return;
+            if (!e.Data.GetDataPresent(DataFormats.FileDrop, false))
+            {
+                e.Effects = DragDropEffects.None; e.Handled = true;
+                SetDropTarget(null);
+                return;
+            }
             var paths = DropPaths(e.Data);
             e.Effects = paths.Length > 0 ? FileEffect(e.AllowedEffects) : DragDropEffects.None;
             e.Handled = true;
@@ -1165,9 +1217,9 @@ namespace WorkCalendar
         {
             if (dropTarget != null)
             {
-                selection.Foreground = Ui.Accent;
+                selection.Foreground = dropConflict ? Ui.Warning : Ui.Accent;
                 var day=(DateTime)dropTarget.Tag;
-                selection.Text = DropCaption(day) + (dropReady && moving == null && movingTask == null ? "  "+archive.FolderPath(day) : "");
+                selection.Text = dropCaption.Replace("\n", "  ·  ") + (dropReady && moving == null && movingTask == null ? "  "+archive.FolderPath(day) : "");
                 selection.ToolTip = null;
                 return;
             }

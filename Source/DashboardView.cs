@@ -91,6 +91,8 @@ namespace WorkCalendar
             calendar = new CalendarView(cloud.SetVisibleMonth, day => editor.Appointment(day),
                 (date,text)=>planner.AddQuickAppointment(date,text,DefaultActivity), OpenEvent, search, showAppearance, showCalculator, preferences, archive, planner.RenameMemo, ai, planner.SetColor);
             calendar.ReadRange = GridEntries;
+            calendar.ReadAppointments = (first, last) => first >= calendar.VisibleFirst && last <= calendar.VisibleLast
+                ? gridAppointments : AppointmentsBetween(first, last);
             calendar.SetEventExclusion = delegate(CalendarEntry entry, bool exclude) {
                 try { cloud.SetEventExclusion(entry, exclude); }
                 catch (Exception e) { calendar.ShowNotice(e.Message); }
@@ -217,10 +219,15 @@ namespace WorkCalendar
             nextMeetings.Refresh(entries, agendaDay);
         }
 
+        private CalendarEntry[] AppointmentsBetween(DateTime first, DateTime last)
+        {
+            return planner.EventsBetween(first, last).Concat(cloud.Events.Where(e => e.InPeriod(first, last))).ToArray();
+        }
+
         private CalendarEntry[] GridEntries(DateTime first, DateTime last)
         {
             var view = preferences.Size.Audience;
-            gridAppointments = planner.EventsBetween(first, last).Concat(cloud.Events.Where(e => e.InPeriod(first, last))).ToArray();
+            gridAppointments = AppointmentsBetween(first, last);
             var datedTasks = planner.Tasks.Where(t => CalendarVisibility.Includes(view, t.Activity)).SelectMany(t => t.CalendarDates());
             return CalendarVisibility.Grid(gridAppointments, view).Concat(datedTasks.Concat(followUps).Where(e => e.InPeriod(first, last))).ToArray();
         }
@@ -375,19 +382,35 @@ namespace WorkCalendar
             work.Open(name,date,id);
         }
 
-        private void MoveEntry(CalendarEntry entry, DateTime date)
+        private bool MoveEntry(CalendarEntry entry, DateTime date)
         {
-            if (entry.IsTask || !entry.IsLocal) return;
+            if (!entry.IsLocal || entry.IsTask || entry.IsBusyPlaceholder || entry.ReviewMeetingId != null) return false;
             var old = planner.Appointment(entry.Id);
-            if (old == null) return;
-            if (RecurringPlan.IsRepeating(old.Repeat)) { editor.Appointment(entry.Start.Date,entry.Id,date); return; }
-            var next = old.Copy();
-            next.Day = PlannerStore.DayKey(date);
-            if (!String.IsNullOrEmpty(old.EndDay)) next.EndDay = PlannerStore.DayKey(PlannerStore.ParseDay(old.EndDay) + (date-entry.Start.Date));
-            try { planner.EditOccurrence(entry.Id,entry.Start.Date,next,RepeatScope.All); calendar.SetDate(date,true); calendar.ShowNotice("일정을 이동했습니다."); }
+            var current = old == null ? null : planner.EventsBetween(entry.Start.Date, entry.Start.Date)
+                .FirstOrDefault(item => item.Id == entry.Id && item.Start == entry.Start && item.End == entry.End && item.AllDay == entry.AllDay);
+            if (current == null || !CalendarVisibility.Details(preferences.Size.Audience, current))
+            {
+                calendar.ShowNotice("일정이 바뀌었습니다. 달력에서 다시 선택하세요.");
+                return false;
+            }
+            if (date.Date == current.Start.Date) return false;
+            var repeating = RecurringPlan.IsRepeating(old.Repeat);
+            try
+            {
+                var next = old.Copy();
+                next.Day = PlannerStore.DayKey(date);
+                if (!String.IsNullOrEmpty(old.EndDay))
+                    next.EndDay = PlannerStore.DayKey(date.Date + (PlannerStore.ParseDay(old.EndDay) - PlannerStore.ParseDay(old.Day)));
+                planner.EditOccurrence(current.Id, current.Start.Date, next, repeating ? RepeatScope.One : RepeatScope.All);
+                calendar.SetDate(date, true);
+                calendar.ShowNotice(repeating ? "이번 회차를 옮겼습니다." : "일정을 옮겼습니다.");
+                return true;
+            }
             catch (PlannerInputException e) { calendar.ShowNotice(e.Message); }
-            catch (IOException) { calendar.ShowNotice("일정 이동을 저장하지 못했습니다."); }
+            catch (ArgumentOutOfRangeException) { calendar.ShowNotice("종료일이 달력 범위를 벗어납니다."); }
+            catch (IOException) { calendar.ShowNotice("이동을 저장하지 못했습니다. 원래 날짜에 있습니다."); }
             catch (UnauthorizedAccessException) { calendar.ShowNotice("데이터 폴더 권한을 확인하세요."); }
+            return false;
         }
 
         private void EditEntry(CalendarEntry entry)

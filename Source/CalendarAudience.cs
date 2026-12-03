@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 
 namespace WorkCalendar
@@ -71,6 +72,47 @@ namespace WorkCalendar
             }
             return periods.Select(p => CalendarEntry.TimeRangeOn(day, p.Start, p.End)).ToArray();
         }
+        // A point appointment occupies its stated instant. A timed appointment releases its end instant.
+        internal static string[] MoveConflicts(CalendarEntry source, CalendarEntry proposal, IEnumerable<CalendarEntry> appointments)
+        {
+            if (!ReservesTime(proposal)) return new string[0];
+            var periods = new List<ConflictPeriod>();
+            foreach (var other in appointments.Where(ReservesTime).OrderBy(e => e.Start))
+            {
+                if (other.IsLocal == source.IsLocal && other.Id == source.Id && other.Start == source.Start) continue;
+                var start = other.Start > proposal.Start ? other.Start : proposal.Start;
+                var end = other.End < proposal.End ? other.End : proposal.End;
+                if (start > end || EndsAt(other, start) || EndsAt(proposal, start)) continue;
+                var previous = periods.LastOrDefault();
+                if (previous == null || previous.End < start)
+                    periods.Add(new ConflictPeriod { Start = start, End = end });
+                else if (end > previous.End) previous.End = end;
+            }
+            return periods.Select(p => ClockRange(p.Start, p.End, proposal.Start.Date)).ToArray();
+        }
+
+        private static bool EndsAt(CalendarEntry entry, DateTime instant)
+        {
+            return entry.End == instant && entry.Start < instant;
+        }
+
+        internal static bool ReservesTime(CalendarEntry entry)
+        {
+            return CanConflict(entry) || (entry != null && entry.AllDay && !entry.WeekOnly && !entry.IsTask && !entry.ShowAsFree &&
+                (entry.SubscriptionKey != null || entry.Category != WorkCategory.Note && entry.Activity == DesignActivity.Commission));
+        }
+
+        internal static string ClockRange(DateTime start, DateTime end, DateTime target)
+        {
+            var prefix = start.Date == target.Date ? "" : start.ToString("M/d ", CultureInfo.InvariantCulture);
+            var first = prefix + start.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (end <= start) return first;
+            if (end.Date == start.Date) return first + "–" + end.ToString("HH:mm", CultureInfo.InvariantCulture);
+            if (end.TimeOfDay == TimeSpan.Zero && (end.Date - start.Date).Days == 1)
+                return first + "–24:00";
+            return first + "–" + end.ToString("M/d HH:mm", CultureInfo.InvariantCulture);
+        }
+
         internal static bool Details(CalendarAudience view, CalendarEntry entry)
         {
             if (view == CalendarAudience.All) return true;

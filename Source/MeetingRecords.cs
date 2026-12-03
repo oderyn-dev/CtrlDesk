@@ -86,7 +86,7 @@ namespace WorkCalendar
 
         internal MeetingRecord SaveMinutes(CalendarEntry entry, MeetingRecord original, string agenda, string decisions, string nextActions)
         {
-            CheckDeletedMeeting(entry.Id, DayKey(entry.Start));
+            CheckMeetingDate(entry.Id, DayKey(entry.Start));
             var note = Meeting(entry);
             var updated = note.Copy();
             updated.Agenda = MinutesField(original.Agenda, note.Agenda, agenda);
@@ -120,7 +120,7 @@ namespace WorkCalendar
         internal PlannerTask AddMeetingAction(MeetingRecord meeting,string title,DateTime? due)
         {
             if(String.IsNullOrWhiteSpace(meeting.EventId))throw new PlannerInputException("회의를 먼저 선택하세요.");
-            CheckDeletedMeeting(meeting.EventId, meeting.Day);
+            CheckMeetingDate(meeting.EventId, meeting.Day);
             title=RequiredTitle(title);
             var deadline=due.HasValue?DayKey(due.Value):null;
             var current = Meetings.FirstOrDefault(m => m.EventId == meeting.EventId) ?? meeting;

@@ -140,8 +140,7 @@ namespace WorkCalendar
             if (length <= TimeSpan.Zero || length >= TimeSpan.FromDays(1)) return null;
             var last = deadline ?? from.Date.AddDays(15);
             if (last <= from) return null;
-            var busy = events.Where(e => e != null && !e.ShowAsFree && (Reminders.Timed(e) || e.AllDay && !e.WeekOnly && !e.IsTask &&
-                (e.SubscriptionKey != null || e.Category != WorkCategory.Note && e.Activity == DesignActivity.Commission)))
+            var busy = events.Where(CalendarVisibility.ReservesTime)
                 .Select(e => new Busy { Start = e.Start, End = e.End > e.Start ? e.End : e.Start + Assumed })
                 .Where(b => b.End > from && b.Start < last).OrderBy(b => b.Start).ToArray();
             foreach (var period in WorkingHours.Between(hours, RoundUp(from), last, pc))
