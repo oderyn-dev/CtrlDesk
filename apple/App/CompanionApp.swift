@@ -2,12 +2,20 @@ import SwiftUI
 
 @main
 struct CtrlDeskCompanion: App {
+    #if os(iOS)
+    @UIApplicationDelegateAdaptor(LinkApplicationDelegate.self) private var linkDelegate
+    #endif
     @StateObject private var model = CompanionModel()
     @Environment(\.scenePhase) private var phase
     var body: some Scene {
         WindowGroup {
             DeskView(model:model)
-                .onAppear { model.start() }
+                .onAppear {
+                    model.start()
+                    #if os(iOS)
+                    IncomingLinks.attach(model)
+                    #endif
+                }
                 .onOpenURL { model.open($0) }
                 .onChange(of:phase) { _, value in if value == .active { model.start() } }
                 .task(id:phase == .active ? model.credential?.session : nil) {
