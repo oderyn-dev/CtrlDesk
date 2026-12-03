@@ -1,0 +1,180 @@
+package dev.oderyn.ctrldesk;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+final class DeskStore extends SQLiteOpenHelper {
+    static final long DAY=86_400_000L;
+    static final class Session {
+        final String key,token;final PairEndpoint pc;
+        Session(String key,PairEndpoint pc,String token){this.key=key;this.pc=pc;this.token=token;}
+    }
+    static final class Op {
+        final String id,type,state; final JSONObject body; final long created;
+        Op(String id,String type,JSONObject body,String state,long created){this.id=id;this.type=type;this.body=body;this.state=state;this.created=created;}
+    }
+    static final class Memo {
+        final String id,text;final Instant created;
+        Memo(String id,String text,Instant created){this.id=id;this.text=text;this.created=created;}
+    }
+
+    private static DeskStore instance;
+    static synchronized DeskStore get(Context c) {
+        if(instance==null) instance=new DeskStore(c.getApplicationContext());
+        return instance;
+    }
+    private DeskStore(Context c){super(c,"desk-mobile.db",null,1);}
+
+    @Override public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE config(k TEXT PRIMARY KEY,v TEXT NOT NULL)");
+        db.execSQL("CREATE TABLE months(month TEXT PRIMARY KEY,data TEXT NOT NULL,seen INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE pending(id TEXT PRIMARY KEY,kind TEXT NOT NULL,data TEXT NOT NULL,state TEXT NOT NULL,created INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE memos(id TEXT PRIMARY KEY,body TEXT NOT NULL,created INTEGER NOT NULL)");
+    }
+    @Override public void onUpgrade(SQLiteDatabase db,int from,int to){throw new IllegalStateException("Unsupported calendar storage version");}
+
+    private String cfg(String k) {
+        try(Cursor c=getReadableDatabase().query("config",new String[]{"v"},"k=?",new String[]{k},null,null,null)){
+            return c.moveToFirst()?c.getString(0):"";
+        }
+    }
+    private void config(String k,String v) {getWritableDatabase().execSQL("INSERT OR REPLACE INTO config(k,v) VALUES(?,?)",new Object[]{k,v});}
+    synchronized boolean paired(){return !cfg("session").isEmpty();}
+    synchronized boolean same(String session){return !session.isEmpty() && session.equals(cfg("session"));}
+    synchronized String pin(){return cfg("pin");}
+    synchronized boolean demo(){return !paired() && "1".equals(cfg("demo"));}
+    synchronized void demo(boolean value){if(!paired())config("demo",value?"1":"0");}
+    synchronized Session session()throws Exception {
+        if(!paired())return null;
+        JSONObject s=new JSONObject(Vault.read(cfg("credentials")));
+        return new Session(cfg("session"),new PairEndpoint(s.getString("host"),s.getInt("port"),cfg("pin"),""),s.getString("token"));
+    }
+    synchronized void bind(PairEndpoint pc,String token)throws Exception {
+        if(token.isEmpty() || token.length()>4096 || token.contains("\n") || token.contains("\r"))throw new JSONException("Invalid authorization");
+        if(paired()&&!pin().equals(pc.pin))throw new IllegalStateException("먼저 기존 PC 연결을 해제하세요.");
+        String wrapped=Vault.seal(new JSONObject().put("host",pc.host).put("port",pc.port).put("token",token).toString());
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{config("session",UUID.randomUUID().toString());config("pin",pc.pin);config("credentials",wrapped);config("demo","0");config("status","");db.setTransactionSuccessful();}
+        finally{db.endTransaction();}
+    }
+    synchronized void unlink(){
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{for(String t:new String[]{"config","months","pending","memos"})db.delete(t,null,null);db.setTransactionSuccessful();}
+        finally{db.endTransaction();}
+    }
+    synchronized void notice(String session,String message){if(same(session))config("status",message);}
+    synchronized String notice(){return cfg("status");}
+
+    private void enqueue(String id,String type,JSONObject data)throws Exception {
+        if(!paired())throw new IllegalStateException("먼저 PC를 연결하세요.");
+        String content=Vault.seal(data.toString());
+        getWritableDatabase().execSQL("INSERT INTO pending(id,kind,data,state,created) VALUES(?,?,?,'waiting',?)",new Object[]{id,type,content,System.currentTimeMillis()});
+    }
+    synchronized void create(LocalDate day,String title,String start,boolean task)throws Exception {
+        title=title.trim();if(title.isEmpty()||title.length()>180)throw new IllegalArgumentException("제목은 1~180자로 입력하세요.");
+        if(!task)start=Agenda.clock(start);
+        String id=UUID.randomUUID().toString();
+        enqueue(id,"entry",new JSONObject().put("id",id).put("day",day.toString()).put("title",title).put("kind",task?"task":"event").put("start",task?"":start));
+    }
+    synchronized void toggle(Agenda.Task task)throws Exception {
+        if(task.pending || task.id.startsWith("pending:"))return;
+        for(Op op:operations())if(op.type.equals("toggle") && op.body.optString("task").equals(task.id))return;
+        enqueue(UUID.randomUUID().toString(),"toggle",new JSONObject().put("task",task.id).put("done",!task.done).put("stamp",task.stamp).put("title",task.title));
+    }
+    synchronized void sendMemo(String text)throws Exception {
+        text=text.trim();if(text.isEmpty()||text.length()>4000)throw new IllegalArgumentException("메모는 1~4,000자로 입력하세요.");
+        String id=UUID.randomUUID().toString();enqueue(id,"send",new JSONObject().put("id",id).put("text",text));
+    }
+    synchronized void removeMemo(String id)throws Exception {
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{enqueue(UUID.randomUUID().toString(),"remove",new JSONObject().put("id",id));db.delete("memos","id=?",new String[]{id});db.setTransactionSuccessful();}
+        finally{db.endTransaction();}
+    }
+    synchronized List<Op> operations()throws Exception {
+        List<Op> out=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,kind,data,state,created FROM pending ORDER BY rowid",null)){
+            while(c.moveToNext())out.add(new Op(c.getString(0),c.getString(1),new JSONObject(Vault.read(c.getString(2))),c.getString(3),c.getLong(4)));
+        }return out;
+    }
+    synchronized void mark(String session,String id,String state){
+        if(same(session))getWritableDatabase().execSQL("UPDATE pending SET state=? WHERE id=?",new Object[]{state,id});
+    }
+    synchronized void drop(String session,String id){if(same(session))getWritableDatabase().delete("pending","id=?",new String[]{id});}
+    synchronized void clearIssues(){getWritableDatabase().delete("pending","state='issue'",null);}
+    synchronized int pendingCount(){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*) FROM pending",null)){c.moveToFirst();return c.getInt(0);}
+    }
+    synchronized void storeMonth(String session,YearMonth month,JSONObject data)throws Exception {
+        LocalDate first=Agenda.first(month),last=Agenda.last(month);
+        Agenda.read(data,first,last);
+        if(!same(session))return;
+        long now=System.currentTimeMillis();SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try{
+            db.execSQL("INSERT OR REPLACE INTO months(month,data,seen) VALUES(?,?,?)",new Object[]{month.toString(),data.toString(),now});
+            for(Op op:operations())if(op.state.equals("sent")){
+                if(op.type.equals("entry")){
+                    LocalDate day=LocalDate.parse(op.body.getString("day"));
+                    if(!day.isBefore(first) && !day.isAfter(last))drop(session,op.id);
+                } else if(op.type.equals("toggle"))drop(session,op.id);
+            }
+            db.execSQL("DELETE FROM months WHERE month NOT IN (SELECT month FROM months ORDER BY seen DESC LIMIT 18)");
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+    synchronized void storeMemos(String session,JSONArray items)throws Exception {
+        if(!same(session))return;
+        SQLiteDatabase db=getWritableDatabase();long oldest=System.currentTimeMillis()-DAY;
+        java.util.Set<String> removed=new java.util.HashSet<>();
+        for(Op p:operations())if(p.type.equals("remove"))removed.add(p.body.getString("id"));
+        db.beginTransaction();
+        try{
+            db.delete("memos",null,null);
+            for(int i=0;i<items.length();i++){
+                JSONObject row=items.getJSONObject(i);String id=Agenda.required(row,"id");String text=Agenda.required(row,"text");
+                long stamp=Instant.parse(Agenda.required(row,"createdUtc")).toEpochMilli();
+                if(stamp>=oldest && text.length()<=4000 && !removed.contains(id))
+                    db.execSQL("INSERT OR REPLACE INTO memos VALUES(?,?,?)",new Object[]{id,Vault.seal(text),stamp});
+            }
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
+    synchronized List<Memo> memos()throws Exception{
+        getWritableDatabase().delete("memos","created<?",new String[]{String.valueOf(System.currentTimeMillis()-DAY)});
+        List<Memo> out=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,body,created FROM memos ORDER BY created DESC",null)){
+            while(c.moveToNext())out.add(new Memo(c.getString(0),Vault.read(c.getString(1)),Instant.ofEpochMilli(c.getLong(2))));
+        }return out;
+    }
+    synchronized Agenda view(YearMonth month)throws Exception{
+        if(demo())return Agenda.example(month);
+        Agenda a=new Agenda();
+        try(Cursor c=getReadableDatabase().query("months",new String[]{"data","seen"},"month=?",new String[]{month.toString()},null,null,null)){
+            if(c.moveToFirst()){a=Agenda.read(new JSONObject(c.getString(0)),Agenda.first(month),Agenda.last(month));a.updated=c.getLong(1);}
+        }
+        a.status=notice();
+        for(Op op:operations()){
+            if(op.state.equals("issue")){a.problems++;continue;}
+            a.waiting++;
+            JSONObject b=op.body;
+            if(op.type.equals("entry")){
+                String id="pending:"+op.id;LocalDate day=LocalDate.parse(b.getString("day"));String title=b.getString("title");
+                if(b.getString("kind").equals("task")){Agenda.Task task=new Agenda.Task(id,title,day,false,"");task.pending=true;a.tasks.add(task);}
+                else a.events.add(new Agenda.Entry(id,title,day,day,b.getString("start"),"","event",true));
+            }else if(op.type.equals("toggle")){
+                for(Agenda.Task t:a.tasks)if(t.id.equals(b.getString("task"))){t.done=b.getBoolean("done");t.pending=true;}
+            }
+        }return a;
+    }
+}

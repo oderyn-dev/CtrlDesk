@@ -1,0 +1,111 @@
+package dev.oderyn.ctrldesk;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+
+final class Agenda {
+    static final DateTimeFormatter CLOCK=DateTimeFormatter.ofPattern("HH:mm",Locale.ROOT);
+    static final String[] DAYS={"월","화","수","목","금","토","일"};
+    static LocalDate first(YearMonth month) {
+        LocalDate day=month.atDay(1);
+        return day.minusDays(day.getDayOfWeek().getValue()-1);
+    }
+    static LocalDate last(YearMonth month) {
+        LocalDate day=month.atEndOfMonth();
+        return day.plusDays(7-day.getDayOfWeek().getValue());
+    }
+
+    static final class Entry {
+        final String id,title,time,end,kind;
+        final LocalDate day,last;
+        final boolean pending;
+        Entry(String id,String title,LocalDate day,LocalDate last,String time,String end,String kind,boolean pending) {
+            this.id=id;this.title=title;this.day=day;this.last=last;this.time=time;this.end=end;this.kind=kind;this.pending=pending;
+        }
+        boolean on(LocalDate date) {return !date.isBefore(day)&&!date.isAfter(last);}
+    }
+    static final class Task {
+        final String id,title,stamp;
+        final LocalDate due;
+        boolean done,pending;
+        Task(String id,String title,LocalDate due,boolean done,String stamp) {
+            this.id=id;this.title=title;this.due=due;this.done=done;this.stamp=stamp;
+        }
+    }
+    final List<Entry> events=new ArrayList<>();
+    final List<Task> tasks=new ArrayList<>();
+    boolean cached, demo;
+    long updated;
+    int waiting,problems;
+    String status="";
+
+    List<Entry> on(LocalDate day) {
+        List<Entry> result=new ArrayList<>();
+        for(Entry item:events) if(item.on(day))result.add(item);
+        result.sort(Comparator.comparing((Entry e)->e.time).thenComparing(e->e.title).thenComparing(e->e.id));
+        return result;
+    }
+    List<Task> due(LocalDate day) {
+        List<Task> result=new ArrayList<>();
+        for(Task t:tasks)if(day.equals(t.due))result.add(t);
+        result.sort(Comparator.comparing((Task t)->t.done).thenComparing(t->t.title));
+        return result;
+    }
+
+    static Agenda read(JSONObject data,LocalDate from,LocalDate to)throws JSONException {
+        if(data.getInt("version")!=1 || !from.toString().equals(data.getString("from")) || !to.toString().equals(data.getString("to")))
+            throw new JSONException("Unexpected calendar range");
+        Agenda result=new Agenda();
+        JSONArray rows=data.getJSONArray("events");Set<String> seen=new HashSet<>();
+        for(int i=0;i<rows.length();i++){
+            JSONObject r=rows.getJSONObject(i);String id=required(r,"id");
+            if(!seen.add(id))continue;
+            LocalDate day=LocalDate.parse(required(r,"day"));
+            String last=optional(r,"endDay");
+            LocalDate endDay=last.isEmpty()?day:LocalDate.parse(last);
+            if(endDay.isBefore(day))throw new JSONException("Invalid end");
+            String start=r.getBoolean("allDay")?"":clock(optional(r,"start"));
+            result.events.add(new Entry(id,required(r,"title"),day,endDay,start,clock(optional(r,"end")),optional(r,"kind"),false));
+        }
+        JSONArray tasks=data.getJSONArray("tasks");seen.clear();
+        for(int i=0;i<tasks.length();i++){
+            JSONObject r=tasks.getJSONObject(i);String id=required(r,"id");
+            if(!seen.add(id))continue;
+            String due=optional(r,"due");
+            result.tasks.add(new Task(id,required(r,"title"),due.isEmpty()?null:LocalDate.parse(due),r.getBoolean("done"),required(r,"stamp")));
+        }
+        result.cached=true;return result;
+    }
+
+    static String required(JSONObject o,String key)throws JSONException {
+        if(o.isNull(key)||o.getString(key).trim().isEmpty())throw new JSONException("Missing field "+key);
+        return o.getString(key);
+    }
+    static String optional(JSONObject o,String key) {return o.isNull(key)?"":o.optString(key,"");}
+    static String clock(String str) {
+        if(str.isEmpty())return "";
+        if(!str.matches("\\d{2}:\\d{2}"))throw new IllegalArgumentException("시간은 09:30처럼 입력하세요.");
+        return LocalTime.parse(str).format(CLOCK);
+    }
+    static Agenda example(YearMonth month) {
+        Agenda result=new Agenda();result.demo=true;result.cached=true;
+        LocalDate today=LocalDate.now(),sample=month.equals(YearMonth.from(today))?today:month.atDay(8);
+        String[] names={"고객사 도면 검토","서보 사양 협의","배선도 출도","FAT 준비 회의"};
+        for(int i=0;i<names.length;i++){
+            LocalDate date=sample.plusDays(i==0?0:i*3);
+            result.events.add(new Entry("demo-"+i,names[i],date,date,i==2?"":"09:30",i==2?"":"10:00",i==2?"event":"meeting",false));
+        }
+        result.tasks.add(new Task("demo-task","검토 도면 전달",sample,false,""));return result;
+    }
+}

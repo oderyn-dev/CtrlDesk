@@ -1,0 +1,49 @@
+name: Android companion
+on:
+  push:
+    paths: ['android/**', '.github/workflows/android-companion.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android-companion.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0' emulator 'platform-tools' 'system-images;android-30;default;x86_64'
+      - name: Build APKs and run local checks
+        run: bash gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Run widget, offline and device-link checks on Android
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          echo no | avdmanager create avd -n CtrlDeskQA -k 'system-images;android-30;default;x86_64' -d pixel_4
+          "$ANDROID_HOME/emulator/emulator" -avd CtrlDeskQA -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/ctrldesk-emulator.log" 2>&1 &
+          emulator_pid=$!
+          python qa/fixture.py --link-file "$RUNNER_TEMP/qa-pair.txt" &
+          fixture_pid=$!
+          trap 'kill "$fixture_pid" "$emulator_pid" 2>/dev/null || true' EXIT
+          timeout 240 adb -s emulator-5554 wait-for-device
+          for i in $(seq 1 120); do
+            if adb -s emulator-5554 shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then break; fi
+            sleep 2
+          done
+          adb -s emulator-5554 shell input keyevent 82
+          python qa/run_checks.py --serial emulator-5554 --link-file "$RUNNER_TEMP/qa-pair.txt"
+          test "$(cat "$RUNNER_TEMP/qa-pair.received")" = 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CtrlDesk-Android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk

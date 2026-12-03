@@ -1,0 +1,31 @@
+# CtrlDesk Android
+
+Windows의 업무 일정과 할 일을 Android 달력과 홈 화면 위젯에서 확인하고, 선택한 글을 두 기기 사이에 보낼 수 있습니다. Android 8.0 이상을 지원합니다.
+
+1. Windows CtrlDesk의 기기 연결에서 새 연결 링크 또는 QR을 발급합니다. 두 기기를 같은 네트워크에 연결합니다.
+2. Android 카메라로 QR을 열거나 앱의 **PC 연결**에 링크를 붙여넣습니다. PC 이름과 인증서 표시를 확인하고 **연결**을 누릅니다.
+3. 날짜를 눌러 일정과 할 일을 확인합니다. **＋ 추가**에서 `09:30 고객사 회의`처럼 입력하거나 할 일을 선택합니다. PC가 꺼져 있어도 입력이 이 기기에 저장되고 연결을 회복하면 전송됩니다. 시간이 있는 일정은 PC에서 입력한 현지 시각으로 표시됩니다.
+4. **받은 메모**에서 직접 복사하거나 삭제합니다. PC로 보낼 때는 여기에 입력하거나 다른 Android 앱의 **공유 → CtrlDesk**를 선택합니다. 회의를 눌러 제목과 일시를 메모의 시작으로 쓸 수도 있습니다. 받은 메모와 보내기를 기다리는 글의 전송 기한은 24시간입니다.
+5. **⋯ → 홈 화면 위젯 추가**를 누르거나 런처의 위젯 목록에서 *CtrlDesk 업무 달력*을 추가합니다. 날짜를 누르면 해당 날짜가 열립니다. 위젯 높이를 줄이면 한 주가 표시됩니다.
+
+PC에서 이미 수정한 항목은 **전송 확인 필요**에 표시됩니다. 달력은 최근 열어 본 18개월 분량을 기기에 보관합니다. 연결 토큰과 기기 간 메모는 Android Keystore 키로 암호화합니다. 연결 해제 시 이 기기의 캐시와 전송 대기열을 지웁니다.
+
+## 빌드와 검증
+
+JDK 17, Android SDK Platform 35, Build Tools 35.0.0을 설치한 뒤 이 폴더에서 실행합니다.
+
+```powershell
+.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+```
+
+설치 가능한 디버그 APK는 `app/build/outputs/apk/debug/app-debug.apk`입니다. 동일한 기기에 업데이트하려면 이전 APK와 동일한 서명 키가 필요합니다.
+
+계측 테스트는 가상 데이터를 사용하는 전용 에뮬레이터에서 실행합니다. Windows의 `DeviceSyncChecks.exe serve` 또는 Linux CI의 `qa/fixture.py`가 만든 루프백 테스트 링크 파일을 지정합니다.
+
+```sh
+python qa/run_checks.py --serial emulator-5554 --link-file /path/to/test-pair.txt
+```
+
+날짜 이동, 월·주 위젯 렌더링, 인증서 불일치, 양방향 메모, 대기열 복구와 중복 방지를 검증합니다. 링크와 인증 토큰은 테스트 출력에서 제외합니다.
+
+Android 위젯 크기와 홈 화면 동작은 [Android App widgets overview](https://developer.android.com/develop/ui/views/appwidgets/overview)와 [TimeTree의 Android 홈 화면 위젯 안내](https://support.timetreeapp.com/hc/en-us/articles/205260849-How-to-display-a-calendar-on-the-Android-home-screen-widget)를 참고했습니다.
