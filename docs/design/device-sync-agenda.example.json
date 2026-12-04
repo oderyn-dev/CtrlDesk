@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "from": "2026-11-30",
+  "to": "2027-01-10",
+  "zone": "Asia/Seoul",
+  "events": [
+    {"id": "e1", "title": "가상 시운전 회의", "day": "2026-12-04", "start": "01:30", "end": "02:30", "allDay": false, "kind": "event"},
+    {"id": "e2", "title": "가상 설비 점검", "day": "2026-12-07", "endDay": "2026-12-09", "start": "", "end": "", "allDay": true, "kind": "event"}
+  ],
+  "tasks": [
+    {"id": "t1", "title": "가상 도면 검토", "done": false, "due": "2026-12-05", "stamp": "s1"},
+    {"id": "t2", "title": "가상 자재 확인", "done": true, "due": "", "stamp": "s2"}
+  ]
+}

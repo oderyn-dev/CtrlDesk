@@ -51,6 +51,14 @@ namespace CtrlDesk
             if (Body == null || !Body.TryGetValue(key,out value) || !(value is string)) throw new DeviceSyncError(400);
             return (string)value;
         }
+        // An optional string field: null when absent, 400 when present with another type.
+        internal string OptionalField(string key)
+        {
+            object value;
+            if (Body == null || !Body.TryGetValue(key,out value) || value == null) return null;
+            if (!(value is string)) throw new DeviceSyncError(400);
+            return (string)value;
+        }
         internal bool Flag(string key)
         {
             object value;
@@ -419,7 +427,8 @@ namespace CtrlDesk
                     if (request.Method == "PUT" && request.Path.StartsWith("/v1/tasks/",StringComparison.Ordinal))
                         data.SetTask(request.Path.Substring(10),request.Flag("done"),request.Field("stamp"));
                     else if (request.Method == "POST" && request.Path == "/v1/entries")
-                        data.Capture(request.Field("id"),request.Field("day"),request.Field("title"),request.Field("start"),request.Field("kind"));
+                        data.Capture(request.Field("id"),request.Field("day"),request.Field("title"),request.Field("start"),request.Field("kind"),
+                            request.OptionalField("zone"));
                     else if (request.Path == "/v1/handoffs" && request.Method == "GET")
                         return new { items = Parcels(peer.Id,true).Select(p => new { id=p.Id, text=p.Text,
                             createdUtc=new DateTime(p.Utc,DateTimeKind.Utc).ToString("o",CultureInfo.InvariantCulture) }).ToArray() };

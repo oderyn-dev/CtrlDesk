@@ -89,6 +89,20 @@ namespace CtrlDesk
             return new { version = 1, from = first, to = last, zone = ZoneName(planner.DisplayZone), events = events, tasks = tasks };
         }
 
+        // A device sends the wall-clock time it showed the person; store it as the same instant on the PC's clock.
+        internal static void FromDeviceClock(string zone, TimeZoneInfo pc, ref string day, ref string start)
+        {
+            var source = zone.Length > 64 ? null : NodaTime.DateTimeZoneProviders.Tzdb.GetZoneOrNull(zone);
+            if (source == null) throw new DeviceSyncError(400);
+            var date = Date(day);
+            var clock = DateTime.ParseExact(start, "HH:mm", CultureInfo.InvariantCulture);
+            var local = new NodaTime.LocalDateTime(date.Year, date.Month, date.Day, clock.Hour, clock.Minute);
+            var utc = source.AtLeniently(local).ToInstant().ToDateTimeUtc();
+            var moved = TimeZoneInfo.ConvertTimeFromUtc(utc, pc);
+            day = moved.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            start = moved.ToString("HH:mm", CultureInfo.InvariantCulture);
+        }
+
         // Event times are wall-clock times in the PC's display zone. The IANA name lets a device in another
         // zone say so; "" when the Windows zone has no IANA equivalent.
         internal static string ZoneName(TimeZoneInfo zone)
@@ -108,7 +122,7 @@ namespace CtrlDesk
             planner.SetDone(item.Id, done);
         }
 
-        internal void Capture(string id, string day, string title, string start, string kind)
+        internal void Capture(string id, string day, string title, string start, string kind, string zone = null)
         {
             Guid uuid;
             if (!Guid.TryParseExact(id,"D",out uuid) || uuid == Guid.Empty || !String.Equals(uuid.ToString("D"),id,StringComparison.OrdinalIgnoreCase))
@@ -120,7 +134,9 @@ namespace CtrlDesk
             if (start != "" && !DateTime.TryParseExact(start,"HH:mm",CultureInfo.InvariantCulture,DateTimeStyles.None,out clock))
                 throw new DeviceSyncError(400);
             title = title.Trim();
-            var fingerprint = Opaque("request", String.Join("\n",kind,day,start,title));
+            // A zone-less request keeps the original fingerprint so retries from older devices still match.
+            var fingerprint = Opaque("request", String.Join("\n",kind,day,start,title) + (String.IsNullOrEmpty(zone) ? "" : "\n" + zone));
+            if (!String.IsNullOrEmpty(zone) && start != "") FromDeviceClock(zone, planner.DisplayZone, ref day, ref start);
             planner.CaptureDeviceEntry(uuid.ToString("N"), fingerprint, day, title, start, kind == "task");
         }
     }

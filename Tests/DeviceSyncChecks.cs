@@ -410,6 +410,9 @@ internal static class DeviceSyncChecks
         Check((string)agenda.Json["zone"]==DeviceSyncData.ZoneName(TimeZoneInfo.Local) &&
             DeviceSyncData.ZoneName(TimeZoneInfo.FindSystemTimeZoneById("Korea Standard Time"))=="Asia/Seoul" &&
             DeviceSyncData.ZoneName(TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time"))=="Asia/Bangkok","agenda names the PC zone");
+        string movedDay="2026-12-03", movedStart="23:30";
+        DeviceSyncData.FromDeviceClock("Asia/Ho_Chi_Minh",TimeZoneInfo.FindSystemTimeZoneById("Korea Standard Time"),ref movedDay,ref movedStart);
+        Check(movedDay=="2026-12-04" && movedStart=="01:30","a Bac Ninh 23:30 entry lands at 01:30 next day on a Seoul PC");
         Check((string)meeting["kind"]=="meeting" && (string)meeting["day"]=="2026-12-02" && (string)meeting["endDay"]==day && (string)meeting["end"]=="10:00","carry-in meeting");
         var taskUrl="/v1/tasks/"+(string)task["id"]; var stamp=(string)task["stamp"];
         Ui(delegate { planner.RenameTask("synthetic-task","새 도면 검토"); });

@@ -7,9 +7,11 @@ import org.json.JSONObject;
 import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -99,7 +101,36 @@ final class Agenda {
         }
         if (pc.equals(local.getRules().getOffset(now))) return "";
         String offset = pc.getId().equals("Z") ? "UTC" : "UTC" + pc.getId();
-        return "시각은 PC 기준 (" + offset + ")";
+        return "이 기기 시간대로 바꿔 표시 (PC " + offset + ")";
+    }
+
+    /** The PC's zone when it named a valid one, else null and times are shown as sent. */
+    static ZoneId pcZone(String name) {
+        if (name == null || name.isEmpty()) return null;
+        try {
+            return ZoneId.of(name);
+        } catch (DateTimeException e) {
+            return null;
+        }
+    }
+
+    /** Re-expresses a timed event sent on the PC's clock on this device's clock. */
+    static Entry toLocal(Entry e, ZoneId pc, ZoneId local) {
+        if (pc == null || e.time.isEmpty()) return e;
+        LocalDateTime start = LocalDateTime.of(e.day, LocalTime.parse(e.time));
+        ZonedDateTime from = start.atZone(pc).withZoneSameInstant(local);
+        LocalDate last = e.last.plusDays(from.toLocalDate().toEpochDay() - e.day.toEpochDay());
+        String end = "";
+        if (!e.end.isEmpty()) {
+            // endDay is the last day the event covers, so an end at 00:00 belongs to the following midnight.
+            LocalDateTime finish = LocalDateTime.of(e.last, LocalTime.parse(e.end));
+            if (!finish.isAfter(start)) finish = finish.plusDays(1);
+            ZonedDateTime to = finish.atZone(pc).withZoneSameInstant(local);
+            end = to.toLocalTime().format(CLOCK);
+            last = to.toLocalTime().equals(LocalTime.MIDNIGHT) ? to.toLocalDate().minusDays(1) : to.toLocalDate();
+            if (last.isBefore(from.toLocalDate())) last = from.toLocalDate();
+        }
+        return new Entry(e.id, e.title, from.toLocalDate(), last, from.toLocalTime().format(CLOCK), end, e.kind, e.pending);
     }
 
     List<Entry> on(LocalDate day) {
@@ -120,12 +151,17 @@ final class Agenda {
     }
 
     static Agenda read(JSONObject data, LocalDate from, LocalDate to) throws JSONException {
+        return read(data, from, to, ZoneId.systemDefault());
+    }
+
+    static Agenda read(JSONObject data, LocalDate from, LocalDate to, ZoneId local) throws JSONException {
         if (data.getInt("version") != 1
                 || !from.toString().equals(data.getString("from"))
                 || !to.toString().equals(data.getString("to")))
             throw new JSONException("Unexpected calendar range");
         Agenda result = new Agenda();
         result.zone = optional(data, "zone");
+        ZoneId pc = pcZone(result.zone);
         JSONArray rows = data.getJSONArray("events");
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < rows.length(); i++) {
@@ -138,15 +174,18 @@ final class Agenda {
             if (endDay.isBefore(day)) throw new JSONException("Invalid end");
             String start = r.getBoolean("allDay") ? "" : clock(optional(r, "start"));
             result.events.add(
-                    new Entry(
-                            id,
-                            title(r, "제목 없는 일정"),
-                            day,
-                            endDay,
-                            start,
-                            clock(optional(r, "end")),
-                            optional(r, "kind"),
-                            false));
+                    toLocal(
+                            new Entry(
+                                    id,
+                                    title(r, "제목 없는 일정"),
+                                    day,
+                                    endDay,
+                                    start,
+                                    clock(optional(r, "end")),
+                                    optional(r, "kind"),
+                                    false),
+                            pc,
+                            local));
         }
         JSONArray tasks = data.getJSONArray("tasks");
         seen.clear();

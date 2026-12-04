@@ -140,6 +140,44 @@ struct DeskEvent: Codable, Identifiable, Equatable {
         return day <= date && date <= last
     }
     var clock: String { allDay ? "종일" : (start ?? "") }
+
+    /// The same event on this device's clock. The PC sends wall-clock times in its own zone, so a phone
+    /// in another zone would otherwise show a Seoul 09:30 meeting as 09:30 local time.
+    func shifted(from pc: TimeZone, to local: TimeZone) -> DeskEvent {
+        guard !allDay, let first = start, Days.validTime(first), pc.identifier != local.identifier,
+              let begin = DeskEvent.instant(day, first, pc) else { return self }
+        let last = (endDay?.isEmpty == false ? endDay : nil) ?? day
+        let (newDay, newStart) = DeskEvent.wall(begin, local)
+        var newLast = newDay, newEnd = end
+        if let finishText = end, Days.validTime(finishText), var finish = DeskEvent.instant(last, finishText, pc) {
+            // endDay is the last day the event covers, so an end at 00:00 belongs to the following midnight.
+            if finish <= begin { finish = finish.addingTimeInterval(86_400) }
+            let (endDate, endClock) = DeskEvent.wall(finish, local)
+            newEnd = endClock
+            newLast = endClock == "00:00" ? Days.key(Days.date(endDate)!.addingTimeInterval(-43_200)) : endDate
+            if newLast < newDay { newLast = newDay }
+        } else if last != day, let shiftedLast = Days.date(last) {
+            let offset = Days.date(newDay)!.timeIntervalSince(Days.date(day)!)
+            newLast = Days.key(shiftedLast.addingTimeInterval(offset))
+        }
+        return DeskEvent(id: id, title: title, day: newDay, endDay: newLast == newDay ? nil : newLast,
+                         start: newStart, end: newEnd, allDay: false, kind: kind)
+    }
+
+    private static func instant(_ day: String, _ clock: String, _ zone: TimeZone) -> Date? {
+        let parts = (day + "-" + clock.replacingOccurrences(of: ":", with: "-")).split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 5 else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: parts[3], minute: parts[4]))
+    }
+
+    private static func wall(_ date: Date, _ zone: TimeZone) -> (String, String) {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        return (String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!), String(format: "%02d:%02d", c.hour!, c.minute!))
+    }
 }
 
 struct DeskTask: Codable, Identifiable, Equatable {
@@ -155,21 +193,23 @@ struct Agenda: Codable, Equatable {
     var tasks: [DeskTask]
     /// IANA zone of the PC's wall clock for event times; absent from PCs before 1.8.21.
     var zone: String? = nil
-    /// A notice when the PC's clock is offset from this device's, since times are shown as the PC sent them.
+    /// A notice when the PC's clock is offset from this device's; event times are then shown converted to this device.
     static func zoneNotice(_ pcZone: String?, local: TimeZone = .current, at now: Date = Date()) -> String? {
         guard let name = pcZone, !name.isEmpty, let pc = TimeZone(identifier: name) else { return nil }
         let seconds = pc.secondsFromGMT(for: now)
         guard seconds != local.secondsFromGMT(for: now) else { return nil }
         let sign = seconds < 0 ? "-" : "+", minutes = abs(seconds) / 60
-        return "시각은 PC 기준 (UTC" + sign + String(format: "%02d:%02d", minutes / 60, minutes % 60) + ")"
+        return "이 기기 시간대로 바꿔 표시 (PC UTC" + sign + String(format: "%02d:%02d", minutes / 60, minutes % 60) + ")"
     }
     func validate(from first: String, to last: String) throws {
         guard version == 1, from == first, to == last,
               events.allSatisfy({ !$0.id.isEmpty && Days.date($0.day) != nil }),
               tasks.allSatisfy({ !$0.id.isEmpty && !$0.stamp.isEmpty }) else { throw DeskError.format }
     }
-    func events(on day: String) -> [DeskEvent] {
-        events.filter { $0.occurs(day) }.sorted {
+    func events(on day: String, local: TimeZone = .current) -> [DeskEvent] {
+        let pc = zone.flatMap { $0.isEmpty ? nil : TimeZone(identifier: $0) }
+        let shown = pc.map { pc in events.map { $0.shifted(from: pc, to: local) } } ?? events
+        return shown.filter { $0.occurs(day) }.sorted {
             if $0.allDay != $1.allDay { return $0.allDay }
             if $0.start != $1.start { return ($0.start ?? "") < ($1.start ?? "") }
             return ($0.title,$0.id) < ($1.title,$1.id)
@@ -179,6 +219,9 @@ struct Agenda: Codable, Equatable {
 struct EntryDraft: Codable, Equatable {
     var id = UUID().uuidString.lowercased()
     var day, title, start, kind: String
+    /// IANA zone `day`/`start` were typed in, so the PC stores the same instant. Optional so drafts queued
+    /// by older builds still decode; those are sent without a zone and kept as the PC's wall clock.
+    var zone: String? = TimeZone.current.identifier
 }
 struct TaskChange: Codable, Equatable {
     let id, title, stamp: String

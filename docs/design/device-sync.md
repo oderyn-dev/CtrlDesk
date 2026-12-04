@@ -36,9 +36,9 @@ CtrlDesk에 적용한 부분은 **한 번 등록한 기기로 작업 중인 텍�
 | --- | --- |
 | `GET /v1/device` | 기존 bearer로 인증한 기기는 `{version:1}`을 받는다. 토큰이 없거나 해제된 기기는 401이다. |
 | `POST /v1/pair` | `{code,name}`으로 등록하고 `{token}`을 받는다. 사용하거나 만료된 코드는 403이다. |
-| `GET /v1/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD` | 양끝 포함 최대 62일이다. `{version:1,from,to,zone,events,tasks}`를 반환한다. 일정의 `start`·`end`는 PC 표시 시간대의 벽시계 시각이고, `zone`은 그 시간대의 IANA 이름이다(1.8.21부터, 대응 이름이 없으면 빈 문자열). 기기는 자기 시간대와 현재 오프셋이 다르면 "시각은 PC 기준"을 표시한다. v1에서 필드 추가는 호환 변경이며 기존 필드의 의미를 바꿀 때만 v2를 만든다. 일정에는 조회 시작일 이전에 시작해 기간 안으로 이어지는 항목도 들어간다. 할 일은 기한이 없는 항목과 완료한 항목을 포함한 전체 업무 목록이다. |
+| `GET /v1/agenda?from=YYYY-MM-DD&to=YYYY-MM-DD` | 양끝 포함 최대 62일이다. `{version:1,from,to,zone,events,tasks}`를 반환한다. 일정의 `start`·`end`는 PC 표시 시간대의 벽시계 시각이고, `zone`은 그 시간대의 IANA 이름이다(1.8.21부터, 대응 이름이 없으면 빈 문자열). 기기는 `zone`이 있으면 시각을 자기 시간대로 바꿔 보여 주고, 현재 오프셋이 다르면 "이 기기 시간대로 바꿔 표시 (PC UTC+09:00)"를 함께 표시한다. 세 플랫폼이 같이 따르는 예시 응답은 [device-sync-agenda.example.json](device-sync-agenda.example.json)이다. v1에서 필드 추가는 호환 변경이며 기존 필드의 의미를 바꿀 때만 v2를 만든다. 일정에는 조회 시작일 이전에 시작해 기간 안으로 이어지는 항목도 들어간다. 할 일은 기한이 없는 항목과 완료한 항목을 포함한 전체 업무 목록이다. |
 | `PUT /v1/tasks/{id}` | `{done,stamp}`로 완료 상태를 변경한다. 화면을 읽은 뒤 그 할 일이 바뀌면 409다. 이미 요청한 상태이면 재시도에도 200이다. |
-| `POST /v1/entries` | `{id,day,title,start,kind}`로 업무 일정이나 할 일을 추가한다. `id`는 표준 하이픈 UUID, `kind`는 `event` 또는 `task`다. 같은 UUID·내용의 재시도는 한 건으로 처리하고 다른 내용이면 409를 반환한다. 요청 기록과 일정은 PC에서 원자적으로 저장된다. |
+| `POST /v1/entries` | `{id,day,title,start,kind}`로 업무 일정이나 할 일을 추가한다. `id`는 표준 하이픈 UUID, `kind`는 `event` 또는 `task`다. 선택 필드 `zone`(IANA 이름)을 보내면 PC는 `day`·`start`를 그 시간대의 시각으로 보고 PC 시간대의 같은 순간으로 바꿔 저장한다. 기기는 받은 일정 시각도 `zone`을 이용해 자기 시간대로 바꿔 보여 준다. 같은 UUID·내용의 재시도는 한 건으로 처리하고 다른 내용이면 409를 반환한다. 요청 기록과 일정은 PC에서 원자적으로 저장된다. |
 | `GET /v1/handoffs` | 인증한 기기 앞으로 보낸 `{items:[{id,text,createdUtc}]}`를 최신순으로 반환한다. 기기가 수신 사실을 알릴 때까지 다시 조회할 수 있다. |
 | `DELETE /v1/handoffs/{id}` | 이 기기가 Windows에서 받은 항목을 승인해 수신 목록에서 지운다. 이미 승인한 항목은 200이다. |
 | `POST /v1/handoffs` | `{id,text}`를 Windows 수신함으로 보낸다. 같은 기기가 24시간 이내에 같은 UUID와 본문으로 재시도하면 한 건만 수신한다. 내용이 다르면 409다. |

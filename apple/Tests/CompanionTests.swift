@@ -104,9 +104,27 @@ final class CompanionTests: XCTestCase {
         let older = #"{"version":1,"from":"2026-11-30","to":"2027-01-10","events":[],"tasks":[]}"#
         XCTAssertNil(try JSONDecoder().decode(Agenda.self, from: Data(older.utf8)).zone)
         let now = Date(timeIntervalSince1970: 1_796_346_000), bacNinh = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
-        XCTAssertEqual(Agenda.zoneNotice("Asia/Seoul", local: bacNinh, at: now), "시각은 PC 기준 (UTC+09:00)")
+        XCTAssertEqual(Agenda.zoneNotice("Asia/Seoul", local: bacNinh, at: now), "이 기기 시간대로 바꿔 표시 (PC UTC+09:00)")
         XCTAssertNil(Agenda.zoneNotice("Asia/Bangkok", local: bacNinh, at: now))
         XCTAssertNil(Agenda.zoneNotice(nil, local: bacNinh, at: now))
         XCTAssertNil(Agenda.zoneNotice("Not/AZone", local: bacNinh, at: now))
+    }
+
+    func testSeoulTimesAreShownOnTheBacNinhClock() throws {
+        let json = #"{"version":1,"from":"2026-11-30","to":"2027-01-10","zone":"Asia/Seoul","events":[{"id":"a","title":"아침 회의","day":"2026-12-04","start":"01:30","end":"02:30","allDay":false},{"id":"b","title":"야간 점검","day":"2026-12-04","start":"23:00","end":"00:00","allDay":false},{"id":"c","title":"휴무","day":"2026-12-04","allDay":true}],"tasks":[]}"#
+        let agenda = try JSONDecoder().decode(Agenda.self, from: Data(json.utf8))
+        let bacNinh = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
+        let early = agenda.events(on: "2026-12-03", local: bacNinh)
+        XCTAssertEqual(early.map(\.id), ["a"])
+        XCTAssertEqual(early.first?.start, "23:30")
+        XCTAssertEqual(early.first?.end, "00:30")
+        XCTAssertEqual(early.first?.endDay, "2026-12-04")
+        let night = agenda.events(on: "2026-12-04", local: bacNinh).first { $0.id == "b" }
+        XCTAssertEqual(night?.start, "21:00")
+        XCTAssertEqual(night?.end, "22:00")
+        XCTAssertNil(night?.endDay)
+        XCTAssertEqual(agenda.events(on: "2026-12-04", local: bacNinh).first?.id, "c")
+        XCTAssertEqual(agenda.events(on: "2026-12-04", local: TimeZone(identifier: "Asia/Seoul")!).first { $0.id == "a" }?.start, "01:30")
+        XCTAssertEqual(try JSONDecoder().decode(EntryDraft.self, from: Data(#"{"id":"x","day":"2026-12-04","title":"t","start":"","kind":"task"}"#.utf8)).zone, nil)
     }
 }
