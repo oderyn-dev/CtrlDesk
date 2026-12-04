@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'), [switch] $Distribution)
+param([string] $OutputDirectory, [switch] $Distribution)
+
+# Some Windows PowerShell 5.1 builds leave $PSScriptRoot empty inside param() defaults, so resolve it here.
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'dist' }
 
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
