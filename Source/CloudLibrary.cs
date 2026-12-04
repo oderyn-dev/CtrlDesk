@@ -270,12 +270,8 @@ namespace WorkCalendar
 
         private void Save(CloudCredentials credentials)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
             var bytes = ProtectedData.Protect(Encoding.UTF8.GetBytes(CloudJson.Write(credentials)), null, DataProtectionScope.CurrentUser);
-            var pending = path + ".new";
-            File.WriteAllBytes(pending, bytes);
-            if (File.Exists(path)) File.Replace(pending, path, null);
-            else File.Move(pending, path);
+            LocalFile.WriteBytes(path, bytes);
             Google.Credentials = credentials;
         }
 

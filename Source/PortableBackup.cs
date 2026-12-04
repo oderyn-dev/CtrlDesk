@@ -123,8 +123,7 @@ namespace WorkCalendar
                         WriteText(zip, "manifest.json", CloudJson.Write(catalog));
                     }
                     var preview = Inspect(pending);
-                    if (File.Exists(final)) File.Replace(pending, final, null);
-                    else File.Move(pending, final);
+                    LocalFile.Commit(pending, final);
                     return new PortableBackup(final, preview.Planner, preview.Catalog, preview.fingerprint);
                 }
                 finally { if (File.Exists(pending)) File.Delete(pending); }

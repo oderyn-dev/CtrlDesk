@@ -103,16 +103,8 @@ namespace WorkCalendar
         private void Save(Dictionary<string, SubscriptionChoice> next, HashSet<string> exceptions)
         {
             var text = CloudJson.Write(new SubscriptionOptions { Calendars = next, Excluded = exceptions.OrderBy(x => x, StringComparer.Ordinal).ToArray() });
-            Directory.CreateDirectory(Path.GetDirectoryName(path));
-            var pending = path + "." + Guid.NewGuid().ToString("N") + ".new";
-            try
-            {
-                File.WriteAllText(pending, text, new UTF8Encoding(false));
-                if (File.Exists(path)) File.Replace(pending, path, null);
-                else File.Move(pending, path);
-                choices = next; excluded = exceptions; LoadProblem = null;
-            }
-            finally { if (File.Exists(pending)) File.Delete(pending); }
+            LocalFile.WriteText(path, text);
+            choices = next; excluded = exceptions; LoadProblem = null;
         }
 
         internal static bool SharesDetails(CalendarEntry entry)

@@ -167,16 +167,8 @@ namespace WorkCalendar
             byte[] encrypted;
             try { encrypted = ProtectedData.Protect(bytes,Entropy,DataProtectionScope.CurrentUser); }
             finally { Array.Clear(bytes,0,bytes.Length); }
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-            var staged = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                using (var output = new FileStream(staged,FileMode.CreateNew,FileAccess.Write,FileShare.None))
-                { output.Write(encrypted,0,encrypted.Length); output.Flush(true); }
-                if (File.Exists(path)) File.Replace(staged,path,null); else File.Move(staged,path);
-                config = next;
-            }
-            finally { if (File.Exists(staged)) File.Delete(staged); }
+            LocalFile.WriteBytes(path,encrypted);
+            config = next;
         }
 
         // Keep expired text off disk while CtrlDesk runs and recover the selected address after a Wi-Fi reconnect.

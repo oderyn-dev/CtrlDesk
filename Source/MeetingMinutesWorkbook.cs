@@ -79,9 +79,9 @@ namespace WorkCalendar
                         if (name.GetAttribute("name") == "_xlnm.Print_Area") name.InnerText = "'회의록'!$B$2:$C$" + (row - 1);
                     Save(book, workbook);
                 }
-                if (File.Exists(path)) File.Replace(pending, path, null); else File.Move(pending, path);
+                LocalFile.Commit(pending, path);
             }
-            finally { if (File.Exists(pending)) File.Delete(pending); }
+            finally { LocalFile.Discard(pending); }
         }
 
         private static XmlDocument Load(PackagePart part)

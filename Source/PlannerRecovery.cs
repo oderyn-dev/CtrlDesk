@@ -104,21 +104,8 @@ namespace WorkCalendar
 
         private static void ReplaceBytes(string name, byte[] data, bool exists, string preserve)
         {
-            var stage = name + "." + Guid.NewGuid().ToString("N") + ".pending";
-            try
-            {
-                using (var file = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    file.Write(data, 0, data.Length);
-                    file.Flush(true);
-                }
-                if (exists) File.Replace(stage, name, preserve);
-                else File.Move(stage, name);
-            }
-            finally
-            {
-                try { File.Delete(stage); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-            }
+            if (exists != File.Exists(name)) throw new IOException("일정 파일이 저장 중에 바뀌었습니다. 다시 시도하세요.");
+            LocalFile.WriteBytes(name, data, preserve);
         }
 
         private void WritePlanner(PlannerDocument next)
