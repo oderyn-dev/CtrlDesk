@@ -1,3 +1,9 @@
 /dist/
 /obj/
 /이력/
+
+# Release binaries live on GitHub Releases, not in git.
+/CtrlDesk-Setup.exe
+/CtrlDesk-Android.apk
+*.apk
+*.aab
