@@ -7,7 +7,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class PlannerEditor
     {

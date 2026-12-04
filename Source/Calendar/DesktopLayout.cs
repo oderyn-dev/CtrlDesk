@@ -1,7 +1,7 @@
 using System;
 using System.Windows;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class DesktopLayout
     {

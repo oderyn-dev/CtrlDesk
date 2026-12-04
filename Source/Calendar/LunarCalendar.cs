@@ -1,7 +1,7 @@
 using System;
 using System.Globalization;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // Korean lunar dates and the 24 solar terms for each calendar cell, so the old lunar desktop calendar is no longer needed.
     internal static class LunarCalendar

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // Persist only an opaque occurrence key and its acknowledgement times, never display text.
     public sealed class ReminderReceipt

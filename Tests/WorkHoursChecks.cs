@@ -10,7 +10,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 using Forms = System.Windows.Forms;
 
 internal static class WorkHoursChecks

@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal enum CableRoute { B1, B2, Wall, OpenTray }
     internal enum LoadInput { Amps, DcPower, SinglePhasePower, ThreePhasePower }

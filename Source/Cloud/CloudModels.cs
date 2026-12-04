@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Net;
 using System.Text.RegularExpressions;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class CalendarEntry
     {

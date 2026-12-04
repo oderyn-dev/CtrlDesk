@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal enum SearchSource { All, Calendar, ToDo, Archive }
 

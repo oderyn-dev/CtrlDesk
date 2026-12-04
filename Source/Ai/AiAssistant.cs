@@ -7,7 +7,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // Keep the IDs of saved search services stable across upgrades.
     internal enum QueryMode { Google = 0, Claude = 1, GPT = 3, Gemini = 4, WorkSearch = 5 }

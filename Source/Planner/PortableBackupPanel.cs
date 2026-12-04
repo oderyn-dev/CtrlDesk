@@ -7,7 +7,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using Microsoft.Win32;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class PortableBackupPanel : StackPanel
     {

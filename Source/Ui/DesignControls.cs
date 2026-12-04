@@ -8,7 +8,7 @@ using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Media;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class DesignUi
     {

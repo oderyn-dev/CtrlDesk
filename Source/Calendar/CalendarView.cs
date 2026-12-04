@@ -15,7 +15,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed partial class CalendarView : Border
     {

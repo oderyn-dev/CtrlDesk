@@ -5,7 +5,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class MachinePanel : StackPanel
     {

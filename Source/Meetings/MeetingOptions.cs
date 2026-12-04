@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // The date under the pointer is the first Bac Ninh date shown in the picker.
     // Store choices as instants so changing Windows time zone cannot move a copied meeting.

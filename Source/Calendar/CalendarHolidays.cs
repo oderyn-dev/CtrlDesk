@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // KASI annual almanacs; the 2026 MPM amendment; Vietnam government holiday notices.
     // VN uses its published five-day-week schedule for Tet and compensatory holidays.

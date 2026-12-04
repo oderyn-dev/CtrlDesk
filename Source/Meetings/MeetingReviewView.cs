@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed partial class ProjectDesk
     {

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal enum CircuitTarget { Amps, Power, Volts }
     internal enum CircuitUnit { W, KW, VA, KVA }

@@ -16,7 +16,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using System.Xml;
 using Forms = System.Windows.Forms;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class AppointmentZoneChecks
 {

@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class DesktopSurface : IDisposable
     {

@@ -4,7 +4,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class FieldTools : StackPanel
     {

@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     public enum DashboardPosition { TopRight, BottomRight, TopLeft, BottomLeft }
 

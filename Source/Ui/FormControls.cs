@@ -4,7 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Markup;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class FormControls
     {

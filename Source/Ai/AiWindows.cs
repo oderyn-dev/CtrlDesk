@@ -5,7 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class QueryBar : DockPanel
     {

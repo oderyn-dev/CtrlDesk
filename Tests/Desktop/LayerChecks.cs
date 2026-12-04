@@ -11,7 +11,7 @@ using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 using MediaColor = System.Windows.Media.Color;
 using PixelColor = System.Drawing.Color;
 

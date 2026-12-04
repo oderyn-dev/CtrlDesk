@@ -7,7 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using Microsoft.Win32;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class AccountWindow : Window, IDisposable
     {

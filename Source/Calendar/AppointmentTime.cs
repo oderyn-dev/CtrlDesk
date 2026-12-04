@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Globalization;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class AppointmentTime
     {

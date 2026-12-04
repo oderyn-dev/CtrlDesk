@@ -2,7 +2,7 @@ using System;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class NativeMethods
     {

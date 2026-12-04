@@ -14,7 +14,7 @@ using System.Web;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class DeviceSyncChecks
 {

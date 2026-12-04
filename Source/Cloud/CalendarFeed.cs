@@ -13,7 +13,7 @@ using Ical.Net.CalendarComponents;
 using Ical.Net.DataTypes;
 using Ical.Net.Evaluation;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class CalendarLibraries
     {

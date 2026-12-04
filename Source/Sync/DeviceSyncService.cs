@@ -12,7 +12,7 @@ using System.Text;
 using System.Threading;
 using System.Windows.Threading;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class DevicePeer
     {

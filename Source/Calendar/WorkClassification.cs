@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     public enum WorkCategory { Automatic, Schedule, Meeting, Task, NextWeekTask, Note }
     [TypeConverter(typeof(DesignActivityConverter))]

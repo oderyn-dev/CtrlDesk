@@ -12,7 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class DeletedItemsChecks
 {

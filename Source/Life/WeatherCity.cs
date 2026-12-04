@@ -6,7 +6,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Text;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class WeatherCity
     {

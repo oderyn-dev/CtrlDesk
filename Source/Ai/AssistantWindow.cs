@@ -16,7 +16,7 @@ using System.Windows.Shapes;
 using System.Windows.Shell;
 using System.Windows.Threading;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class AiAnswerWindow : Window
     {

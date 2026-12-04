@@ -10,7 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // The portable executable and Setup use the same per-user location, shortcuts and Apps entry.
     internal static class Installation

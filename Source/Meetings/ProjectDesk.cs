@@ -13,7 +13,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // The desktop surface stays with Explorer. This window accepts normal keyboard/IME input
     // for longer records, and always returns to the date from which it was opened.

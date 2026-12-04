@@ -7,7 +7,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class MeetingMinutesWorkbook
     {

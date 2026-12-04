@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     [Flags]
     internal enum AssistantScope { None = 0, ThisWeek = 1, NextWeek = 2, OpenTasks = 4 }

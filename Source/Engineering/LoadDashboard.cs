@@ -9,7 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     public sealed class FeederPreset
     {

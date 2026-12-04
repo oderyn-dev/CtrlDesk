@@ -12,7 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class DesktopOAuth
     {

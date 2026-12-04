@@ -19,7 +19,7 @@ using Forms = System.Windows.Forms;
 #endif
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class Program
     {

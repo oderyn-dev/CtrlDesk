@@ -5,7 +5,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     public enum SubscriptionView { Unsorted, Work, Life }
     public enum CalendarAttachment { None, Busy, Details }

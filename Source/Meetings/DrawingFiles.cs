@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class DrawingDifferentException : IOException
     {

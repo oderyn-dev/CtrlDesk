@@ -8,7 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class DeviceSyncPanel : StackPanel
     {

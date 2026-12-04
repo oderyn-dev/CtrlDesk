@@ -5,7 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class LoadChart : Grid
     {

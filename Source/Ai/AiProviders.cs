@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class AiProviders
     {

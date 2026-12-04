@@ -10,7 +10,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using Microsoft.Win32;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class DrawingRelinkWindow : Window
     {

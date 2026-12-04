@@ -5,7 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed partial class CalendarView
     {

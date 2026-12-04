@@ -10,7 +10,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed partial class DeviceSyncService
     {

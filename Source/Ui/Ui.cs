@@ -6,7 +6,7 @@ using System.Windows.Data;
 using System.Windows.Interop;
 using System.Windows.Media;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class Ui
     {

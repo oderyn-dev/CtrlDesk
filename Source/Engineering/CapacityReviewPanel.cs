@@ -8,7 +8,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // One page for a capacity review: paste the load list, read the whole chain (load → breaker → cable → drop),
     // then type the local team's figures to see only what differs.

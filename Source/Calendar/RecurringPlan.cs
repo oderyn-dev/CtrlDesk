@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // Repeating appointments are stored once and expanded into dated entries for the dates requested by each view.
     // An occurrence id is "<series id>@yyyyMMdd"; the editor uses the date to apply the chosen scope.

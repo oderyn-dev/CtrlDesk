@@ -5,7 +5,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class RepeatScopeChecks
 {

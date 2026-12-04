@@ -10,7 +10,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class CalendarDragChecks
 {

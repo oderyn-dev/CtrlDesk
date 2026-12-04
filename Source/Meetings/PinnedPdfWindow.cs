@@ -15,7 +15,7 @@ using Windows.Foundation;
 using Windows.Storage;
 using Windows.Storage.Streams;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class PinnedPdfWindow : Window
     {

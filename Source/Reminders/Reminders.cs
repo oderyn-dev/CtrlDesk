@@ -6,7 +6,7 @@ using System.Linq;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     public sealed class ReminderSettings
     {

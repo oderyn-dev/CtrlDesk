@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     public sealed class WorkPattern
     {

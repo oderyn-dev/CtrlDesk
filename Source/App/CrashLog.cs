@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // Last line of defence for exceptions nobody caught, most often from an async void handler.
     // UI-thread failures are logged and reported, and the calendar keeps running.

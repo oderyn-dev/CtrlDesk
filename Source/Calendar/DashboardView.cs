@@ -12,7 +12,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class DashboardView : Grid, IDisposable
     {

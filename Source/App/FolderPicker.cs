@@ -1,7 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal static class FolderPicker
     {

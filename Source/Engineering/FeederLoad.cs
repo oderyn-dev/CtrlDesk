@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal enum PowerBasis { InputKw, InputKva, OutputKw }
     internal enum Circuit { Dc, SinglePhase, ThreePhase }

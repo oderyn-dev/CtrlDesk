@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     // Finds newer builds without a release server: Build.ps1 stamps the git clone, branch and commit it built from,
     // so the app can ask that same clone whether the branch has moved on, then let Update.ps1 pull, build and reinstall.

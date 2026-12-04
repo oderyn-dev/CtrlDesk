@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed partial class PlannerStore
     {

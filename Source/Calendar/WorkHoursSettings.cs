@@ -6,7 +6,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 
-namespace WorkCalendar
+namespace CtrlDesk
 {
     internal sealed class WorkHoursSettings : StackPanel
     {
