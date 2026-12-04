@@ -154,6 +154,7 @@ namespace WorkCalendar
             Forms.Application.EnableVisualStyles();
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var dispatcher = app.Dispatcher;
+            CrashLog.Install(app, DataDirectory);
             var planner = new PlannerStore(Path.Combine(DataDirectory, "planner.json"));
             var preferences = new DesktopPreferences(Path.Combine(DataDirectory, "layout.json"));
             var editor = new PlannerEditor(planner, preferences);
@@ -285,6 +286,7 @@ namespace WorkCalendar
                     preferences.Changed -= reminders.SourceChanged;
                     updateTimer.Stop();
                     tray.Visible = false;
+                    CrashLog.Uninstall(app);
                 }
             }
         }

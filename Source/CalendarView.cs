@@ -1160,18 +1160,25 @@ namespace WorkCalendar
             var link = archive.LinkImports;
             importsInProgress++;
             RenderSelection();
-            var imported = await archive.ImportAsync(day, paths, byWeek, link).ConfigureAwait(false);
-            if (Dispatcher.HasShutdownStarted) return;
-            await Dispatcher.InvokeAsync(delegate
+            FolderImportResult imported;
+            try { imported = await archive.ImportAsync(day, paths, byWeek, link); }
+            catch (Exception error)
             {
+                // ImportAsync already reports ordinary file errors per item; anything else must not end the app.
+                CrashLog.Write("import", error);
+                if (Dispatcher.HasShutdownStarted) return;
                 importsInProgress--;
-                var names = imported.Paths.Select(Path.GetFileName).ToArray();
-                var summary = imported.Added + "건 보관" + (imported.Errors.Count > 0 ? " · 실패 " + imported.Errors.Count + "건" : "");
-                var detail = String.Join("\n",new[] { byWeek ? archive.WeekPath(day) : archive.DayPath(day) }.Concat(names).Concat(imported.Errors));
-                var caption = names.Length > 0 ? names[0] + (names.Length > 1 ? " 외 " + (names.Length-1) + "건" : "") : imported.Errors.FirstOrDefault();
-                RecordReceipt(day,byWeek,summary,caption,detail);
-                ShowFolderFeedback(day, summary, detail);
-            });
+                ShowFolderFeedback(day, "자료를 보관하지 못했어요.", error.Message);
+                return;
+            }
+            if (Dispatcher.HasShutdownStarted) return;
+            importsInProgress--;
+            var names = imported.Paths.Select(Path.GetFileName).ToArray();
+            var summary = imported.Added + "건 보관" + (imported.Errors.Count > 0 ? " · 실패 " + imported.Errors.Count + "건" : "");
+            var detail = String.Join("\n",new[] { byWeek ? archive.WeekPath(day) : archive.DayPath(day) }.Concat(names).Concat(imported.Errors));
+            var caption = names.Length > 0 ? names[0] + (names.Length > 1 ? " 외 " + (names.Length-1) + "건" : "") : imported.Errors.FirstOrDefault();
+            RecordReceipt(day,byWeek,summary,caption,detail);
+            ShowFolderFeedback(day, summary, detail);
         }
 
         private sealed class ArchiveReceipt
