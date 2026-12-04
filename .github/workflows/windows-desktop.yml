@@ -53,32 +53,3 @@ jobs:
           }
           if ($failed.Count) { Write-Host "::error::Failed suites: $($failed -join ', ')"; exit 1 }
           Write-Host "All $($suites.Count) suites passed."
-
-  # TEMPORARY: runs the same failing suites on main to tell runner limits from regressions. Remove before merge.
-  main-baseline:
-    runs-on: windows-2022
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-      - name: Shortcut creation probe
-        shell: powershell
-        continue-on-error: true
-        run: |
-          $dir = Join-Path $env:RUNNER_TEMP 'lnk-probe'; New-Item -ItemType Directory -Force $dir | Out-Null
-          $target = Join-Path $dir 'target.txt'; Set-Content $target 'x'
-          $shell = New-Object -ComObject WScript.Shell
-          $link = $shell.CreateShortcut((Join-Path $dir 'probe.lnk')); $link.TargetPath = $target; $link.Save()
-          Get-ChildItem $dir
-      - name: Run the five suites on main
-        shell: powershell
-        run: |
-          $failed = @()
-          foreach ($suite in 'WorkspaceChecks','EquipmentChecks','PortableChecks','MeetingReviewChecks','DrawingRelinkChecks') {
-            Write-Host "::group::$suite"
-            try { & .\Tests\Run.ps1 -Suite $suite; if (!$?) { $failed += $suite } }
-            catch { Write-Host $_; Write-Host "exit code $LASTEXITCODE"; $failed += $suite }
-            Write-Host '::endgroup::'
-          }
-          Write-Host "main failed suites: $($failed -join ', ')"
