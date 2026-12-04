@@ -26,10 +26,10 @@ namespace CtrlDesk
         public bool ModelChosen { get; set; }
         // After the first confirmed send the person can skip the preview; each sent message still shows what went out.
         public bool SendWithoutPreview { get; set; }
-        internal const string DefaultModel = "claude-opus-5-5";
-        internal const string PreviousDefault = "claude-haiku-5-5";
-        internal static readonly string[] SuggestedModels = { "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5" };
-        public AiOptions() { ClaudeModel = DefaultModel; OpenAIModel = "gpt-6.2-sol"; GeminiModel = "gemini-4-neon"; }
+        internal const string DefaultModel = AiModels.ClaudeDefault;
+        internal const string PreviousDefault = AiModels.ClaudePreviousDefault;
+        internal static readonly string[] SuggestedModels = AiModels.ClaudeSuggested;
+        public AiOptions() { ClaudeModel = DefaultModel; OpenAIModel = AiModels.OpenAIDefault; GeminiModel = AiModels.GeminiDefault; }
         internal string Model(QueryMode mode)
         {
             switch(mode) { case QueryMode.Claude: return ClaudeModel; case QueryMode.GPT: return OpenAIModel;
@@ -190,18 +190,8 @@ namespace CtrlDesk
             return reply.Text;
         }
 
-        // Effort and server-side fallbacks only exist on the newer model families; older IDs would reject them.
-        internal static bool SupportsEffort(string model)
-        {
-            var m = (model ?? "").Trim();
-            return new[]{"claude-opus-5","claude-sonnet-5","claude-haiku-5","claude-fable-5","claude-mythos-5",
-                "claude-opus-4-6","claude-opus-4-7","claude-opus-4-8","claude-sonnet-4-6"}.Any(p => m.StartsWith(p, StringComparison.Ordinal));
-        }
-        internal static bool SupportsFallback(string model)
-        {
-            var m = (model ?? "").Trim();
-            return m == "claude-opus-5-5" || m == "claude-opus-5" || m == "claude-sonnet-5-5" || m == "claude-fable-5-1" || m == "claude-fable-5-2";
-        }
+        internal static bool SupportsEffort(string model) { return AiModels.SupportsEffort(model); }
+        internal static bool SupportsFallback(string model) { return AiModels.SupportsFallback(model); }
 
         internal string RequestBody(QueryMode mode, string system, System.Collections.Generic.IList<ChatTurn> turns, bool thorough)
         {
@@ -228,8 +218,8 @@ namespace CtrlDesk
                 if(claude)
                 {
                     request.Headers.Add("x-api-key", Options.ClaudeKey);
-                    request.Headers.Add("anthropic-version","2026-10-21");
-                    if(SupportsFallback(Options.ClaudeModel))request.Headers.Add("anthropic-beta","server-side-fallback-2026-07-01");
+                    request.Headers.Add("anthropic-version",AiModels.AnthropicVersion);
+                    if(SupportsFallback(Options.ClaudeModel))request.Headers.Add("anthropic-beta",AiModels.FallbackBeta);
                     if(!String.IsNullOrWhiteSpace(Options.Workspace))request.Headers.Add("anthropic-workspace-id",Options.Workspace);
                 }
                 else if(mode==QueryMode.GPT)request.Headers.Authorization=new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer",Options.OpenAIKey);
@@ -240,7 +230,12 @@ namespace CtrlDesk
                     var code = (int)response.StatusCode;
                     if(code == 401 || code == 403)throw new PlannerInputException("API 키, 워크스페이스 권한 및 모델 접근 권한을 확인하세요.");
                     if(code == 429)throw new PlannerInputException("사용 한도 또는 요청 빈도 제한에 도달했어요. 잠시 뒤 다시 시도하세요.");
-                    if(code == 400 || code == 402 || code == 404)throw new PlannerInputException("연결 설정의 모델 이름과 계정의 사용 가능 여부를 확인하세요. (HTTP " + code + ")");
+                    if(code == 400 || code == 402 || code == 404)
+                    {
+                        var detail = ErrorDetail(await response.Content.ReadAsStringAsync());
+                        throw new PlannerInputException((code == 400 ? "요청을 처리하지 못했어요." : "연결 설정의 모델 이름과 계정의 사용 가능 여부를 확인하세요.") +
+                            " (HTTP " + code + ")" + (detail == null ? "" : "\n" + detail));
+                    }
                     if(code == 529 || code >= 500)throw new PlannerInputException("AI 서비스가 잠시 혼잡해요. 잠시 뒤 다시 보내세요. (HTTP " + code + ")");
                     if(!response.IsSuccessStatusCode)throw new PlannerInputException("AI 서비스 응답 오류 (HTTP " + code + ")");
                     var jsonReply=await response.Content.ReadAsStringAsync();
@@ -256,6 +251,28 @@ namespace CtrlDesk
                 }
             }
         }
+        private sealed class ErrorBody { public ErrorInfo error { get; set; } }
+        private sealed class ErrorInfo { public string message { get; set; } }
+
+        // The provider's own explanation of a rejected request, e.g. an unknown model or an unsupported field.
+        // Anthropic, OpenAI and Gemini all answer {"error":{"message":...}}.
+        internal static string ErrorDetail(string json)
+        {
+            try
+            {
+                var body = CloudJson.Read<ErrorBody>(json);
+                var message = body == null || body.error == null ? null : body.error.message;
+                if (String.IsNullOrWhiteSpace(message)) return null;
+                message = message.Trim();
+                return message.Length > 300 ? message.Substring(0, 300) + "…" : message;
+            }
+            catch (Exception e)
+            {
+                if (!(e is ArgumentException || e is InvalidOperationException)) throw;
+                return null;
+            }
+        }
+
         public void Dispose()
         {
             if(settings != null)settings.Close();
