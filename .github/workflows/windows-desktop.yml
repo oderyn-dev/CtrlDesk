@@ -1,0 +1,55 @@
+name: Windows desktop
+on:
+  push:
+    paths: ['Source/**', 'Tests/**', 'Build.ps1', 'CalendarDependencies.ps1', 'app.manifest', '.github/workflows/windows-desktop.yml']
+  pull_request:
+    paths: ['Source/**', 'Tests/**', 'Build.ps1', 'CalendarDependencies.ps1', 'app.manifest', '.github/workflows/windows-desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: obj/ical-cache
+          key: nuget-${{ hashFiles('CalendarDependencies.ps1') }}
+      - name: Build CtrlDesk.exe
+        shell: powershell
+        run: .\Build.ps1 -Distribution
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CtrlDesk-exe
+          path: dist/CtrlDesk.exe
+          retention-days: 7
+
+  checks:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: obj/ical-cache
+          key: nuget-${{ hashFiles('CalendarDependencies.ps1') }}
+      # Each suite runs on its own so one failure still reports the others.
+      - name: Run check suites
+        shell: powershell
+        run: |
+          $suites = 'CircuitChecks','DesignChecks','WorkspaceChecks','EquipmentChecks','SettingsScreens','FieldLifeChecks',
+            'PortableChecks','MeetingReviewChecks','CalendarMinutesChecks','SubscriptionChecks','DeletedItemsChecks',
+            'ReminderFlowChecks','WorkHoursChecks','CalendarKeysChecks','CalendarDragChecks','AppointmentZoneChecks',
+            'PlannerRecoveryChecks','DrawingRelinkChecks','MeetingOptionsChecks','RepeatScopeChecks','DeviceSyncChecks'
+          $failed = @()
+          foreach ($suite in $suites) {
+            Write-Host "::group::$suite"
+            try { & .\Tests\Run.ps1 -Suite $suite; if (!$?) { $failed += $suite } }
+            catch { Write-Host $_; $failed += $suite }
+            Write-Host '::endgroup::'
+          }
+          if ($failed.Count) { Write-Host "::error::Failed suites: $($failed -join ', ')"; exit 1 }
+          Write-Host "All $($suites.Count) suites passed."
