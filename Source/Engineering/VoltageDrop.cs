@@ -17,9 +17,12 @@ namespace CtrlDesk
             IEnumerable<CableCandidate> options;
             switch (Cable)
             {
-                case DropCable.Hookup: options = CableSizing.HookupOptions(Derating); break;
-                case DropCable.Multicore: options = CableSizing.MulticoreOptions(Cores, Ambient, Derating); break;
-                default: options = CableSizing.MetricOptions(Route, Ambient, Derating); break;
+                case DropCable.Hookup: options = CableSizing.HookupOptions(Derating);
+                break;
+                case DropCable.Multicore: options = CableSizing.MulticoreOptions(Cores, Ambient, Derating);
+                break;
+                default: options = CableSizing.MetricOptions(Route, Ambient, Derating);
+                break;
             }
             return options.ToArray();
         }

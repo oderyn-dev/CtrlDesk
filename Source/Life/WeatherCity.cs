@@ -16,7 +16,9 @@ namespace CtrlDesk
         private static readonly string[] common={"1591449","1581130","1566083","1835848","1838524","1850147"};
         private WeatherCity(string[] parts)
         {
-            Id=parts[0];Country=parts[4]; Zone=parts[7];
+            Id=parts[0];
+            Country=parts[4];
+            Zone=parts[7];
             var aliases=parts[3].Split(new[]{','},StringSplitOptions.RemoveEmptyEntries);
             var korean=aliases.OrderBy(x=>x.Length).FirstOrDefault();
             if(Id=="1835848")korean="서울";
@@ -24,7 +26,8 @@ namespace CtrlDesk
             if(Id=="1566083")korean="호찌민";
             if(Id=="1850147")korean="도쿄";
             Name=String.IsNullOrEmpty(korean)?parts[1]:korean;
-            Latitude=Double.Parse(parts[5],CultureInfo.InvariantCulture);Longitude=Double.Parse(parts[6],CultureInfo.InvariantCulture);
+            Latitude=Double.Parse(parts[5],CultureInfo.InvariantCulture);
+            Longitude=Double.Parse(parts[6],CultureInfo.InvariantCulture);
             SearchText=Fold(String.Join(" ",new[]{Name,parts[1],parts[2],parts[3],Country}));
         }
         private static string Fold(string text)
@@ -56,12 +59,16 @@ namespace CtrlDesk
         {
             if(Double.IsNaN(latitude)||Double.IsNaN(longitude)||Math.Abs(latitude)>90||Math.Abs(longitude)>180)return null;
             var factor=Math.Cos(latitude*Math.PI/180);
-            double distance=Double.MaxValue;WeatherCity best=null;
+            double distance=Double.MaxValue;
+            WeatherCity best=null;
             foreach(var city in cities.Value)
             {
-                var dy=city.Latitude-latitude;if(Math.Abs(dy)>3)continue;
-                var dx=Math.Abs(city.Longitude-longitude);dx=Math.Min(dx,360-dx)*factor;
-                var d=dx*dx+dy*dy;if(d<distance) {distance=d;best=city;}
+                var dy=city.Latitude-latitude;
+                if(Math.Abs(dy)>3)continue;
+                var dx=Math.Abs(city.Longitude-longitude);
+                dx=Math.Min(dx,360-dx)*factor;
+                var d=dx*dx+dy*dy;
+                if(d<distance) {distance=d;best=city;}
             }
             return distance<=2.25?best:null;
         }

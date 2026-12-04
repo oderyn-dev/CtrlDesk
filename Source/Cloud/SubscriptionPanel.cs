@@ -29,7 +29,9 @@ namespace CtrlDesk
         {
             var next = String.Join("\n", cloud.Sources.Select(s => s.Key + "\t" + s.Name));
             if (next == catalog) return;
-            catalog = next; sources.Children.Clear(); message.Text = cloud.Policy.LoadProblem ?? "";
+            catalog = next;
+            sources.Children.Clear();
+            message.Text = cloud.Policy.LoadProblem ?? "";
             if (cloud.Sources.Length == 0)
                 sources.Children.Add(CalculatorUi.Paragraph("Google Calendar를 연결하거나 ICS 주소를 구독하면 여기에 표시됩니다.", 12, Ui.Dim));
             foreach (var source in cloud.Sources) AddSource(source);
@@ -40,7 +42,8 @@ namespace CtrlDesk
             bool duplicate = cloud.Sources.Count(s => s.Name == source.Name && s.Provider == source.Provider) > 1;
             string name = duplicate && source.AddressHint != null ? source.Name + " · " + source.AddressHint : source.Name;
             var caption = CalculatorUi.Paragraph(name + "  ·  " + source.Provider, 13, Ui.Ink);
-            caption.FontWeight = FontWeights.SemiBold; caption.Margin = new Thickness(0, 9, 0, 2);
+            caption.FontWeight = FontWeights.SemiBold;
+            caption.Margin = new Thickness(0, 9, 0, 2);
             sources.Children.Add(caption);
             var choice = cloud.Policy.Get(source.Key);
             var view = CalculatorUi.Choice(name + " 달력 표시", (int)choice.View, Views);
@@ -63,17 +66,21 @@ namespace CtrlDesk
                         View = (SubscriptionView)view.SelectedIndex, AI = (CalendarAttachment)ai.SelectedIndex });
                     cloud.SetSubscription(source.Key, next.View, next.AI);
                     choice = next;
-                    message.Foreground = Ui.Dim; message.Text = name + " 설정을 저장했습니다.";
+                    message.Foreground = Ui.Dim;
+                    message.Text = name + " 설정을 저장했습니다.";
                 }
                 catch (Exception)
                 { message.Foreground = Ui.Warning; message.Text = "설정을 저장하지 못했습니다. 폴더 권한을 확인하고 다시 선택하세요."; }
                 finally
                 {
-                    view.SelectedIndex = (int)choice.View; ai.ItemsSource = Options(choice.View); ai.SelectedIndex = (int)choice.AI;
+                    view.SelectedIndex = (int)choice.View;
+                    ai.ItemsSource = Options(choice.View);
+                    ai.SelectedIndex = (int)choice.AI;
                     changing = false;
                 }
             };
-            view.SelectionChanged += save; ai.SelectionChanged += save;
+            view.SelectionChanged += save;
+            ai.SelectionChanged += save;
         }
 
         private static string[] Options(SubscriptionView view)

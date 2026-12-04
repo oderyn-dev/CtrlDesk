@@ -217,7 +217,8 @@ namespace CtrlDesk
             navigation.Children.Insert(3,rangeButton);
             rangeFooter.VerticalAlignment = VerticalAlignment.Center;
             DockPanel.SetDock(rangeFooter, Dock.Right);
-            footer.Children.Add(rangeFooter); footer.Children.Add(selection);
+            footer.Children.Add(rangeFooter);
+            footer.Children.Add(selection);
             DockPanel.SetDock(footer, Dock.Bottom);
             layout.Children.Add(footer);
 
@@ -246,7 +247,8 @@ namespace CtrlDesk
                 dragHold.Stop();
                 if (dropTarget == null) return;
                 dropReady = true;
-                PaintCell(dropTarget); UpdateFooter();
+                PaintCell(dropTarget);
+                UpdateFooter();
             };
             Unloaded += delegate { SetDropTarget(null); };
             ResizeText();
@@ -328,8 +330,11 @@ namespace CtrlDesk
             var next = Ui.IconButton("\uE76C", "다음 연도", delegate { if (year < 9997) year++; refresh(); });
             DockPanel.SetDock(back, Dock.Left);
             DockPanel.SetDock(next, Dock.Right);
-            heading.Children.Add(back); heading.Children.Add(next); heading.Children.Add(caption);
-            body.Children.Add(heading); body.Children.Add(months);
+            heading.Children.Add(back);
+            heading.Children.Add(next);
+            heading.Children.Add(caption);
+            body.Children.Add(heading);
+            body.Children.Add(months);
             popup.Child = new Border { Width = 250, Child = body, Background = Ui.Surface, BorderBrush = Ui.Line,
                 BorderThickness = new Thickness(1), Padding = new Thickness(9), CornerRadius = new CornerRadius(8) };
             body.PreviewKeyDown += delegate(object sender, KeyEventArgs e)
@@ -425,10 +430,12 @@ namespace CtrlDesk
                 var parent=dayInput==null?null:dayInput.Parent as Panel;
                 if(parent!=null)
                 {
-                    var at=parent.Children.IndexOf(dayInput);parent.Children.RemoveAt(at);
+                    var at=parent.Children.IndexOf(dayInput);
+                    parent.Children.RemoveAt(at);
                     dayInput=new InlineEntry(PlannerStore.DayKey(day)+" 일정 입력","09:30 회의 또는 메모",initial??"",30,
                         commit??(line=>SaveInline(day,line)), onInput: text => PreviewZone(text, day));
-                    parent.Children.Insert(at,dayInput);dayInput.Begin();
+                    parent.Children.Insert(at,dayInput);
+                    dayInput.Begin();
                 }
                 return;
             }
@@ -548,7 +555,9 @@ namespace CtrlDesk
                 menu.Items.Add(Ui.MenuAction(name + " 보기", delegate { ChooseView(selected); }));
             }
             menu.Items.Add(Ui.MenuAction("앞뒤 주 수 직접 설정…", delegate { showAppearance(); }));
-            menu.PlacementTarget = rangeButton; menu.Placement = PlacementMode.Bottom; menu.IsOpen = true;
+            menu.PlacementTarget = rangeButton;
+            menu.Placement = PlacementMode.Bottom;
+            menu.IsOpen = true;
         }
 
         private void Render()
@@ -576,7 +585,8 @@ namespace CtrlDesk
             rangeFooter.Text = first.ToString("M.d") + " – " + last.ToString("M.d");
             AutomationProperties.SetName(previousPage, rolling ? "이전 주" : "이전 달");
             AutomationProperties.SetName(nextPage, rolling ? "다음 주" : "다음 달");
-            previousPage.ToolTip = AutomationProperties.GetName(previousPage); nextPage.ToolTip = AutomationProperties.GetName(nextPage);
+            previousPage.ToolTip = AutomationProperties.GetName(previousPage);
+            nextPage.ToolTip = AutomationProperties.GetName(nextPage);
             weekNumbers.Rows = dates.Rows;
             weekNumbers.Children.Clear();
             for (var row = 0; row < dates.Rows; row++) weekNumbers.Children.Add(WeekLabel(first.AddDays(7 * row)));
@@ -688,7 +698,9 @@ namespace CtrlDesk
                 }
                 else if (cells.ContainsKey(day))
                 {
-                    SelectedDay = day; FocusSelectedDay(); RenderSelection();
+                    SelectedDay = day;
+                    FocusSelectedDay();
+                    RenderSelection();
                     if (DaySelected != null) DaySelected(day);
                 }
             };
@@ -774,7 +786,8 @@ namespace CtrlDesk
                 var label = vn ? vietnam : korean;
                 if (label.Length == 0) continue;
                 var caption = Ui.Text((vn ? "VN " : "KR ") + label, 11, vn ? Ui.NextWeekAccent : Ui.Sunday, true);
-                caption.TextTrimming = TextTrimming.CharacterEllipsis; caption.ToolTip = caption.Text;
+                caption.TextTrimming = TextTrimming.CharacterEllipsis;
+                caption.ToolTip = caption.Text;
                 holidays.Children.Add(caption);
             }
             dayBar.Children.Add(holidays);
@@ -868,8 +881,13 @@ namespace CtrlDesk
             if(entry.IsBusyPlaceholder)
             {
                 var busy=Ui.Text(entry.TimeOn(day)+"  바쁨",Math.Max(11,height-8),Ui.Dim);
-                busy.TextTrimming=TextTrimming.CharacterEllipsis;busy.ToolTip="개인 일정 · 바쁨";
-                var tile=Ui.Button("",null,null,Ui.Dim);tile.Content=busy;tile.Focusable=false;tile.IsHitTestVisible=false;return tile;
+                busy.TextTrimming=TextTrimming.CharacterEllipsis;
+                busy.ToolTip="개인 일정 · 바쁨";
+                var tile=Ui.Button("",null,null,Ui.Dim);
+                tile.Content=busy;
+                tile.Focusable=false;
+                tile.IsHitTestVisible=false;
+                return tile;
             }
             var memo = entry.IsLocal && entry.Category == WorkCategory.Note && renameMemo != null;
             var button = Ui.Button("", delegate { if (!memo) openEvent(entry); }, Ui.CalendarEvent, Ui.Ink);
@@ -932,7 +950,8 @@ namespace CtrlDesk
             if (entry.SubscriptionKey != null && SetEventExclusion != null)
             {
                 var exclude = Ui.MenuAction("이 일정은 AI 첨부에서 제외", delegate { SetEventExclusion(entry, !entry.ExcludeFromAI); });
-                exclude.IsCheckable = true; exclude.IsChecked = entry.ExcludeFromAI;
+                exclude.IsCheckable = true;
+                exclude.IsChecked = entry.ExcludeFromAI;
                 menu.Items.Add(exclude);
             }
             if (entry.IsLocal && !entry.IsTask && MoveEntry != null) EnableEntryDrag(button, entry);
@@ -956,8 +975,12 @@ namespace CtrlDesk
                 var dot = new System.Windows.Shapes.Ellipse { Width = 16, Height = 16, Fill = i < 0 ? Brushes.Transparent : Ui.EntryColor(key),
                     Stroke = current ? Ui.Ink : i < 0 ? Ui.Dim : null, StrokeThickness = current ? 2 : 1 };
                 var swatch = Ui.Button("", null);
-                swatch.Content = dot; swatch.Width = 24; swatch.Height = 24; swatch.Padding = new Thickness(0);
-                swatch.ToolTip = name; AutomationProperties.SetName(swatch, "색상 " + name);
+                swatch.Content = dot;
+                swatch.Width = 24;
+                swatch.Height = 24;
+                swatch.Padding = new Thickness(0);
+                swatch.ToolTip = name;
+                AutomationProperties.SetName(swatch, "색상 " + name);
                 swatch.Click += delegate
                 {
                     menu.IsOpen = false;
@@ -967,7 +990,8 @@ namespace CtrlDesk
             }
             panel.Children.Add(swatches);
             var item = Ui.MenuAction("", null);
-            item.Header = panel; item.StaysOpenOnClick = true;
+            item.Header = panel;
+            item.StaysOpenOnClick = true;
             return item;
         }
 
@@ -984,7 +1008,10 @@ namespace CtrlDesk
             var previous = dropTarget;
             dragHold.Stop();
             if (previous != null && dropHint != null) ((Grid)previous.Child).Children.Remove(dropHint);
-            dropHint = null; dropReady = false; dropConflict = false; dropCaption = null;
+            dropHint = null;
+            dropReady = false;
+            dropConflict = false;
+            dropCaption = null;
             dropTarget = target;
             if (previous != null) PaintCell(previous);
             if (dropTarget != null)
@@ -1029,7 +1056,8 @@ namespace CtrlDesk
             }
             if (!e.Data.GetDataPresent(DataFormats.FileDrop, false))
             {
-                e.Effects = DragDropEffects.None; e.Handled = true;
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
                 SetDropTarget(null);
                 return;
             }
@@ -1097,7 +1125,8 @@ namespace CtrlDesk
             }
             if (!e.Data.GetDataPresent(DataFormats.FileDrop, false))
             {
-                e.Effects = DragDropEffects.None; e.Handled = true;
+                e.Effects = DragDropEffects.None;
+                e.Handled = true;
                 SetDropTarget(null);
                 return;
             }
@@ -1134,7 +1163,8 @@ namespace CtrlDesk
             var menu = Ui.Menu();
             menu.Items.Add(Ui.MenuAction("파일 보관…", delegate { ChooseFiles(day); }));
             menu.Items.Add(Ui.MenuAction("폴더 보관…", delegate { ChooseFolder(day); }));
-            menu.Placement = PlacementMode.MousePoint; menu.IsOpen = true;
+            menu.Placement = PlacementMode.MousePoint;
+            menu.IsOpen = true;
         }
 
         private void ChooseFiles(DateTime day)
@@ -1215,8 +1245,12 @@ namespace CtrlDesk
             var text=Ui.Text(receipt.Summary+" · 폴더 열기\n"+receipt.Name,11,Ui.Ink);
             text.TextTrimming=TextTrimming.CharacterEllipsis;
             var open=Ui.Button("",delegate { OpenFolders(day,receipt.ByWeek); },Ui.Surface,Ui.Accent);
-            open.Tag=receipt; open.Content=text;open.VerticalAlignment=VerticalAlignment.Bottom;open.Padding=new Thickness(4,2,4,2);
-            open.HorizontalContentAlignment=HorizontalAlignment.Left;open.ToolTip=receipt.Detail;
+            open.Tag=receipt;
+            open.Content=text;
+            open.VerticalAlignment=VerticalAlignment.Bottom;
+            open.Padding=new Thickness(4,2,4,2);
+            open.HorizontalContentAlignment=HorizontalAlignment.Left;
+            open.ToolTip=receipt.Detail;
             AutomationProperties.SetName(open,day.ToString("M월 d일")+" "+receipt.Summary+" "+receipt.Name+" · 폴더 열기");
             layer.Children.Add(open);
         }
@@ -1269,7 +1303,9 @@ namespace CtrlDesk
             var inputError = quickEntry != null && quickDay == SelectedDay ? quickEntry.ErrorMessage : null;
             if (inputError == null && zoneDraft != null)
             {
-                selection.Text = zoneDraft; selection.ToolTip = zoneDraft; selection.Foreground = Ui.Accent;
+                selection.Text = zoneDraft;
+                selection.ToolTip = zoneDraft;
+                selection.Foreground = Ui.Accent;
                 return;
             }
             var status = inputError ?? (importsInProgress > 0 ? "자료 보관 중…" : feedbackDay == SelectedDay ? folderFeedback : notice);

@@ -92,10 +92,12 @@ namespace CtrlDesk
                 if (String.IsNullOrEmpty(merged.Decisions) && !String.IsNullOrEmpty(m.Decisions)) { merged.Decisions = m.Decisions; updated = true; }
                 if (String.IsNullOrEmpty(merged.NextActions) && !String.IsNullOrEmpty(m.NextActions)) { merged.NextActions = m.NextActions; updated = true; }
                 if (!updated && additional.Length == 0 && actions.Length == (current.ActionIds ?? new string[0]).Length) continue;
-                merged.Files = files.ToArray(); merged.ActionIds = actions;
+                merged.Files = files.ToArray();
+                merged.ActionIds = actions;
                 if (additional.Length > 0)
                     merged.ReviewHistory = history.Concat(additional).OrderBy(h => h.RecordedUtc, StringComparer.Ordinal).ToArray();
-                meetings[at] = merged; changed++;
+                meetings[at] = merged;
+                changed++;
             }
             var colors = new Dictionary<string,string>(document.Colors ?? new Dictionary<string,string>());
             foreach (var pair in incoming.Colors ?? new Dictionary<string,string>())

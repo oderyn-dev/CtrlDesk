@@ -70,7 +70,9 @@ namespace CtrlDesk
             details = CalculatorUi.Paragraph("", 12, Ui.Ink);
             outcome.Children.Add(details);
             // Result first, like the other calculator tabs, so changing an input shows its effect without scrolling.
-            var heading = DesignUi.Title("케이블 선정"); heading.FontSize = 20; heading.Margin = new Thickness(0, 0, 0, 8);
+            var heading = DesignUi.Title("케이블 선정");
+            heading.FontSize = 20;
+            heading.Margin = new Thickness(0, 0, 0, 8);
             Children.Insert(0, heading);
             Children.Insert(1, new Border { Child = outcome, Background = DesignUi.BluePanel, CornerRadius = new CornerRadius(10),
                 Padding = new Thickness(14, 10, 14, 10), Margin = new Thickness(0, 0, 0, 12) });
@@ -163,14 +165,16 @@ namespace CtrlDesk
                 CableCandidate answer;
                 switch (Profile)
                 {
-                    case CableProfile.Hookup: answer = CableSizing.HookupSize(load, factor); break;
+                    case CableProfile.Hookup: answer = CableSizing.HookupSize(load, factor);
+                    break;
                     case CableProfile.Multicore:
                         answer = CableSizing.MulticoreSize(load, CableSizing.MulticoreCounts[cores.SelectedIndex], 30 + coreTemperature.SelectedIndex * 5, factor);
                         break;
                     case CableProfile.Metric:
                         answer = CableSizing.MetricSize(load, (CableRoute)route.SelectedIndex, 30 + temperature.SelectedIndex * 5, factor);
                         break;
-                    default: answer = CableSizing.PanelSize(load, terminal.SelectedIndex == 0 ? 60 : 75, factor); break;
+                    default: answer = CableSizing.PanelSize(load, terminal.SelectedIndex == 0 ? 60 : 75, factor);
+                    break;
                 }
                 size.Text = answer.Size + "  ·  " + answer.AlternateSize;
                 details.Foreground = Ui.Ink;

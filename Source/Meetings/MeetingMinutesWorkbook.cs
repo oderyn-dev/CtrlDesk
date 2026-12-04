@@ -108,7 +108,8 @@ namespace CtrlDesk
             text.Attributes.Append(space);
             var literal = Escaped.Replace(value ?? "", m => "_x005F_" + m.Value.Substring(1));
             text.InnerText = Regex.Replace(literal, @"[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]", m => "_x" + ((int)m.Value[0]).ToString("X4") + "_");
-            inline.AppendChild(text); cell.AppendChild(inline);
+            inline.AppendChild(text);
+            cell.AppendChild(inline);
         }
 
         private static XmlElement CopyRow(XmlElement template, int index)
@@ -135,7 +136,8 @@ namespace CtrlDesk
                     if (width >= 450)
                     {
                         yield return line.Substring(start, letters.ElementIndex - start);
-                        start = letters.ElementIndex; width = 0;
+                        start = letters.ElementIndex;
+                        width = 0;
                     }
                     width += Width(word);
                 }

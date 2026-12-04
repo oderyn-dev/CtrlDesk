@@ -127,7 +127,8 @@ namespace CtrlDesk
         internal bool SaveWorkHours(WorkPattern home, WorkPattern trip)
         {
             var next = Size.Copy();
-            next.HomeHours = home.Copy(); next.TravelHours = trip.Copy();
+            next.HomeHours = home.Copy();
+            next.TravelHours = trip.Copy();
             try { LocalFile.Write(path, next); }
             catch (IOException) { return false; }
             catch (UnauthorizedAccessException) { return false; }

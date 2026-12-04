@@ -71,10 +71,15 @@ namespace CtrlDesk
             this.service = service;
             Title = "CtrlDesk · AI 비서";
             var work = SystemParameters.WorkArea;
-            Width = Math.Min(700, work.Width); Height = Math.Min(800, work.Height);
-            MinWidth = Math.Min(460, Width); MinHeight = Math.Min(460, Height);
-            Background = Deep; FontFamily = Ui.Typeface; Foreground = Bright;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen; Ui.UseSoftwareRendering(this);
+            Width = Math.Min(700, work.Width);
+            Height = Math.Min(800, work.Height);
+            MinWidth = Math.Min(460, Width);
+            MinHeight = Math.Min(460, Height);
+            Background = Deep;
+            FontFamily = Ui.Typeface;
+            Foreground = Bright;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Ui.UseSoftwareRendering(this);
             FormControls.StyleScrolling(this);
             var root = new Grid { Background = Ui.Surface };
             var layout = new DockPanel();
@@ -83,13 +88,16 @@ namespace CtrlDesk
             var setup = Ui.IconButton("", "연결 설정", delegate { service.OpenSettings(Provider); });
             var fresh = Ui.Button("새 대화", delegate { Reset(); }, Ui.Raised, Ui.Ink);
             fresh.Margin = new Thickness(0, 0, 6, 0);
-            DockPanel.SetDock(setup, Dock.Right); bar.Children.Add(setup);
-            DockPanel.SetDock(fresh, Dock.Right); bar.Children.Add(fresh);
+            DockPanel.SetDock(setup, Dock.Right);
+            bar.Children.Add(setup);
+            DockPanel.SetDock(fresh, Dock.Right);
+            bar.Children.Add(fresh);
             linkState = Ui.Text("", 13, Ui.Dim);
             linkState.VerticalAlignment = VerticalAlignment.Center;
             linkState.TextTrimming = TextTrimming.CharacterEllipsis;
             bar.Children.Add(linkState);
-            DockPanel.SetDock(bar, Dock.Top); layout.Children.Add(bar);
+            DockPanel.SetDock(bar, Dock.Top);
+            layout.Children.Add(bar);
 
             var strip = new DockPanel { Margin = new Thickness(14, 0, 14, 0) };
             var pickers = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -99,13 +107,16 @@ namespace CtrlDesk
             provider.Margin = new Thickness(0, 6, 8, 6);
             task = new ChoiceStrip(0, "대화", "문서 검토");
             task.Margin = new Thickness(0, 6, 0, 6);
-            pickers.Children.Add(provider); pickers.Children.Add(task);
-            DockPanel.SetDock(pickers, Dock.Left); strip.Children.Add(pickers);
+            pickers.Children.Add(provider);
+            pickers.Children.Add(task);
+            DockPanel.SetDock(pickers, Dock.Left);
+            strip.Children.Add(pickers);
             scopeSummary = new TextBlock { FontFamily = Ui.Typeface, FontSize = 11, Foreground = CyanSoft, HorizontalAlignment = HorizontalAlignment.Right,
                 VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(10, 0, 0, 0) };
             strip.Children.Add(scopeSummary);
             var stripFrame = new Border { Child = strip, BorderBrush = Edge, BorderThickness = new Thickness(0, 1, 0, 1), Background = Deep };
-            DockPanel.SetDock(stripFrame, Dock.Top); layout.Children.Add(stripFrame);
+            DockPanel.SetDock(stripFrame, Dock.Top);
+            layout.Children.Add(stripFrame);
 
             // Bottom: the first-send preview or the composer, then one status line.
             var bottom = new StackPanel { Margin = new Thickness(16, 8, 16, 12) };
@@ -114,19 +125,28 @@ namespace CtrlDesk
             previewTitle = new TextBlock { FontFamily = Ui.Typeface, FontSize = 12, Foreground = Cyan, TextWrapping = TextWrapping.Wrap };
             previewBody.Children.Add(previewTitle);
             var previewNote = Ui.Text("질문과 선택한 자료를 확인하세요. 이전 대화가 있으면 같은 서비스에 함께 보냅니다.", 12, Muted);
-            previewNote.TextWrapping = TextWrapping.Wrap; previewNote.Margin = new Thickness(0, 4, 0, 0);
+            previewNote.TextWrapping = TextWrapping.Wrap;
+            previewNote.Margin = new Thickness(0, 4, 0, 0);
             previewBody.Children.Add(previewNote);
-            preview = Multiline("전송 미리보기", 90); preview.IsReadOnly = true; preview.MaxHeight = 170; preview.Margin = new Thickness(0, 8, 0, 0);
-            preview.FontFamily = Ui.Typeface; preview.FontSize = 12; preview.Foreground = Muted;
+            preview = Multiline("전송 미리보기", 90);
+            preview.IsReadOnly = true;
+            preview.MaxHeight = 170;
+            preview.Margin = new Thickness(0, 8, 0, 0);
+            preview.FontFamily = Ui.Typeface;
+            preview.FontSize = 12;
+            preview.Foreground = Muted;
             previewBody.Children.Add(preview);
             var previewActions = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
             sendPreview = Ui.Button("전송", delegate { Confirm(); }, Cyan, Deep);
-            sendPreview.FontWeight = FontWeights.SemiBold; sendPreview.Padding = new Thickness(16, 5, 16, 6);
+            sendPreview.FontWeight = FontWeights.SemiBold;
+            sendPreview.Padding = new Thickness(16, 5, 16, 6);
             AutomationProperties.SetName(sendPreview, "미리보기 확인 후 보내기");
             var cancel = Ui.Button("취소", delegate { ClosePreview(); Say("보내지 않았어요. 질문은 그대로 남겨 뒀어요.", true); }, null, Muted);
             cancel.Margin = new Thickness(6, 0, 0, 0);
-            DockPanel.SetDock(cancel, Dock.Right); previewActions.Children.Add(cancel);
-            DockPanel.SetDock(sendPreview, Dock.Right); previewActions.Children.Add(sendPreview);
+            DockPanel.SetDock(cancel, Dock.Right);
+            previewActions.Children.Add(cancel);
+            DockPanel.SetDock(sendPreview, Dock.Right);
+            previewActions.Children.Add(sendPreview);
             skipPreview = new CheckBox { Content = "이 서비스에 일반 질문 바로 보내기", IsChecked = false, Foreground = Muted, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
             skipPreview.ToolTip = "AI 연결 설정에서 다시 켤 수 있어요. 보낸 메시지마다 [보낸 내용]으로 확인할 수 있어요.";
             previewActions.Children.Add(skipPreview);
@@ -137,17 +157,24 @@ namespace CtrlDesk
 
             var box = new StackPanel();
             document = Multiline("현지 팀 문서 내용", 110);
-            document.Background = Deep; document.MaxHeight = 200;
+            document.Background = Deep;
+            document.MaxHeight = 200;
             documentField = WithHint(document, "검토할 문서 내용을 여기에 붙여 넣으세요 · 텍스트, 엑셀 표 그대로");
-            documentField.Visibility = Visibility.Collapsed; documentField.Margin = new Thickness(0, 0, 0, 8);
+            documentField.Visibility = Visibility.Collapsed;
+            documentField.Margin = new Thickness(0, 0, 0, 8);
             box.Children.Add(documentField);
             var line = new DockPanel();
             var prompt = new TextBlock { Text = "›", FontFamily = Ui.Typeface, FontSize = 20, Foreground = Cyan, Margin = new Thickness(0, -3, 8, 0),
                 VerticalAlignment = VerticalAlignment.Top };
-            DockPanel.SetDock(prompt, Dock.Left); line.Children.Add(prompt);
+            DockPanel.SetDock(prompt, Dock.Left);
+            line.Children.Add(prompt);
             question = Multiline("AI에 보낼 질문", 44);
-            question.Background = Brushes.Transparent; question.BorderThickness = new Thickness(0); question.Padding = new Thickness(0, 2, 2, 4);
-            question.FontSize = 14.5; question.MaxHeight = 180; question.MaxLength = 12000;
+            question.Background = Brushes.Transparent;
+            question.BorderThickness = new Thickness(0);
+            question.Padding = new Thickness(0, 2, 2, 4);
+            question.FontSize = 14.5;
+            question.MaxHeight = 180;
+            question.MaxLength = 12000;
             question.PreviewKeyDown += delegate(object o, KeyEventArgs e)
             {
                 if (e.Key == Key.Enter && (Keyboard.Modifiers & ModifierKeys.Shift) == 0) { e.Handled = true; Submit(Provider, question.Text); }
@@ -158,20 +185,34 @@ namespace CtrlDesk
             box.Children.Add(line);
             var row = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
             send = Ui.Button("", delegate { Submit(Provider, question.Text); }, Cyan, Deep);
-            send.Content = Ui.Icon("", 14, Deep); send.Width = 40; send.Height = 32; send.Padding = new Thickness(0);
-            send.ToolTip = "보내기 (Enter)"; AutomationProperties.SetName(send, "보내기");
+            send.Content = Ui.Icon("", 14, Deep);
+            send.Width = 40;
+            send.Height = 32;
+            send.Padding = new Thickness(0);
+            send.ToolTip = "보내기 (Enter)";
+            AutomationProperties.SetName(send, "보내기");
             stop = Ui.Button("", delegate { if (active != null) active.Cancel(); }, GlassHigh);
-            stop.Content = Ui.Icon("", 12, Amber); stop.Width = 40; stop.Height = 32; stop.Padding = new Thickness(0);
-            stop.ToolTip = "중단"; AutomationProperties.SetName(stop, "중단");
+            stop.Content = Ui.Icon("", 12, Amber);
+            stop.Width = 40;
+            stop.Height = 32;
+            stop.Padding = new Thickness(0);
+            stop.ToolTip = "중단";
+            AutomationProperties.SetName(stop, "중단");
             stop.Visibility = Visibility.Collapsed;
-            DockPanel.SetDock(send, Dock.Right); row.Children.Add(send);
-            DockPanel.SetDock(stop, Dock.Right); row.Children.Add(stop);
+            DockPanel.SetDock(send, Dock.Right);
+            row.Children.Add(send);
+            DockPanel.SetDock(stop, Dock.Right);
+            row.Children.Add(stop);
             var scopes = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             var scopeLabel = new TextBlock { Text = "함께 보낼 내용", FontFamily = Ui.Typeface, FontSize = 11, Foreground = CyanSoft, Margin = new Thickness(0, 0, 8, 0),
                 VerticalAlignment = VerticalAlignment.Center, ToolTip = "질문과 함께 보낼 달력 범위" };
-            thisWeek = Scope("이번 주", "이번 주 일정", false); nextWeek = Scope("다음 주", "다음 주 일정", false); openTasks = Scope("할 일", "미완료 할 일", false);
+            thisWeek = Scope("이번 주", "이번 주 일정", false);
+            nextWeek = Scope("다음 주", "다음 주 일정", false);
+            openTasks = Scope("할 일", "미완료 할 일", false);
             scopes.Children.Add(scopeLabel);
-            scopes.Children.Add(thisWeek); scopes.Children.Add(nextWeek); scopes.Children.Add(openTasks);
+            scopes.Children.Add(thisWeek);
+            scopes.Children.Add(nextWeek);
+            scopes.Children.Add(openTasks);
             row.Children.Add(scopes);
             box.Children.Add(row);
             composer = PanelFrame(box, new Thickness(14, 12, 12, 10), Glass, false);
@@ -182,19 +223,24 @@ namespace CtrlDesk
 
             var foot = new DockPanel { Margin = new Thickness(2, 7, 2, 0) };
             var keys = new TextBlock { Text = "Enter 전송 · Shift+Enter 줄바꿈", FontFamily = Ui.Typeface, FontSize = 11, Foreground = CyanSoft };
-            DockPanel.SetDock(keys, Dock.Right); foot.Children.Add(keys);
+            DockPanel.SetDock(keys, Dock.Right);
+            foot.Children.Add(keys);
             status = new TextBlock { FontSize = 11, Foreground = Muted, TextTrimming = TextTrimming.CharacterEllipsis, FontFamily = Ui.Typeface };
             AutomationProperties.SetName(status, "AI 상태");
             foot.Children.Add(status);
             bottom.Children.Add(foot);
-            DockPanel.SetDock(bottom, Dock.Bottom); layout.Children.Add(bottom);
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            layout.Children.Add(bottom);
 
             var welcome = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, MaxWidth = 470, Margin = new Thickness(0, 34, 0, 20) };
 
             var hello = Ui.Text("무엇을 확인할까요?", 20, Bright, true);
-            hello.HorizontalAlignment = HorizontalAlignment.Center; hello.Margin = new Thickness(0, 0, 0, 6);
+            hello.HorizontalAlignment = HorizontalAlignment.Center;
+            hello.Margin = new Thickness(0, 0, 0, 6);
             welcome.Children.Add(hello);
-            emptyNote = Ui.Text("", 12, Muted); emptyNote.TextWrapping = TextWrapping.Wrap; emptyNote.TextAlignment = TextAlignment.Center;
+            emptyNote = Ui.Text("", 12, Muted);
+            emptyNote.TextWrapping = TextWrapping.Wrap;
+            emptyNote.TextAlignment = TextAlignment.Center;
             emptyNote.Margin = new Thickness(0, 0, 0, 16);
             welcome.Children.Add(emptyNote);
             var starters = new StackPanel();
@@ -205,14 +251,18 @@ namespace CtrlDesk
                 var preset = i;
                 var caption = text.Split('\n')[0].TrimEnd(':');
                 var label = new DockPanel();
-                var arrow = Ui.Icon("", 10, CyanSoft); DockPanel.SetDock(arrow, Dock.Right); label.Children.Add(arrow);
+                var arrow = Ui.Icon("", 10, CyanSoft);
+                DockPanel.SetDock(arrow, Dock.Right);
+                label.Children.Add(arrow);
                 label.Children.Add(Ui.Text(caption, 13, Bright));
                 var starter = Ui.Button("", delegate {
                     if (preset == 0) nextWeek.IsChecked = true;
                     if (preset == 1) openTasks.IsChecked = true;
                     question.Text = text; question.Focus(); question.CaretIndex = question.Text.Length;
                 }, null);
-                starter.Content = label; starter.HorizontalContentAlignment = HorizontalAlignment.Stretch; starter.Padding = new Thickness(14, 10, 12, 11);
+                starter.Content = label;
+                starter.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                starter.Padding = new Thickness(14, 10, 12, 11);
                 AutomationProperties.SetName(starter, caption);
                 var card = PanelFrame(starter, new Thickness(0), Glass, false);
                 card.Margin = new Thickness(0, 0, 0, 7);
@@ -232,7 +282,8 @@ namespace CtrlDesk
             provider.Changed += delegate { SwitchProvider(); };
             service.ModeChanged += OnServiceMode;
             if (service.Calendars != null) service.Calendars.DisclosureChanged += OnDisclosureChanged;
-            SetMode(); SetPrompt();
+            SetMode();
+            SetPrompt();
             RoutedEventHandler scopeChanged = delegate { UpdateScopeLabel(); };
             foreach (var option in new[] { thisWeek, nextWeek, openTasks })
             {
@@ -283,13 +334,19 @@ namespace CtrlDesk
             conversations[currentProvider]=new Conversation {Turns=history,Messages=transcript.Children.Cast<UIElement>().Where(x=>x!=empty).ToArray(),
                 Draft=question.Text,Document=document.Text};
             Conversation prior;
-            conversations.TryGetValue(Provider,out prior);currentProvider=Provider;
-            transcript.Children.Clear();history=prior==null?new List<ChatTurn>():prior.Turns;
+            conversations.TryGetValue(Provider,out prior);
+            currentProvider=Provider;
+            transcript.Children.Clear();
+            history=prior==null?new List<ChatTurn>():prior.Turns;
             if(prior!=null)foreach(var item in prior.Messages)transcript.Children.Add(item);
             if(transcript.Children.Count==0)transcript.Children.Add(empty);
-            question.Text=prior==null?"":prior.Draft;document.Text=prior==null?"":prior.Document;
+            question.Text=prior==null?"":prior.Draft;
+            document.Text=prior==null?"":prior.Document;
             thisWeek.IsChecked=nextWeek.IsChecked=openTasks.IsChecked=false;
-            service.Select(Provider);SetPrompt();UpdateScopeLabel();scroller.ScrollToEnd();
+            service.Select(Provider);
+            SetPrompt();
+            UpdateScopeLabel();
+            scroller.ScrollToEnd();
         }
 
         private static Border PanelFrame(UIElement child, Thickness padding, Brush fill, bool highlight)
@@ -365,9 +422,11 @@ namespace CtrlDesk
         {
             var grid = new Grid();
             var placeholder = Ui.Text(text, box.FontSize, Ui.Dim);
-            placeholder.IsHitTestVisible = false; placeholder.VerticalAlignment = VerticalAlignment.Top;
+            placeholder.IsHitTestVisible = false;
+            placeholder.VerticalAlignment = VerticalAlignment.Top;
             placeholder.Margin = new Thickness(box.Padding.Left + 3, box.Padding.Top + 1, 0, 0);
-            grid.Children.Add(placeholder); grid.Children.Add(box);
+            grid.Children.Add(placeholder);
+            grid.Children.Add(box);
             Panel.SetZIndex(placeholder, 1);
             box.TextChanged += delegate { placeholder.Visibility = box.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed; };
             return grid;
@@ -389,10 +448,16 @@ namespace CtrlDesk
         {
             if (active != null) { active.Cancel(); active = null; }
             preparedMeetingId = null;
-            provider.IsEnabled=task.IsEnabled=true; history.Clear(); ClosePreview();
-            transcript.Children.Clear(); transcript.Children.Add(empty);
-            send.Visibility = Visibility.Visible; stop.Visibility = Visibility.Collapsed;
-            SetPrompt(); UpdateScopeLabel(); question.Focus();
+            provider.IsEnabled=task.IsEnabled=true;
+            history.Clear();
+            ClosePreview();
+            transcript.Children.Clear();
+            transcript.Children.Add(empty);
+            send.Visibility = Visibility.Visible;
+            stop.Visibility = Visibility.Collapsed;
+            SetPrompt();
+            UpdateScopeLabel();
+            question.Focus();
         }
 
         private CalendarEntry PreparedMeeting()
@@ -463,7 +528,10 @@ namespace CtrlDesk
 
         private void ClosePreview()
         {
-            pending = null; previewModel = null; previewPanel.Visibility = Visibility.Collapsed; preview.Clear();
+            pending = null;
+            previewModel = null;
+            previewPanel.Visibility = Visibility.Collapsed;
+            preview.Clear();
             composer.Visibility = Visibility.Visible;
         }
 
@@ -478,7 +546,8 @@ namespace CtrlDesk
             }
             if (turn != null && (skipPreview.IsChecked==true)!=service.Options.SkipPreview(Provider))
             {
-                var next = service.Options.Copy(); next.SetSkipPreview(Provider,skipPreview.IsChecked==true);
+                var next = service.Options.Copy();
+                next.SetSkipPreview(Provider,skipPreview.IsChecked==true);
                 try { service.Save(next); } catch (PlannerInputException) { }
             }
             ClosePreview();
@@ -494,12 +563,15 @@ namespace CtrlDesk
             var submittedMeeting = preparedMeetingId;
             var submittedQuestion = question.Text;
             var submittedDocument = Review ? document.Text : null;
-            var token = new CancellationTokenSource(); active = token; provider.IsEnabled=task.IsEnabled=false;
+            var token = new CancellationTokenSource();
+            active = token;
+            provider.IsEnabled=task.IsEnabled=false;
             var waiting = Thinking(mode);
             transcript.Children.Add(waiting);
             Say(mode + " 처리 중…", false);
             linkState.Text = Provider + " 답변 작성 중";
-            stop.Visibility = Visibility.Visible; send.Visibility = Visibility.Collapsed;
+            stop.Visibility = Visibility.Visible;
+            send.Visibility = Visibility.Collapsed;
             UpdateScopeLabel();
             scroller.ScrollToEnd();
             var watch = Stopwatch.StartNew();
@@ -527,7 +599,8 @@ namespace CtrlDesk
             {
                 if (active != token) return;
                 transcript.Children.Remove(waiting);
-                history.Remove(turn); transcript.Children.Remove(bubble);
+                history.Remove(turn);
+                transcript.Children.Remove(bubble);
                 if (transcript.Children.Count == 0) transcript.Children.Add(empty);
                 Say(e is OperationCanceledException ? (token.IsCancellationRequested ? "요청을 중단했어요." : "응답 시간이 초과됐어요. 다시 보내세요.") :
                     e is PlannerInputException ? e.Message : mode+" 서비스 연결을 확인하세요.", true);
@@ -581,11 +654,15 @@ namespace CtrlDesk
                 BorderThickness = new Thickness(1), Padding = new Thickness(12, 8, 12, 9), HorizontalAlignment = HorizontalAlignment.Right });
             {
                 var detail = Selectable(turn.Text, "보낸 내용");
-                detail.Foreground = Muted; detail.FontSize = 12; detail.FontFamily = Ui.Typeface;
+                detail.Foreground = Muted;
+                detail.FontSize = 12;
+                detail.FontFamily = Ui.Typeface;
                 var frame = new Border { Child = detail, BorderBrush = Edge, BorderThickness = new Thickness(1), Background = Deep,
                     Padding = new Thickness(10, 6, 10, 7), Margin = new Thickness(0, 4, 0, 0), Visibility = Visibility.Collapsed };
                 var toggle = Ui.Button("보낸 내용 보기", null, null, CyanSoft);
-                toggle.FontSize = 11; toggle.Padding = new Thickness(4, 1, 4, 2); toggle.HorizontalAlignment = HorizontalAlignment.Right;
+                toggle.FontSize = 11;
+                toggle.Padding = new Thickness(4, 1, 4, 2);
+                toggle.HorizontalAlignment = HorizontalAlignment.Right;
                 toggle.Click += delegate
                 {
                     var open = frame.Visibility != Visibility.Visible;
@@ -611,7 +688,8 @@ namespace CtrlDesk
                 try { Clipboard.SetText(answer.Text); Say("답변을 복사했어요.", false); }
                 catch (System.Runtime.InteropServices.ExternalException) { Say("클립보드를 쓸 수 없어요.", true); }
             }, null, CyanSoft);
-            copy.FontSize = 11; copy.Padding = new Thickness(4, 1, 4, 2);
+            copy.FontSize = 11;
+            copy.Padding = new Thickness(4, 1, 4, 2);
             tools.Children.Add(copy);
             if (truncated) tools.Children.Add(Ui.Text("· 답변이 길어 중간에 끊겼어요. \"이어서\"라고 보내세요.", 11, Amber));
             if (answer.Problem != null) tools.Children.Add(Ui.Text("· " + answer.Problem, 11, Amber));
@@ -623,7 +701,8 @@ namespace CtrlDesk
                 var top = new DockPanel { Margin = new Thickness(0, 0, 0, 6) };
                 var buttons = new List<Button>();
                 var all = Ui.Button("모두 등록", null, Cyan, Deep);
-                all.FontSize = 12; all.Padding = new Thickness(10, 3, 10, 4);
+                all.FontSize = 12;
+                all.Padding = new Thickness(10, 3, 10, 4);
                 if (answer.Drafts.Length > 1) { DockPanel.SetDock(all, Dock.Right); top.Children.Add(all); }
                 top.Children.Add(new TextBlock { Text = "등록할 초안  " + answer.Drafts.Length, FontFamily = Ui.Typeface, FontSize = 11, Foreground = Cyan,
                     VerticalAlignment = VerticalAlignment.Center });
@@ -633,17 +712,21 @@ namespace CtrlDesk
                     var item = draft;
                     var row = new DockPanel { Margin = new Thickness(0, 3, 0, 3) };
                     var add = Ui.Button("등록", null, GlassHigh, Bright);
-                    add.FontSize = 12; add.Padding = new Thickness(10, 3, 10, 4);
+                    add.FontSize = 12;
+                    add.Padding = new Thickness(10, 3, 10, 4);
                     AutomationProperties.SetName(add, "초안 등록 " + item.Title);
                     add.Click += delegate { Register(item, add); };
                     buttons.Add(add);
-                    DockPanel.SetDock(add, Dock.Right); row.Children.Add(add);
+                    DockPanel.SetDock(add, Dock.Right);
+                    row.Children.Add(add);
                     var isTask = item.Kind == DraftKind.Task;
                     var kind = new Border { Child = Ui.Text(isTask ? "할 일" : "일정", 11, isTask ? Amber : Cyan, true),
                         BorderBrush = isTask ? Amber : Cyan, BorderThickness = new Thickness(1),
                         Padding = new Thickness(5, 0, 5, 1), Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
-                    DockPanel.SetDock(kind, Dock.Left); row.Children.Add(kind);
-                    var label = Ui.Text(item.Label, 12.5, Bright); label.TextWrapping = TextWrapping.Wrap;
+                    DockPanel.SetDock(kind, Dock.Left);
+                    row.Children.Add(kind);
+                    var label = Ui.Text(item.Label, 12.5, Bright);
+                    label.TextWrapping = TextWrapping.Wrap;
                     row.Children.Add(label);
                     cards.Children.Add(row);
                 }
@@ -659,7 +742,8 @@ namespace CtrlDesk
 
             var rail = new Border { Width = 2, Background = Cyan, Margin = new Thickness(0, 2, 12, 2) };
             var dock = new DockPanel { Margin = new Thickness(0, 8, 30, 12) };
-            DockPanel.SetDock(rail, Dock.Left); dock.Children.Add(rail);
+            DockPanel.SetDock(rail, Dock.Left);
+            dock.Children.Add(rail);
             dock.Children.Add(stack);
             return dock;
         }
@@ -669,7 +753,8 @@ namespace CtrlDesk
             try
             {
                 AssistantContext.Register(service.Planner, draft);
-                button.Content = "등록됨"; button.IsEnabled = false;
+                button.Content = "등록됨";
+                button.IsEnabled = false;
                 Say("'" + draft.Title + "'을 달력에 등록했어요.", false);
             }
             catch (PlannerInputException e) { Say(e.Message, true); }

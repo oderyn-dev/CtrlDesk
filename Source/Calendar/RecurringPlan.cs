@@ -44,7 +44,9 @@ namespace CtrlDesk
         // "매주 월 09:00 주간회의" → weekly from the next Monday on or after the reference day, rest "09:00 주간회의".
         internal static bool Match(string line, DateTime reference, out string kind, out DateTime first, out string rest)
         {
-            kind = ""; first = reference.Date; rest = line ?? "";
+            kind = "";
+            first = reference.Date;
+            rest = line ?? "";
             var text = rest.Trim().Normalize(NormalizationForm.FormKC);
             var m = Prefix.Match(text);
             if (!m.Success || m.Length == 0) return false;

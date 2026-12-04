@@ -36,11 +36,21 @@ namespace CtrlDesk
         private TextBox newMeetingTitle;
         internal ProjectDesk(PlannerStore store, CloudLibrary calendars, FolderArchive files, AiAssistant assistant, Action<DateTime> calendar)
         {
-            planner = store; cloud = calendars; archive = files; ai = assistant; returnToDay = calendar;
-            Title = "CtrlDesk · 업무"; FontFamily = Ui.Typeface; Background = Ui.Surface; UseLayoutRounding = true;
-            Width = Math.Min(792, SystemParameters.WorkArea.Width); Height = Math.Min(730, SystemParameters.WorkArea.Height);
-            MinWidth = Math.Min(420, Width); MinHeight = Math.Min(340, Height);
-            WindowStartupLocation = WindowStartupLocation.CenterScreen; Ui.UseSoftwareRendering(this);
+            planner = store;
+            cloud = calendars;
+            archive = files;
+            ai = assistant;
+            returnToDay = calendar;
+            Title = "CtrlDesk · 업무";
+            FontFamily = Ui.Typeface;
+            Background = Ui.Surface;
+            UseLayoutRounding = true;
+            Width = Math.Min(792, SystemParameters.WorkArea.Width);
+            Height = Math.Min(730, SystemParameters.WorkArea.Height);
+            MinWidth = Math.Min(420, Width);
+            MinHeight = Math.Min(340, Height);
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Ui.UseSoftwareRendering(this);
             FormControls.StyleScrolling(this);
             InputBindings.Add(new KeyBinding(SaveMeetingCommand, Key.Enter, ModifierKeys.Control));
             CommandBindings.Add(new CommandBinding(SaveMeetingCommand,
@@ -49,9 +59,14 @@ namespace CtrlDesk
             var main = new DockPanel { Margin = new Thickness(20, 14, 20, 12) };
             var header = new DockPanel();
             var back = Ui.Button("달력으로", delegate { if (MayLeave()) { Hide(); returnToDay(returnDate); } }, null, Ui.Accent);
-            DockPanel.SetDock(back,Dock.Right); header.Children.Add(back); header.Children.Add(tabs);
-            DockPanel.SetDock(header,Dock.Top); main.Children.Add(header);
-            status.TextWrapping = TextWrapping.Wrap; DockPanel.SetDock(status,Dock.Bottom); main.Children.Add(status);
+            DockPanel.SetDock(back,Dock.Right);
+            header.Children.Add(back);
+            header.Children.Add(tabs);
+            DockPanel.SetDock(header,Dock.Top);
+            main.Children.Add(header);
+            status.TextWrapping = TextWrapping.Wrap;
+            DockPanel.SetDock(status,Dock.Bottom);
+            main.Children.Add(status);
             main.Children.Add(new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
             Content = main;
             IsVisibleChanged += delegate { if (!IsVisible) CancelDrawing(); };
@@ -85,8 +100,13 @@ namespace CtrlDesk
         internal void Open(string target, DateTime date, string id = null)
         {
             if (!MayLeave()) return;
-            section = target; day = returnDate = date.Date; meetingId = id;
-            Render(); if (!IsVisible) Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate();
+            section = target;
+            day = returnDate = date.Date;
+            meetingId = id;
+            Render();
+            if (!IsVisible) Show();
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
         }
 
         private bool MayLeave()
@@ -101,7 +121,13 @@ namespace CtrlDesk
         {
             CancelDrawing();
             newMeetingTitle = null;
-            page.Children.Clear(); tabs.Children.Clear(); status.Text = ""; status.Foreground = Ui.Warning; dirty = false; saveDraft = null; saveMeetingButton = null;
+            page.Children.Clear();
+            tabs.Children.Clear();
+            status.Text = "";
+            status.Foreground = Ui.Warning;
+            dirty = false;
+            saveDraft = null;
+            saveMeetingButton = null;
             bool minutes = section == "회의록" && meetingId != null;
             Title = minutes ? "CtrlDesk · 회의록" : "CtrlDesk · 업무";
             if (minutes) { Minutes(); return; }
@@ -117,19 +143,25 @@ namespace CtrlDesk
 
         private void Heading(string title)
         {
-            var h = Ui.Text(title, 20, Ui.Ink, true); h.TextWrapping = TextWrapping.Wrap;
-            h.Margin = new Thickness(0, 17, 0, 8); page.Children.Add(h);
+            var h = Ui.Text(title, 20, Ui.Ink, true);
+            h.TextWrapping = TextWrapping.Wrap;
+            h.Margin = new Thickness(0, 17, 0, 8);
+            page.Children.Add(h);
         }
 
         private void Hint(string text)
         {
-            var hint = Ui.Text(text, 12, Ui.Dim); hint.TextWrapping = TextWrapping.Wrap;
-            hint.Margin = new Thickness(0, 4, 0, 5); page.Children.Add(hint);
+            var hint = Ui.Text(text, 12, Ui.Dim);
+            hint.TextWrapping = TextWrapping.Wrap;
+            hint.Margin = new Thickness(0, 4, 0, 5);
+            page.Children.Add(hint);
         }
 
         private TextBox Field(string label, string value = "")
         {
-            var box = CalculatorUi.Input(label, value ?? ""); page.Children.Add(CalculatorUi.Field(label, box)); return box;
+            var box = CalculatorUi.Input(label, value ?? "");
+            page.Children.Add(CalculatorUi.Field(label, box));
+            return box;
         }
 
         private static Button ActionButton(string label, Action action, TextBlock message)
@@ -143,14 +175,18 @@ namespace CtrlDesk
                 catch (UnauthorizedAccessException e) { message.Text = e.Message; }
                 catch (Win32Exception e) { message.Text = e.Message; }
             }, Ui.Raised);
-            button.Margin = new Thickness(0,4,7,3); return button;
+            button.Margin = new Thickness(0,4,7,3);
+            return button;
         }
 
         private DatePicker DateField(string label, DateTime? value)
         {
             var input = FormControls.Date(value);
-            input.Width = 180; input.HorizontalAlignment = HorizontalAlignment.Left;
-            AutomationProperties.SetName(input, label); page.Children.Add(CalculatorUi.Field(label, input)); return input;
+            input.Width = 180;
+            input.HorizontalAlignment = HorizontalAlignment.Left;
+            AutomationProperties.SetName(input, label);
+            page.Children.Add(CalculatorUi.Field(label, input));
+            return input;
         }
 
         private void Meetings()
@@ -184,17 +220,20 @@ namespace CtrlDesk
                 if (sorted.Length == 0) Hint("날짜 칸에 입력한 회의가 여기에 표시됩니다.");
                 foreach (var e in sorted)
                 {
-                    var entry = e; var m = planner.Meeting(e);
+                    var entry = e;
+                    var m = planner.Meeting(e);
                     var caption = UnifiedSearch.Join(e.Start.ToString("yyyy.MM.dd"), e.Title, ReviewCaption(m));
                     var b = ActionButton(caption, delegate { meetingId = entry.Id; day = entry.Start.Date; section = "회의록"; Render(); }, status);
-                    b.HorizontalContentAlignment = HorizontalAlignment.Left; page.Children.Add(b);
+                    b.HorizontalContentAlignment = HorizontalAlignment.Left;
+                    page.Children.Add(b);
                 }
                 return;
             }
             day = selected.Start.Date;
             var note = planner.Meeting(selected);
             var listButton = ActionButton("‹  회의록", delegate { if (MayLeave()) { section = "회의록"; Render(); } }, status);
-            listButton.HorizontalAlignment = HorizontalAlignment.Left; page.Children.Add(listButton);
+            listButton.HorizontalAlignment = HorizontalAlignment.Left;
+            page.Children.Add(listButton);
             Heading(selected.Title);
             Hint(selected.Start.ToString("yyyy.MM.dd  ddd") + (selected.AllDay ? "  ·  종일" : "  ·  " + selected.Start.ToString("HH:mm")) + "  ·  " + selected.Calendar);
             var reviewStatus = ReviewCaption(note);
@@ -203,7 +242,8 @@ namespace CtrlDesk
             var project = CalculatorUi.Input("고객사 · 프로젝트", note.Project ?? "");
             var owner = CalculatorUi.Input("회신 담당자", note.Owner ?? "");
             page.Children.Add(CalculatorUi.Row(CalculatorUi.Field("고객사 · 프로젝트", project), CalculatorUi.Field("다음 담당자", owner)));
-            DatePicker due; ComboBox revision;
+            DatePicker due;
+            ComboBox revision;
             page.Children.Add(ReviewFields(note, out due, out revision));
             var question = Field("확인할 질문", note.Question);
             var answer = CalculatorUi.Input("받은 회신", "");
@@ -213,13 +253,19 @@ namespace CtrlDesk
             var sheet = CalculatorUi.Input("부하표 원문값", note.SheetValue ?? "");
             Action<string> commit = delegate(string decision)
             {
-                note.Title = selected.Title; note.Day = PlannerStore.DayKey(selected.OccurrenceDay); note.Project = project.Text.Trim();
-                note.DrawingValue = drawings.Text.Trim(); note.SheetValue = sheet.Text.Trim(); note.Owner = owner.Text.Trim();
+                note.Title = selected.Title;
+                note.Day = PlannerStore.DayKey(selected.OccurrenceDay);
+                note.Project = project.Text.Trim();
+                note.DrawingValue = drawings.Text.Trim();
+                note.SheetValue = sheet.Text.Trim();
+                note.Owner = owner.Text.Trim();
                 note.CheckDay = due.SelectedDate.HasValue ? PlannerStore.DayKey(due.SelectedDate.Value) : null;
                 note.Question = question.Text.Trim();
                 var evidence = decision != null || !String.IsNullOrWhiteSpace(answer.Text) ? SelectedEvidence(note, revision.Text) : null;
                 note = planner.SaveMeetingReview(note, answer.Text, decision, evidence, receivedAt.Text);
-                answer.Clear(); receivedAt.Clear(); dirty = false;
+                answer.Clear();
+                receivedAt.Clear();
+                dirty = false;
             };
             saveDraft = delegate { if (dirty) commit(null); };
             foreach (var field in new[] { drawings, sheet, project, owner, question, answer, receivedAt }) field.TextChanged += delegate { dirty = true; };
@@ -276,7 +322,8 @@ namespace CtrlDesk
                     f.PdfPage.HasValue ? "PDF " + f.PdfPage.Value + "쪽" : null }.Where(v => !String.IsNullOrWhiteSpace(v))),
                     delegate { InspectEvidence(pinned); }, status));
             }
-            var rev = CalculatorUi.Input("리비전", ""); var locator = CalculatorUi.Input("시트·쪽·행", "");
+            var rev = CalculatorUi.Input("리비전", "");
+            var locator = CalculatorUi.Input("시트·쪽·행", "");
             var pdfPage = CalculatorUi.Input("PDF 쪽 번호", "");
             page.Children.Add(CalculatorUi.Row(CalculatorUi.Field("리비전", rev), CalculatorUi.Field("시트·행", locator)));
             page.Children.Add(CalculatorUi.Field("PDF 쪽 번호 · 선택", pdfPage));
@@ -343,7 +390,8 @@ namespace CtrlDesk
                 if (String.Equals(Path.GetExtension(evidence.FileName), ".pdf", StringComparison.OrdinalIgnoreCase))
                 {
                     var viewer = new PinnedPdfWindow(evidence, verified) { Owner = this };
-                    viewer.Show(); verified = null;
+                    viewer.Show();
+                    verified = null;
                 }
                 else { RevealPath(evidence.ArchivedPath); status.Text = "회의 당시 판본과 일치합니다."; }
             }
@@ -410,7 +458,8 @@ namespace CtrlDesk
                 {
                     var m=record;
                     var link=ActionButton(UnifiedSearch.Join(m.Day, m.Title, ReviewCaption(m)),delegate {meetingId=m.EventId;section="회의·회신";Render();},status);
-                    link.HorizontalContentAlignment=HorizontalAlignment.Left;page.Children.Add(link);
+                    link.HorizontalContentAlignment=HorizontalAlignment.Left;
+                    page.Children.Add(link);
                     foreach(var id in m.ActionIds??new string[0]) {var action=planner.Task(id);if(action!=null)AddActionRow(action);}
                 }
             }
@@ -418,11 +467,15 @@ namespace CtrlDesk
 
         private void Files()
         {
-            Heading("날짜별 자료 이력"); var date = DateField("기준 날짜", day);
-            var list = new StackPanel(); page.Children.Add(list);
+            Heading("날짜별 자료 이력");
+            var date = DateField("기준 날짜", day);
+            var list = new StackPanel();
+            page.Children.Add(list);
             Action refresh = delegate
             {
-                list.Children.Clear(); if (!date.SelectedDate.HasValue) return; day = date.SelectedDate.Value;
+                list.Children.Clear();
+                if (!date.SelectedDate.HasValue) return;
+                day = date.SelectedDate.Value;
                 foreach (var path in new[] { archive.DayPath(day), archive.WeekPath(day) })
                 {
                     list.Children.Add(Ui.Text(Path.GetFileName(path), 15, Ui.Accent, true));
@@ -432,11 +485,13 @@ namespace CtrlDesk
                     {
                         var file = f;
                         var row = ActionButton(Path.GetFileName(file), () => RevealPath(file), status);
-                        row.HorizontalContentAlignment = HorizontalAlignment.Left; list.Children.Add(row);
+                        row.HorizontalContentAlignment = HorizontalAlignment.Left;
+                        list.Children.Add(row);
                     }
                 }
             };
-            date.SelectedDateChanged += delegate { Guard(refresh); }; Guard(refresh);
+            date.SelectedDateChanged += delegate { Guard(refresh); };
+            Guard(refresh);
         }
 
         private void Guard(Action action)

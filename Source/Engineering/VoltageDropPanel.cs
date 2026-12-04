@@ -29,35 +29,57 @@ namespace CtrlDesk
         internal DropResult Result {get;private set;}
         internal VoltageDropPanel()
         {
-            var head=new DockPanel();copy=DesignUi.Action("검증 결과 복사",delegate{Copy();});DockPanel.SetDock(copy,Dock.Right);
-            head.Children.Add(copy);head.Children.Add(DesignUi.Title("전압강하 · 케이블 검증"));Children.Add(head);
-            context.Text="회선 편도 길이로 현재 규격과 상향 후보를 비교합니다.";context.Margin=new Thickness(0,3,0,12);Children.Add(context);
+            var head=new DockPanel();
+            copy=DesignUi.Action("검증 결과 복사",delegate{Copy();});
+            DockPanel.SetDock(copy,Dock.Right);
+            head.Children.Add(copy);
+            head.Children.Add(DesignUi.Title("전압강하 · 케이블 검증"));
+            Children.Add(head);
+            context.Text="회선 편도 길이로 현재 규격과 상향 후보를 비교합니다.";
+            context.Margin=new Thickness(0,3,0,12);
+            Children.Add(context);
             var left=ResultTile(Ui.Text("시작 규격",12,DesignUi.Muted,true),initialSize,initialDetails);
-            var right=ResultTile(finalCaption,finalSize,finalDetails);right.Background=DesignUi.BluePanel;
+            var right=ResultTile(finalCaption,finalSize,finalDetails);
+            right.Background=DesignUi.BluePanel;
             Children.Add(DesignUi.Columns(left,right,9));
-            problem.Margin=new Thickness(0,4,0,0);Children.Add(problem);
-            var body=new StackPanel();body.Children.Add(DesignUi.Heading("회선 조건",circuit));
+            problem.Margin=new Thickness(0,4,0,0);
+            Children.Add(problem);
+            var body=new StackPanel();
+            body.Children.Add(DesignUi.Heading("회선 조건",circuit));
             body.Children.Add(Row(CalculatorUi.Field("회로 전압 (V · 3상은 선간)",volts),CalculatorUi.Field("설계전류 (A)",amps)));
             body.Children.Add(Row(CalculatorUi.Field("편도 길이 (m)",length),CalculatorUi.Field("허용 전압강하 (%)",DesignUi.Locked(limit))));
             body.Children.Add(Row(CalculatorUi.Field("케이블 종류",family),CalculatorUi.Field("검증할 시작 규격",start)));
-            coreField=CalculatorUi.Field("전체 심수",cores);routeField=CalculatorUi.Field("포설 방식",route);
+            coreField=CalculatorUi.Field("전체 심수",cores);
+            routeField=CalculatorUi.Field("포설 방식",route);
             ambientField=CalculatorUi.Field("주위 온도",ambient);
-            var slot=new Grid();slot.Children.Add(coreField);slot.Children.Add(routeField);
+            var slot=new Grid();
+            slot.Children.Add(coreField);
+            slot.Children.Add(routeField);
             pfField=CalculatorUi.Field("역률 (지상)",DesignUi.Locked(pf));
             body.Children.Add(Row(slot,ambientField));
-            var extra=new StackPanel();body.Children.Add(pfField);
-            xField=CalculatorUi.Field("선로 리액턴스 (Ω/km)",DesignUi.Locked(reactance));extra.Children.Add(Row(CalculatorUi.Field("운전 도체온도 (°C)",DesignUi.Locked(temp)),xField));
+            var extra=new StackPanel();
+            body.Children.Add(pfField);
+            xField=CalculatorUi.Field("선로 리액턴스 (Ω/km)",DesignUi.Locked(reactance));
+            extra.Children.Add(Row(CalculatorUi.Field("운전 도체온도 (°C)",DesignUi.Locked(temp)),xField));
             body.Children.Add(Row(CalculatorUi.Field("보호기 정격 (A, 선택)",protection),CalculatorUi.Field("허용전류 추가 보정 (0 초과 ~ 1)",DesignUi.Locked(correction))));
-            assumptions.Margin=new Thickness(0,5,0,0);extra.Children.Add(assumptions);
+            assumptions.Margin=new Thickness(0,5,0,0);
+            extra.Children.Add(assumptions);
             var links=new WrapPanel();
             source=Ui.Button("제품표 ↗",delegate { OpenReference(false); },null,DesignUi.Blue);
-            links.Children.Add(source);links.Children.Add(Ui.Button("전압강하 산식 ↗",delegate{OpenReference(true);},null,DesignUi.Blue));extra.Children.Add(links);
+            links.Children.Add(source);
+            links.Children.Add(Ui.Button("전압강하 산식 ↗",delegate{OpenReference(true);},null,DesignUi.Blue));
+            extra.Children.Add(links);
             var more=new Expander {Header="도체온도 · 포설 보정 · 산식",Foreground=DesignUi.Muted,Content=extra,Margin=new Thickness(0,10,0,0)};
-            body.Children.Add(more);var card=DesignUi.Card(body);card.Margin=new Thickness(0,8,0,0);Children.Add(card);
+            body.Children.Add(more);
+            var card=DesignUi.Card(body);
+            card.Margin=new Thickness(0,8,0,0);
+            Children.Add(card);
             circuit.Changed+=delegate { if(changing)return;changing=true;volts.Text=circuit.Selected==0?"24":circuit.Selected==1?"220":"380";
-                changing=false;Update(); };
+                changing=false;
+                Update(); };
             family.SelectionChanged+=delegate { if(changing)return; changing=true;ambient.SelectedIndex=family.SelectedIndex==2?2:0;
-                changing=false;RefreshSizes(); };
+                changing=false;
+                RefreshSizes(); };
             cores.SelectionChanged+=delegate {if(!changing) RefreshSizes();};
             foreach(var c in new[]{start,route,ambient}) c.SelectionChanged+=delegate{Update();};
             foreach(var box in new[]{volts,length,limit,temp,reactance,correction,protection}) box.TextChanged+=delegate{Update();};
@@ -67,7 +89,9 @@ namespace CtrlDesk
         }
         private static Border ResultTile(TextBlock label,TextBlock size,TextBlock details)
         {var s=new StackPanel();s.Children.Add(label);size.FontSize=22;size.TextWrapping=TextWrapping.Wrap;size.Margin=new Thickness(0,4,0,4);
-            s.Children.Add(size);s.Children.Add(details);return DesignUi.Card(s);}
+            s.Children.Add(size);
+            s.Children.Add(details);
+            return DesignUi.Card(s);}
         private static Grid Row(UIElement a,UIElement b)
         {var r=DesignUi.Columns(a,b);r.Margin=new Thickness(0,8,0,0);return r;}
         private DropInputs BaseInputs()
@@ -87,8 +111,11 @@ namespace CtrlDesk
         {
             changing=true;
             try {circuit.Selected=(int)phase;family.SelectedIndex=phase==Circuit.Dc?0:2;ambient.SelectedIndex=family.SelectedIndex==2?2:0;
-                volts.Text=v.ToString(CultureInfo.InvariantCulture);feederAmps=a;feederPf=factor;
-                amps.Text=DesignUi.F(a,a<.001m?"0.######":"0.###"); pf.Text=DesignUi.F(factor,"0.####");
+                volts.Text=v.ToString(CultureInfo.InvariantCulture);
+                feederAmps=a;
+                feederPf=factor;
+                amps.Text=DesignUi.F(a,a<.001m?"0.######":"0.###");
+                pf.Text=DesignUi.F(factor,"0.####");
                 amps.ToolTip="검증에 사용한 설계전류 "+a.ToString(CultureInfo.InvariantCulture)+" A";
                 pf.ToolTip="검증에 사용한 역률 "+factor.ToString(CultureInfo.InvariantCulture);
                 protection.Text=trip.HasValue?DesignUi.F(trip.Value):"";
@@ -98,23 +125,38 @@ namespace CtrlDesk
         private void Update()
         {
             if(changing) return;
-            var i=BaseInputs();bool ac=i.Circuit!=Circuit.Dc;
-            coreField.Visibility=Visible(i.Cable==DropCable.Multicore);routeField.Visibility=Visible(i.Cable==DropCable.Metric);
-            ambientField.Visibility=Visible(i.Cable!=DropCable.Hookup);pfField.Visibility=xField.Visibility=Visible(ac);
-            problem.Text="";problem.Visibility=Visibility.Collapsed;
+            var i=BaseInputs();
+            bool ac=i.Circuit!=Circuit.Dc;
+            coreField.Visibility=Visible(i.Cable==DropCable.Multicore);
+            routeField.Visibility=Visible(i.Cable==DropCable.Metric);
+            ambientField.Visibility=Visible(i.Cable!=DropCable.Hookup);
+            pfField.Visibility=xField.Visibility=Visible(ac);
+            problem.Text="";
+            problem.Visibility=Visibility.Collapsed;
             var table=i.Cable==DropCable.Hookup?"ONAMBA UL 1015 · 30 °C 제품표":i.Cable==DropCable.Multicore?"KURAMO KVC-36 · 공기 중 1본, 심선당 전류":"IEC 60204-1 허용전류 · PVC 부하도체 3개 / IEC 60228 연동선 5등급 R20";
             assumptions.Text=table+"\n강하식  "+(!ac?"2 × I × L × R":i.Circuit==Circuit.ThreePhase?"√3 × I × L × (R cosφ + X sinφ)":"2 × I × L × (R cosφ + X sinφ)")+
                 "   ·   L은 편도 km, R은 운전온도 보정값입니다. AC는 정현파 정상 운전의 근사값입니다.";
             try {
-                i.Amps=feederAmps??DesignUi.Read(amps);i.Volts=DesignUi.Read(volts);i.Length=DesignUi.Read(length);i.Limit=DesignUi.Read(limit);
-                i.Derating=DesignUi.Read(correction);i.ConductorTemp=DesignUi.Read(temp);i.PowerFactor=ac?(feederPf??DesignUi.Read(pf)):1;i.Reactance=ac?DesignUi.Read(reactance):0;
+                i.Amps=feederAmps??DesignUi.Read(amps);
+                i.Volts=DesignUi.Read(volts);
+                i.Length=DesignUi.Read(length);
+                i.Limit=DesignUi.Read(limit);
+                i.Derating=DesignUi.Read(correction);
+                i.ConductorTemp=DesignUi.Read(temp);
+                i.PowerFactor=ac?(feederPf??DesignUi.Read(pf)):1;
+                i.Reactance=ac?DesignUi.Read(reactance):0;
                 i.ProtectionAmps=String.IsNullOrWhiteSpace(protection.Text)?0:DesignUi.Read(protection);
-                var r=VoltageDrop.Check(i,i.Options(),start.SelectedIndex-1);Result=r;
-                initialSize.Text=r.Start.Wire.Size;initialDetails.Text=Details(r.Start)+"\n"+Verdict(r.Start,i);
+                var r=VoltageDrop.Check(i,i.Options(),start.SelectedIndex-1);
+                Result=r;
+                initialSize.Text=r.Start.Wire.Size;
+                initialDetails.Text=Details(r.Start)+"\n"+Verdict(r.Start,i);
                 if(r.Choice!=null) {
-                    finalCaption.Text=r.Start==r.Choice?"현재 규격 유지":"자동 상향 후보";finalSize.Text=r.Choice.Wire.Size;
+                    finalCaption.Text=r.Start==r.Choice?"현재 규격 유지":"자동 상향 후보";
+                    finalSize.Text=r.Choice.Wire.Size;
                     finalDetails.Text=Details(r.Choice)+"\n허용전류 "+DesignUi.F(r.Choice.Wire.Permitted)+" A · "+DesignUi.F(i.Limit)+"% 이내";
-                } else {finalCaption.Text="검증 결과";finalSize.Text="표 범위 초과";finalDetails.Text="이 제품표에서 조건을 모두 만족하는 상위 규격이 없습니다.";}
+                } else {finalCaption.Text="검증 결과";
+                finalSize.Text="표 범위 초과";
+                finalDetails.Text="이 제품표에서 조건을 모두 만족하는 상위 규격이 없습니다.";}
                 copy.IsEnabled=true;
             } catch(PlannerInputException e) {Invalid(e.Message);}catch(OverflowException){Invalid("입력 값이 계산 범위를 벗어났습니다.");}
         }
@@ -128,7 +170,9 @@ namespace CtrlDesk
         }
         private void Invalid(string msg)
         {Result=null;copy.IsEnabled=false;initialSize.Text=finalSize.Text="—";initialDetails.Text=finalDetails.Text="";finalCaption.Text="검증 결과";
-            problem.Text=msg;problem.Foreground=Ui.Warning;problem.Visibility=Visibility.Visible;}
+            problem.Text=msg;
+            problem.Foreground=Ui.Warning;
+            problem.Visibility=Visibility.Visible;}
         private void Copy()
         {
             var text=family.Text+"\r\n계통\t"+LoadDashboard.CircuitName((Circuit)circuit.Selected)+" "+volts.Text+" V\r\n설계전류\t"+amps.Text+" A\r\n편도 길이\t"+

@@ -247,10 +247,17 @@ namespace CtrlDesk
 
         private SetupWindow(bool update)
         {
-            Title = "CtrlDesk 설치"; Width = 430; SizeToContent = SizeToContent.Height;
-            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; AllowsTransparency = true;
-            Background = Brushes.Transparent; FontFamily = Ui.Typeface; WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Topmost = true; ShowInTaskbar = true;
+            Title = "CtrlDesk 설치";
+            Width = 430;
+            SizeToContent = SizeToContent.Height;
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            AllowsTransparency = true;
+            Background = Brushes.Transparent;
+            FontFamily = Ui.Typeface;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            Topmost = true;
+            ShowInTaskbar = true;
             var body = new StackPanel { Margin = new Thickness(22, 18, 22, 18) };
             var title = Ui.Text(update ? "CtrlDesk 업데이트" : "CtrlDesk 설치", 22, Ui.Ink, true);
             title.MouseLeftButtonDown += delegate { if (Mouse.LeftButton == MouseButtonState.Pressed) DragMove(); };

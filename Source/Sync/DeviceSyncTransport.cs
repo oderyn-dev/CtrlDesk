@@ -53,7 +53,8 @@ namespace CtrlDesk
                 using (client)
                 using (var deadline = new Timer(delegate { client.Close(); },null,25000,Timeout.Infinite))
                 {
-                    client.ReceiveTimeout = 10000; client.SendTimeout = 10000;
+                    client.ReceiveTimeout = 10000;
+                    client.SendTimeout = 10000;
                     using (var tls = new SslStream(client.GetStream(),false))
                     {
                         tls.AuthenticateAsServer(cert,false,SslProtocols.Tls12,false);
@@ -76,7 +77,9 @@ namespace CtrlDesk
                         var header = Encoding.ASCII.GetBytes("HTTP/1.1 " + status + " " + StatusText(status) + "\r\n" +
                             "Content-Type: application/json; charset=utf-8\r\nCache-Control: no-store\r\nConnection: close\r\n" +
                             "X-Content-Type-Options: nosniff\r\nContent-Length: " + payload.Length.ToString(CultureInfo.InvariantCulture) + "\r\n\r\n");
-                        tls.Write(header,0,header.Length); tls.Write(payload,0,payload.Length); tls.Flush();
+                        tls.Write(header,0,header.Length);
+                        tls.Write(payload,0,payload.Length);
+                        tls.Flush();
                     }
                 }
             }
@@ -156,7 +159,9 @@ namespace CtrlDesk
             if (headers.ContainsKey("Expect"))
             {
                 if (!String.Equals(headers["Expect"],"100-continue",StringComparison.OrdinalIgnoreCase)) throw new DeviceSyncError(400);
-                var ready = Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n"); stream.Write(ready,0,ready.Length); stream.Flush();
+                var ready = Encoding.ASCII.GetBytes("HTTP/1.1 100 Continue\r\n\r\n");
+                stream.Write(ready,0,ready.Length);
+                stream.Flush();
             }
             var content = new byte[bytes];
             for (int offset=0; offset < bytes;)

@@ -51,7 +51,9 @@ internal static class DeviceSyncChecks
     {
         var uri = new Uri(server.NewLink());
         var q = HttpUtility.ParseQueryString(uri.Query);
-        port = Int32.Parse(q["port"],CultureInfo.InvariantCulture); pin=q["pin"]; clientAddress=IPAddress.Parse(q["host"]);
+        port = Int32.Parse(q["port"],CultureInfo.InvariantCulture);
+        pin=q["pin"];
+        clientAddress=IPAddress.Parse(q["host"]);
         Check(pin.Length == 64 && q["code"].Length >= 40 && uri.Host == "pair","pairing URL shape");
         return q["code"];
     }
@@ -60,7 +62,8 @@ internal static class DeviceSyncChecks
         using (var client=new TcpClient())
         {
             client.Connect(clientAddress,port);
-            client.ReceiveTimeout=6000; client.SendTimeout=6000;
+            client.ReceiveTimeout=6000;
+            client.SendTimeout=6000;
             using (var tls=new SslStream(client.GetStream(),false,(s,cert,chain,errors)=>
                 cert!=null && DeviceSecrets.Equal(DeviceSecrets.Hash(cert.GetRawCertData()),otherPin??pin)))
             {
@@ -69,8 +72,10 @@ internal static class DeviceSyncChecks
                 var head = method+" "+path+" HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"+
                     (body.Length==0 ? "" : "Content-Type: application/json\r\nContent-Length: "+body.Length+"\r\n")+
                     (token==null ? "" : "Authorization: Bearer "+token+"\r\n")+"\r\n";
-                var header=Encoding.ASCII.GetBytes(head); tls.Write(header,0,header.Length);
-                if (body.Length>0) tls.Write(body,0,body.Length); tls.Flush();
+                var header=Encoding.ASCII.GetBytes(head);
+                tls.Write(header,0,header.Length);
+                if (body.Length>0) tls.Write(body,0,body.Length);
+                tls.Flush();
                 using (var reader=new StreamReader(tls,new UTF8Encoding(false,true)))
                 {
                     var status=Int32.Parse(reader.ReadLine().Split(' ')[1],CultureInfo.InvariantCulture);
@@ -244,11 +249,14 @@ internal static class DeviceSyncChecks
     private static void ReconnectChecks(string a,string b)
     {
         const string device="/v1/device", queue="/v1/handoffs";
-        var first=IPAddress.Loopback; var second=IPAddress.Parse("127.0.0.2");
+        var first=IPAddress.Loopback;
+        var second=IPAddress.Parse("127.0.0.2");
         var publicAddress=IPAddress.Parse("203.0.113.40");
-        var oldPort=port; var expectedPin=pin;
+        var oldPort=port;
+        var expectedPin=pin;
         var peers=Ui(()=>server.Peers());
-        var aId=peers[0].Id; var bId=peers[1].Id;
+        var aId=peers[0].Id;
+        var bId=peers[1].Id;
         var createdAt=clock;
         var inbound=new { id=Guid.NewGuid().ToString("D"),text="합성 출장 메모" };
         Ui(delegate {
@@ -361,7 +369,8 @@ internal static class DeviceSyncChecks
             Check(server.Enabled && server.Host==second.ToString() && server.Peers().Select(p=>p.Id).SequenceEqual(new[]{aId,bId}),
                 "new address and both stable peer IDs survive restart even if previous IP returns");
         });
-        var nextA=Call("GET",queue,null,a).Rows("items").Single(); var nextB=Call("GET",queue,null,b).Rows("items").Single();
+        var nextA=Call("GET",queue,null,a).Rows("items").Single();
+        var nextB=Call("GET",queue,null,b).Rows("items").Single();
         Check((string)nextA["id"]==(string)ar["id"] && (string)nextA["text"]=="A에게 전달" &&
             (string)nextB["id"]==(string)br["id"] && (string)nextB["text"]=="B에게 전달","outbound messages preserve identity and recipient across address change and restart");
         Check(Call("POST",queue,inbound,a).Status==200 && Call("POST",queue,cleared,a).Status==200 &&
@@ -406,7 +415,8 @@ internal static class DeviceSyncChecks
         Check(Call("GET","/v1/agenda?from=2026-02-30&to=2026-03-02",null,a).Status==400,"strict dates");
         var agenda=Call("GET",range,null,a);
         Check(agenda.Status==200 && !agenda.Text.Contains("SECRET") && !agenda.Text.Contains("synthetic-"),"redacted snapshot");
-        var meeting=agenda.Rows("events").Single(); var task=agenda.Rows("tasks").Single();
+        var meeting=agenda.Rows("events").Single();
+        var task=agenda.Rows("tasks").Single();
         Check((string)agenda.Json["zone"]==DeviceSyncData.ZoneName(TimeZoneInfo.Local) &&
             DeviceSyncData.ZoneName(TimeZoneInfo.FindSystemTimeZoneById("Korea Standard Time"))=="Asia/Seoul" &&
             DeviceSyncData.ZoneName(TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time"))=="Asia/Bangkok","agenda names the PC zone");
@@ -414,7 +424,8 @@ internal static class DeviceSyncChecks
         DeviceSyncData.FromDeviceClock("Asia/Ho_Chi_Minh",TimeZoneInfo.FindSystemTimeZoneById("Korea Standard Time"),ref movedDay,ref movedStart);
         Check(movedDay=="2026-12-04" && movedStart=="01:30","a Bac Ninh 23:30 entry lands at 01:30 next day on a Seoul PC");
         Check((string)meeting["kind"]=="meeting" && (string)meeting["day"]=="2026-12-02" && (string)meeting["endDay"]==day && (string)meeting["end"]=="10:00","carry-in meeting");
-        var taskUrl="/v1/tasks/"+(string)task["id"]; var stamp=(string)task["stamp"];
+        var taskUrl="/v1/tasks/"+(string)task["id"];
+        var stamp=(string)task["stamp"];
         Ui(delegate { planner.RenameTask("synthetic-task","새 도면 검토"); });
         Check(Call("PUT",taskUrl,new {done=true,stamp=stamp},a).Status==409,"stale task update");
         Check(Call("PUT",taskUrl,new {done=false,stamp=stamp},a).Status==200,"task state already desired");
@@ -475,9 +486,12 @@ internal static class DeviceSyncChecks
     {
         if (args.Length<3 || !Path.IsPathRooted(args[1]) || !Path.IsPathRooted(args[2]) || Directory.Exists(args[1]) || File.Exists(args[2]))
             throw new ArgumentException("Pass a new absolute synthetic folder and a new absolute pairing-link file.");
-        folder=args[1]; Directory.CreateDirectory(folder);
-        planPath=Path.Combine(folder,"planner.json"); configPath=Path.Combine(folder,"devices.dat");
-        planner=new PlannerStore(planPath); Seed(PlannerStore.DayKey(DateTime.Today));
+        folder=args[1];
+        Directory.CreateDirectory(folder);
+        planPath=Path.Combine(folder,"planner.json");
+        configPath=Path.Combine(folder,"devices.dat");
+        planner=new PlannerStore(planPath);
+        Seed(PlannerStore.DayKey(DateTime.Today));
         using(server=new DeviceSyncService(planner,null,dispatcher,configPath,null,()=>new[]{ IPAddress.Loopback }))
         {
             server.Enable(IPAddress.Loopback,0);
@@ -495,7 +509,8 @@ internal static class DeviceSyncChecks
                 PublishFixtureFile(Path.Combine(folder,"peer-count.txt"),peers.Length.ToString(CultureInfo.InvariantCulture));
                 PublishFixtureFile(Path.Combine(folder,"inbox-count.txt"),server.Inbox().Length.ToString(CultureInfo.InvariantCulture));
             };
-            server.Changed+=delegate {snapshot();}; snapshot();
+            server.Changed+=delegate {snapshot();};
+            snapshot();
             var timer=new DispatcherTimer {Interval=TimeSpan.FromSeconds(1)};
             var deadline=DateTime.UtcNow.AddMinutes(12);
             timer.Tick+=delegate {
@@ -514,7 +529,8 @@ internal static class DeviceSyncChecks
                 }
                 if (ConsumeFixtureCommand("revoke-first") && firstPeer!=null)
                 {
-                    server.RemovePeer(firstPeer); snapshot();
+                    server.RemovePeer(firstPeer);
+                    snapshot();
                     PublishFixtureFile(Path.Combine(folder,"revoked"),"1");
                 }
                 if(!server.PairAvailable)
@@ -542,7 +558,8 @@ internal static class DeviceSyncChecks
         try
         {
             File.WriteAllText(staged,value,new UTF8Encoding(false));
-            if(File.Exists(file)) File.Replace(staged,file,null); else File.Move(staged,file);
+            if(File.Exists(file)) File.Replace(staged,file,null);
+            else File.Move(staged,file);
         }
         finally { if(File.Exists(staged)) File.Delete(staged); }
     }
@@ -551,16 +568,20 @@ internal static class DeviceSyncChecks
     {
         var file=Path.Combine(folder,name);
         if(!File.Exists(file)) return false;
-        File.Delete(file); return true;
+        File.Delete(file);
+        return true;
     }
 
     [STAThread]
     public static int Main(string[] args)
     {
-        CalendarLibraries.Load(); dispatcher=Dispatcher.CurrentDispatcher;
+        CalendarLibraries.Load();
+        dispatcher=Dispatcher.CurrentDispatcher;
         if (args.Length>0 && args[0]=="serve") return ServeFixture(args);
-        folder=Path.Combine(args[0],"device-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(folder);
-        planPath=Path.Combine(folder,"planner.json"); configPath=Path.Combine(folder,"devices.dat");
+        folder=Path.Combine(args[0],"device-"+Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        planPath=Path.Combine(folder,"planner.json");
+        configPath=Path.Combine(folder,"devices.dat");
         Exception error=null;
         Task.Run(delegate {
             try { Run(); }
@@ -569,6 +590,7 @@ internal static class DeviceSyncChecks
         });
         Dispatcher.Run();
         if(error!=null) {Console.Error.WriteLine(error);return 1;}
-        Console.WriteLine(assertions+" device sync assertions passed (two real loopback addresses, pinned TLS, DPAPI rollback, two recipients, WPF reconnect)."); return 0;
+        Console.WriteLine(assertions+" device sync assertions passed (two real loopback addresses, pinned TLS, DPAPI rollback, two recipients, WPF reconnect).");
+        return 0;
     }
 }

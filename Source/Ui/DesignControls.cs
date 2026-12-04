@@ -32,8 +32,13 @@ namespace CtrlDesk
         internal static TextBox Box(string title, string value)
         {
             var box = CalculatorUi.Input(title, value);
-            box.Background = Inset; box.Foreground = Paper; box.BorderBrush = Edge;
-            box.FontFamily = Digits; box.FontSize = 14; box.Height = 29; box.MaxLength = 32;
+            box.Background = Inset;
+            box.Foreground = Paper;
+            box.BorderBrush = Edge;
+            box.FontFamily = Digits;
+            box.FontSize = 14;
+            box.Height = 29;
+            box.MaxLength = 32;
             box.GotKeyboardFocus += delegate { box.SelectAll(); };
             return box;
         }
@@ -56,7 +61,9 @@ namespace CtrlDesk
             row.ColumnDefinitions.Add(new ColumnDefinition());
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(gap) });
             row.ColumnDefinitions.Add(new ColumnDefinition());
-            row.Children.Add(left); Grid.SetColumn(right,2); row.Children.Add(right);
+            row.Children.Add(left);
+            Grid.SetColumn(right,2);
+            row.Children.Add(right);
             return row;
         }
         // Reference values (safety factor, power factor, drop limit, ...) start locked so a stray keystroke cannot change a
@@ -65,8 +72,11 @@ namespace CtrlDesk
         {
             var row = new DockPanel { LastChildFill = true };
             var key = LockButton(delegate(bool locked) { Lock(box, locked); });
-            key.Margin = new Thickness(4, 0, 0, 0); key.Height = box.Height;
-            DockPanel.SetDock(key, Dock.Right); row.Children.Add(key); row.Children.Add(box);
+            key.Margin = new Thickness(4, 0, 0, 0);
+            key.Height = box.Height;
+            DockPanel.SetDock(key, Dock.Right);
+            row.Children.Add(key);
+            row.Children.Add(box);
             AutomationProperties.SetName(key, AutomationProperties.GetName(box) + " 잠금");
             Lock(box, true);
             return row;
@@ -95,7 +105,9 @@ namespace CtrlDesk
                 apply(locked);
             }, Inset, Muted);
             key.FontFamily = new FontFamily("Segoe MDL2 Assets, Segoe UI Symbol");
-            key.FontSize = 12; key.Width = 29; key.Padding = new Thickness(0);
+            key.FontSize = 12;
+            key.Width = 29;
+            key.Padding = new Thickness(0);
             key.ToolTip = "잠금 해제하고 수정";
             return key;
         }
@@ -165,7 +177,9 @@ namespace CtrlDesk
             {
                 var b=new RadioButton { Content=captions[i], GroupName=group, Template=Skin, Foreground=DesignUi.Muted,
                     FontSize=12, Padding=new Thickness(9,4,9,4), Margin=new Thickness(0,0,4,0), Cursor=Cursors.Hand };
-                buttons[i]=b; Children.Add(b); b.Checked+=delegate { if (Changed!=null) Changed(); };
+                buttons[i]=b;
+                Children.Add(b);
+                b.Checked+=delegate { if (Changed!=null) Changed(); };
             }
             Selected=selected;
         }
@@ -182,19 +196,30 @@ namespace CtrlDesk
         {
             var head=new DockPanel();
             var valueRow=new StackPanel { Orientation=Orientation.Horizontal };
-            Entry=DesignUi.Box(label,DesignUi.F(initial)); Entry.Width=62; Entry.Height=25; Entry.TextAlignment=TextAlignment.Right;
+            Entry=DesignUi.Box(label,DesignUi.F(initial));
+            Entry.Width=62;
+            Entry.Height=25;
+            Entry.TextAlignment=TextAlignment.Right;
             Entry.Padding=new Thickness(3,0,5,0);
             Unit=Ui.Text(unit,11,DesignUi.Muted);
             Unit.Margin=new Thickness(4,0,0,0);
-            valueRow.Children.Add(Entry); valueRow.Children.Add(Unit);
-            DockPanel.SetDock(valueRow,Dock.Right); head.Children.Add(valueRow); head.Children.Add(Ui.Text(label,12,DesignUi.Paper,true)); Children.Add(head);
+            valueRow.Children.Add(Entry);
+            valueRow.Children.Add(Unit);
+            DockPanel.SetDock(valueRow,Dock.Right);
+            head.Children.Add(valueRow);
+            head.Children.Add(Ui.Text(label,12,DesignUi.Paper,true));
+            Children.Add(head);
             Slider=new Slider { Minimum=(double)minimum, Maximum=(double)maximum, Value=(double)initial, SmallChange=(double)step,
                 LargeChange=(double)step * 10, TickFrequency=(double)step, IsSnapToTickEnabled=true, IsMoveToPointEnabled=true,
                 Template=DesignUi.SliderSkin, Margin=new Thickness(0,2,0,0), Height=22 };
-            AutomationProperties.SetName(Slider,label+" 슬라이더"); Children.Add(Slider);
+            AutomationProperties.SetName(Slider,label+" 슬라이더");
+            Children.Add(Slider);
             Slider.ValueChanged+=delegate {
                 if (syncing) return;
-                syncing=true; Entry.Text=DesignUi.F((decimal)Slider.Value,"0.####"); syncing=false; Notify();
+                syncing=true;
+                Entry.Text=DesignUi.F((decimal)Slider.Value,"0.####");
+                syncing=false;
+                Notify();
             };
             Entry.TextChanged+=delegate {
                 if (syncing) return;
@@ -211,10 +236,13 @@ namespace CtrlDesk
         {
             var valueRow = (StackPanel)Entry.Parent;
             var key = DesignUi.LockButton(delegate(bool locked) { DesignUi.Lock(Entry, locked); Slider.IsEnabled = !locked; });
-            key.Height = Entry.Height; key.Width = 25; key.Margin = new Thickness(4, 0, 0, 0);
+            key.Height = Entry.Height;
+            key.Width = 25;
+            key.Margin = new Thickness(4, 0, 0, 0);
             AutomationProperties.SetName(key, AutomationProperties.GetName(Entry) + " 잠금");
             valueRow.Children.Add(key);
-            DesignUi.Lock(Entry, true); Slider.IsEnabled = false;
+            DesignUi.Lock(Entry, true);
+            Slider.IsEnabled = false;
             return this;
         }
     }

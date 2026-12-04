@@ -107,7 +107,9 @@ namespace CtrlDesk
             if (due.Count > 0 || synced || receipts.Count != settings.Receipts.Length || settings.LastCheckUtc <= 0 ||
                 Math.Abs(utc - settings.LastCheckUtc) >= CheckpointInterval.Ticks)
             {
-                var next = settings.Copy(); next.Receipts = receipts.Values.ToArray(); next.LastCheckUtc = utc;
+                var next = settings.Copy();
+                next.Receipts = receipts.Values.ToArray();
+                next.LastCheckUtc = utc;
                 next.LastGoogleCheckUtc = advanceGoogle ? utc : lastGoogleScan;
                 if (!TrySave(next)) return false;
             }
@@ -136,7 +138,8 @@ namespace CtrlDesk
             var receipts = Receipts(now);
             receipts[key] = new ReminderReceipt { Key = key, ChangedUtc = now.UtcDateTime.Ticks, Dismissed = !snooze,
                 SnoozeUntilUtc = snooze ? now.UtcDateTime.AddMinutes(10).Ticks : 0 };
-            var next = settings.Copy(); next.Receipts = receipts.Values.ToArray();
+            var next = settings.Copy();
+            next.Receipts = receipts.Values.ToArray();
             // Persist before updating the window. A locked file leaves the original button available.
             LocalFile.Write(path, next);
             settings = next;

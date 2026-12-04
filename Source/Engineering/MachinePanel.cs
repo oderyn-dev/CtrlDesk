@@ -11,7 +11,8 @@ namespace CtrlDesk
     {
         private sealed class Field
         {
-            internal string Label, Initial, Example; internal bool Signed;
+            internal string Label, Initial, Example;
+            internal bool Signed;
             internal Field(string label,string initial,string example,bool signed=false)
             {Label=label;Initial=initial;Example=example;Signed=signed;}
         }
@@ -64,7 +65,8 @@ namespace CtrlDesk
 
         private void Add(string name,string note,string source,Func<double[],MachineResult> calculate,params Field[] inputs)
         {
-            var panel=new StackPanel(); var boxes=new TextBox[inputs.Length];
+            var panel=new StackPanel();
+            var boxes=new TextBox[inputs.Length];
             var fields=new List<UIElement>();
             for(int i=0;i<inputs.Length;i++)
             {
@@ -73,18 +75,26 @@ namespace CtrlDesk
             }
             for(int i=0;i<fields.Count;i+=2)
                 panel.Children.Add(i+1<fields.Count?CalculatorUi.Row(fields[i],fields[i+1]):CalculatorUi.Row(fields[i]));
-            var summary=Ui.Text("",19,Ui.Accent,true);summary.TextWrapping=TextWrapping.Wrap;
+            var summary=Ui.Text("",19,Ui.Accent,true);
+            summary.TextWrapping=TextWrapping.Wrap;
             var detail=CalculatorUi.Paragraph("",12,Ui.Ink);
-            var result=new StackPanel();result.Children.Add(summary);result.Children.Add(detail);
+            var result=new StackPanel();
+            result.Children.Add(summary);
+            result.Children.Add(detail);
             panel.Children.Add(new Border{Child=result,Background=Ui.Raised,Padding=new Thickness(10),CornerRadius=new CornerRadius(7)});
             panel.Children.Add(CalculatorUi.Paragraph(note,11,Ui.Dim));
             var options=new DockPanel();
             var sample=Ui.Button("예시 입력",delegate {for(var i=0;i<inputs.Length;i++)boxes[i].Text=inputs[i].Example;},null,Ui.Accent);
-            DockPanel.SetDock(sample,Dock.Right);options.Children.Add(sample);
+            DockPanel.SetDock(sample,Dock.Right);
+            options.Children.Add(sample);
             var link=Ui.Button("제조사 자료 ↗",delegate {try{DesktopLink.Open(new Uri(source));}catch(PlannerInputException e){detail.Text=e.Message;}},null,Ui.Dim);
-            link.HorizontalAlignment=HorizontalAlignment.Left; options.Children.Add(link);panel.Children.Add(options);
+            link.HorizontalAlignment=HorizontalAlignment.Left;
+            options.Children.Add(link);
+            panel.Children.Add(options);
             Action update=delegate {
-                summary.Foreground=Ui.Accent;summary.Text="—";detail.Text="장비 값을 입력하세요.";
+                summary.Foreground=Ui.Accent;
+                summary.Text="—";
+                detail.Text="장비 값을 입력하세요.";
                 var values=new double[boxes.Length];
                 for(var i=0;i<boxes.Length;i++)
                 {
@@ -98,7 +108,9 @@ namespace CtrlDesk
                 catch(PlannerInputException e){detail.Text=e.Message;}
             };
             foreach(var box in boxes)box.TextChanged+=delegate {update();};
-            update();titles.Add(name);forms.Add(panel);
+            update();
+            titles.Add(name);
+            forms.Add(panel);
         }
     }
 }

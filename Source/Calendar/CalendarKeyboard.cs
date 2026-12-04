@@ -58,14 +58,22 @@ namespace CtrlDesk
             DateTime next;
             switch (e.Key)
             {
-                case Key.Left: next = day.AddDays(-1); break;
-                case Key.Right: next = day.AddDays(1); break;
-                case Key.Up: next = day.AddDays(-7); break;
-                case Key.Down: next = day.AddDays(7); break;
-                case Key.Home: next = Monday(day); break;
-                case Key.End: next = Monday(day).AddDays(6); break;
-                case Key.PageUp: next = day.AddMonths(-1); break;
-                case Key.PageDown: next = day.AddMonths(1); break;
+                case Key.Left: next = day.AddDays(-1);
+                break;
+                case Key.Right: next = day.AddDays(1);
+                break;
+                case Key.Up: next = day.AddDays(-7);
+                break;
+                case Key.Down: next = day.AddDays(7);
+                break;
+                case Key.Home: next = Monday(day);
+                break;
+                case Key.End: next = Monday(day).AddDays(6);
+                break;
+                case Key.PageUp: next = day.AddMonths(-1);
+                break;
+                case Key.PageDown: next = day.AddMonths(1);
+                break;
                 case Key.F2:
                     e.Handled = true;
                     BeginQuickEntry(day);
@@ -73,7 +81,8 @@ namespace CtrlDesk
                 case Key.Enter:
                 case Key.Space:
                     e.Handled = true;
-                    SelectedDay = day; RenderSelection();
+                    SelectedDay = day;
+                    RenderSelection();
                     if (DaySelected != null) DaySelected(day);
                     return;
                 default: return;

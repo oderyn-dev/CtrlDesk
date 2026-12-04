@@ -16,7 +16,10 @@ namespace CtrlDesk
         public WorkPattern()
         {
             Days = 62; // Monday through Friday, with Sunday at bit zero.
-            Start = "08:30"; End = "17:30"; LunchStart = "12:00"; LunchEnd = "13:00";
+            Start = "08:30";
+            End = "17:30";
+            LunchStart = "12:00";
+            LunchEnd = "13:00";
         }
 
         internal WorkPattern Copy()

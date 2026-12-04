@@ -145,7 +145,8 @@ namespace CtrlDesk
                 if (nearby == null || nearbyDay != day || nearbyZone != zone)
                 {
                     nearby = ReadEvents(day.AddDays(-120), day.AddDays(400), true);
-                    nearbyDay = day; nearbyZone = zone;
+                    nearbyDay = day;
+                    nearbyZone = zone;
                 }
                 return nearby;
             }
@@ -303,7 +304,8 @@ namespace CtrlDesk
             var changed=false;
             foreach(var item in items)
             {
-                item.Title=RequiredTitle(item.Title);item.ToEntry();
+                item.Title=RequiredTitle(item.Title);
+                item.ToEntry();
                 var i=next.FindIndex(row=>row.Id==item.Id);
                 if(i<0){next.Add(item);changed=true;continue;}
                 var old=next[i];
@@ -336,7 +338,8 @@ namespace CtrlDesk
             id = RecurringPlan.SeriesId(id);
             if (String.IsNullOrEmpty(id)) return;
             var colors = new Dictionary<string, string>(document.Colors ?? new Dictionary<string, string>());
-            if (String.IsNullOrEmpty(color) || Ui.EntryColor(color) == null) colors.Remove(id); else colors[id] = color;
+            if (String.IsNullOrEmpty(color) || Ui.EntryColor(color) == null) colors.Remove(id);
+            else colors[id] = color;
             Commit(new PlannerDocument { Appointments = document.Appointments, Tasks = document.Tasks, Colors = colors });
         }
 

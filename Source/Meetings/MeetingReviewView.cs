@@ -26,7 +26,8 @@ namespace CtrlDesk
                 date = date.Length == 0 ? "이전 기록 · 수신 시각 미기록" : "기록 " + date;
                 var row = new StackPanel { Margin = new Thickness(2, 5, 2, 6) };
                 var title = Ui.Text(MeetingReview.Label(item.Kind) + "   " + date, 13, Ui.Ink, true);
-                title.TextWrapping = TextWrapping.Wrap; row.Children.Add(title);
+                title.TextWrapping = TextWrapping.Wrap;
+                row.Children.Add(title);
                 if (!String.IsNullOrEmpty(item.ReceivedAt))
                     row.Children.Add(CalculatorUi.Paragraph("실제 수신   " + MeetingReview.ReceiptLabel(item.ReceivedAt), 12, Ui.Accent));
                 if (!String.IsNullOrEmpty(item.Text)) row.Children.Add(CalculatorUi.Paragraph(item.Text, 13, Ui.Ink));
@@ -40,14 +41,16 @@ namespace CtrlDesk
                     else
                     {
                         var file = ActionButton(label, () => InspectEvidence(pinned), status);
-                        file.HorizontalAlignment = HorizontalAlignment.Left; row.Children.Add(file);
+                        file.HorizontalAlignment = HorizontalAlignment.Left;
+                        row.Children.Add(file);
                     }
                 }
                 rows.Children.Add(row);
             }
             var log = new Expander { Header = "검토 이력  " + history.Length, Content = rows, Foreground = Ui.Ink,
                 Margin = new Thickness(0, 7, 0, 8), HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(log, "검토 이력"); page.Children.Add(log);
+            AutomationProperties.SetName(log, "검토 이력");
+            page.Children.Add(log);
         }
 
         private TextBox AddReceiptTime()
@@ -57,7 +60,8 @@ namespace CtrlDesk
             content.Children.Add(value);
             content.Children.Add(CalculatorUi.Paragraph("2026-12-08 또는 2026-12-08 14:20 · PC 현지 시각. 한국 시각은 +09:00을 덧붙이세요.", 12, Ui.Dim));
             var extra = new Expander { Header = "수신 일시 지정", Content = content, Foreground = Ui.Dim, Margin = new Thickness(0, 2, 0, 4) };
-            AutomationProperties.SetName(extra, "수신 일시 지정"); page.Children.Add(extra);
+            AutomationProperties.SetName(extra, "수신 일시 지정");
+            page.Children.Add(extra);
             return value;
         }
 

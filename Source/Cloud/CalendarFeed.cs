@@ -63,7 +63,8 @@ namespace CtrlDesk
             if(calendar==null)throw new PlannerInputException("ICS 달력을 읽지 못했습니다.");
             var sourceKey = source == "file" ? null : CalendarSource.KeyFor("ics", source);
             var sourceName = CloudText.Label(calendar.Properties.Get<string>("X-WR-CALNAME"), "ICS 구독");
-            var from=anchor.Date.AddYears(-1);var until=anchor.Date.AddYears(2);
+            var from=anchor.Date.AddYears(-1);
+            var until=anchor.Date.AddYears(2);
             var result=new Dictionary<string,CalendarEntry>();
             var privateSeries = new HashSet<string>(calendar.Events.Where(e => e.RecurrenceIdentifier == null && Private(e)).Select(e => e.Uid));
             foreach(var item in calendar.Events.Where(e=>e.RecurrenceIdentifier==null && e.RecurrenceRule==null && !e.Properties.ContainsKey("RDATE")))
@@ -137,7 +138,10 @@ namespace CtrlDesk
 
         internal CalendarFeed(HttpClient client,string path)
         {
-            http=client;cachePath=path;Entries=new CalendarEntry[0];Status="구독 없음";
+            http=client;
+            cachePath=path;
+            Entries=new CalendarEntry[0];
+            Status="구독 없음";
             try
             {
                 if(!File.Exists(path))return;
@@ -145,12 +149,14 @@ namespace CtrlDesk
                 var bytes=ProtectedData.Unprotect(Convert.FromBase64String(encoded),null,DataProtectionScope.CurrentUser);
                 cache=CloudJson.Read<CalendarFeedCache>(Encoding.UTF8.GetString(bytes))??cache;
                 if(Configured){Entries=ICalendarReader.Read(cache.Text,cache.Url,anchor);entriesAnchor=anchor;Status=Stamp(cache)+" · 저장본";}
-            }catch(Exception){unreadableCache=true;Status="저장된 ICS 구독을 열 수 없습니다.";}
+            }catch(Exception){unreadableCache=true;
+            Status="저장된 ICS 구독을 열 수 없습니다.";}
         }
 
         private static string Stamp(CalendarFeedCache state)
         {
-            DateTime t;return DateTime.TryParse(state.CheckedUtc,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out t)?
+            DateTime t;
+            return DateTime.TryParse(state.CheckedUtc,CultureInfo.InvariantCulture,DateTimeStyles.RoundtripKind,out t)?
                 t.ToLocalTime().ToString("yyyy.MM.dd HH:mm")+" 갱신":"갱신 시각 미확인";
         }
 
@@ -159,11 +165,15 @@ namespace CtrlDesk
             if(anchor.Year==day.Year && anchor.Month==day.Month)return;
             anchor=day.Date;
             if(!Configured)return;
-            var data=cache;var requested=anchor;
+            var data=cache;
+            var requested=anchor;
             try {
                 var next=await Task.Run(()=>ICalendarReader.Read(data.Text,data.Url,requested));
                 if(cache!=data||anchor!=requested)return;
-                Entries=next;entriesAnchor=requested;unreadableCache=false;if(Changed!=null)Changed();
+                Entries=next;
+                entriesAnchor=requested;
+                unreadableCache=false;
+                if(Changed!=null)Changed();
             } catch(Exception){if(cache==data)Status="이 기간의 ICS 반복 일정을 펼칠 수 없습니다.";}
         }
 
@@ -187,17 +197,25 @@ namespace CtrlDesk
                     using(var stream=await reply.Content.ReadAsStreamAsync())
                     using(var body=new MemoryStream())
                     {
-                        var buffer=new byte[16384];int count;
+                        var buffer=new byte[16384];
+                        int count;
                         while((count=await stream.ReadAsync(buffer,0,buffer.Length,timeout.Token))>0)
                         {if(body.Length+count>Limit)throw new PlannerInputException("ICS 파일이 3 MB를 넘습니다.");body.Write(buffer,0,count);}
-                        var raw=Encoding.UTF8.GetString(body.ToArray());var date=anchor;
+                        var raw=Encoding.UTF8.GetString(body.ToArray());
+                        var date=anchor;
                         var next=await Task.Run(()=>ICalendarReader.Read(raw,url,date));
                         if(ticket!=generation)return false;
                         while(date!=anchor){date=anchor;next=await Task.Run(()=>ICalendarReader.Read(raw,url,date));if(ticket!=generation)return false;}
                         var saved=new CalendarFeedCache{Url=url,Text=raw,CheckedUtc=DateTime.UtcNow.ToString("o")};
                         var bytes=ProtectedData.Protect(Encoding.UTF8.GetBytes(CloudJson.Write(saved)),null,DataProtectionScope.CurrentUser);
                         LocalFile.Write(cachePath,Convert.ToBase64String(bytes));
-                        cache=saved;Entries=next;entriesAnchor=date;unreadableCache=false;Status=Stamp(saved);if(Changed!=null)Changed();return true;
+                        cache=saved;
+                        Entries=next;
+                        entriesAnchor=date;
+                        unreadableCache=false;
+                        Status=Stamp(saved);
+                        if(Changed!=null)Changed();
+                        return true;
                     }
                 }
             }
@@ -212,8 +230,14 @@ namespace CtrlDesk
 
         internal void Remove()
         {
-            if(File.Exists(cachePath))File.Delete(cachePath);generation++;
-            cache=new CalendarFeedCache();entriesAnchor=null;unreadableCache=false;Entries=new CalendarEntry[0];Status="구독 없음";if(Changed!=null)Changed();
+            if(File.Exists(cachePath))File.Delete(cachePath);
+            generation++;
+            cache=new CalendarFeedCache();
+            entriesAnchor=null;
+            unreadableCache=false;
+            Entries=new CalendarEntry[0];
+            Status="구독 없음";
+            if(Changed!=null)Changed();
         }
     }
 
@@ -230,7 +254,8 @@ namespace CtrlDesk
                 var a=new PlannerAppointment {Id=e.Id,Title=e.Title,Day=DayKey(e.Start),EndDay=end.Date>e.Start.Date?DayKey(end):null,
                     StartsAt=e.AllDay?null:e.Start.ToString("HH:mm"),EndsAt=e.AllDay?null:e.End.ToString("HH:mm"),Place=e.Location,Notes=e.Description,
                     Category=e.Category,Activity=e.Activity,SourcePrivate=e.SourcePrivate,ShowAsFree=e.ShowAsFree};
-                ValidateAppointment(a);added.Add(a);
+                ValidateAppointment(a);
+                added.Add(a);
             }
             var privateIds = new HashSet<string>(entries.Where(e => e.SourcePrivate).Select(e => e.Id));
             var updated = document.Appointments.Select(a => {

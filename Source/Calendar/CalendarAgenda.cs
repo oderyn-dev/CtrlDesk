@@ -29,7 +29,9 @@ namespace CtrlDesk
         internal void AttachWorkspace(Action<string,DateTime,string> open, Action<CalendarEntry> edit, Func<CalendarEntry,DateTime,bool> move,
             Action undo, Func<bool> canUndo, Action showDeleted, Func<bool> hasDeleted)
         {
-            OpenWorkspace = open; EditEntry = edit; MoveEntry = move;
+            OpenWorkspace = open;
+            EditEntry = edit;
+            MoveEntry = move;
             var layout = (DockPanel)Child;
             var bar = new WrapPanel { Margin = new Thickness(0,0,0,6) };
             bar.Children.Add(Ui.Text("CtrlDesk", 15, Ui.Ink, true));
@@ -52,16 +54,20 @@ namespace CtrlDesk
                     var option=Ui.MenuAction(CalendarVisibility.Label(item)+" 일정",delegate {
                         var size=preferences.Size.Copy();size.Audience=choice;preferences.Apply(size);preferences.Save();
                     });
-                    option.IsCheckable=true;option.IsChecked=choice==preferences.Size.Audience;menu.Items.Add(option);
+                    option.IsCheckable=true;
+                    option.IsChecked=choice==preferences.Size.Audience;
+                    menu.Items.Add(option);
                 }
-                menu.PlacementTarget=audience;menu.IsOpen=true;
+                menu.PlacementTarget=audience;
+                menu.IsOpen=true;
             };
             bar.Children.Add(audience);
             var restore = Ui.IconButton("\uE7A7", "되돌리기", null);
             var restoreMenu = Ui.Menu();
             var recent = Ui.MenuAction("최근 변경 되돌리기", delegate { if (canUndo()) undo(); });
             var deleted = Ui.MenuAction("최근 삭제한 항목", delegate { showDeleted(); });
-            restoreMenu.Items.Add(recent); restoreMenu.Items.Add(deleted);
+            restoreMenu.Items.Add(recent);
+            restoreMenu.Items.Add(deleted);
             restore.ContextMenu = restoreMenu;
             restore.Click += delegate
             {
@@ -78,8 +84,10 @@ namespace CtrlDesk
                 restore.IsEnabled = recent.IsEnabled || deleted.IsEnabled;
                 restore.ToolTip = deleted.IsEnabled ? "되돌리기 · 최근 삭제한 항목" : "최근 변경 되돌리기";
             };
-            UpdateUndo(); bar.Children.Add(restore);
-            DockPanel.SetDock(bar,Dock.Top); layout.Children.Insert(0,bar);
+            UpdateUndo();
+            bar.Children.Add(restore);
+            DockPanel.SetDock(bar,Dock.Top);
+            layout.Children.Insert(0,bar);
             Render();
         }
         internal Action UpdateUndo;
@@ -96,7 +104,8 @@ namespace CtrlDesk
 
         private void EnableDrag(Button button, CalendarEntry entry, string taskId)
         {
-            Point start = new Point(); bool armed = false;
+            Point start = new Point();
+            bool armed = false;
             button.PreviewMouseLeftButtonDown += delegate(object sender, MouseButtonEventArgs e) { start = e.GetPosition(this); armed = true; };
             button.PreviewMouseLeftButtonUp += delegate { armed = false; };
             button.QueryContinueDrag += delegate(object sender, QueryContinueDragEventArgs e)
@@ -111,8 +120,12 @@ namespace CtrlDesk
                 if (!armed || e.LeftButton != MouseButtonState.Pressed) return;
                 var next = e.GetPosition(this);
                 if (Math.Abs(next.X - start.X) < SystemParameters.MinimumHorizontalDragDistance && Math.Abs(next.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance) return;
-                armed = false; moving = entry; movingTask = taskId; button.ReleaseMouseCapture();
-                var data = new DataObject(); data.SetData(MoveFormat, taskId ?? entry.Id);
+                armed = false;
+                moving = entry;
+                movingTask = taskId;
+                button.ReleaseMouseCapture();
+                var data = new DataObject();
+                data.SetData(MoveFormat, taskId ?? entry.Id);
                 try { DragDrop.DoDragDrop(button, data, DragDropEffects.Move); }
                 finally { EndMove(); }
             };
@@ -128,13 +141,17 @@ namespace CtrlDesk
         private void ChooseView(string name)
         {
             FinishQuickEntry();
-            var size = preferences.Size.Copy(); size.DetailView = name;
-            preferences.Apply(size); if (!preferences.Save()) ShowNotice("보기 설정을 저장하지 못했습니다.");
+            var size = preferences.Size.Copy();
+            size.DetailView = name;
+            preferences.Apply(size);
+            if (!preferences.Save()) ShowNotice("보기 설정을 저장하지 못했습니다.");
         }
 
         private void RenderAgenda()
         {
-            cells.Clear(); previews.Clear(); folders.Clear();
+            cells.Clear();
+            previews.Clear();
+            folders.Clear();
             dayInput=null;
             var mode = rangeSettings.DetailView;
             var first = mode == "일" ? SelectedDay.Date : Monday(SelectedDay);
@@ -146,15 +163,18 @@ namespace CtrlDesk
             rangeFooter.Text = monthTitle.Text;
             UpdateTodayCaption(head.ActualWidth >= 840);
             var unit = mode == "일" ? "일" : "주";
-            AutomationProperties.SetName(previousPage, "이전 " + unit); AutomationProperties.SetName(nextPage, "다음 " + unit);
+            AutomationProperties.SetName(previousPage, "이전 " + unit);
+            AutomationProperties.SetName(nextPage, "다음 " + unit);
             if (mode == "주") panel.Children.Add(WeekTimeline(first));
             else
             {
                 for (int n = 0; n < days; n++)
                 {
-                    var d = first.AddDays(n); var dayEvents = EntriesOn(d);
+                    var d = first.AddDays(n);
+                    var dayEvents = EntriesOn(d);
                     var header = Ui.Text(d.ToString("M월 d일 ddd") + (d == today ? "  ·  오늘" : ""), 15, d == today ? Ui.Accent : Ui.Ink, true);
-                    header.Margin = new Thickness(4,12,0,4); panel.Children.Add(header);
+                    header.Margin = new Thickness(4,12,0,4);
+                    panel.Children.Add(header);
                     if (mode == "일")
                     {
                         dayInput=new InlineEntry(PlannerStore.DayKey(d) + " 일정 입력", "09:30 설비 회의", "", 30, line => SaveInline(d, line), onInput: text => PreviewZone(text, d));
@@ -164,12 +184,14 @@ namespace CtrlDesk
                     foreach (var e in dayEvents) panel.Children.Add(EventButton(d, e, EventHeight, true));
                 }
             }
-            alternate.Content = panel; UpdateFooter();
+            alternate.Content = panel;
+            UpdateFooter();
         }
 
         private Grid WeekTimeline(DateTime monday)
         {
-            var grid = new Grid(); grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(43) });
+            var grid = new Grid();
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(43) });
             for (var i = 0; i < 7; i++) grid.ColumnDefinitions.Add(new ColumnDefinition());
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
@@ -189,7 +211,8 @@ namespace CtrlDesk
                 var day = monday.AddDays(i);
                 var header = Ui.Button(day.ToString("M.d") + " " + Weekdays[i], delegate { SelectedDay = day; ChooseView("일"); }, null, day == today ? Ui.Accent : Ui.Ink);
                 Place(grid,header,0,i+1);
-                var all = new StackPanel(); foreach (var e in entries.Where(e => e.AllDay && e.OccursOn(day))) all.Children.Add(EventButton(day,e,EventHeight,false));
+                var all = new StackPanel();
+                foreach (var e in entries.Where(e => e.AllDay && e.OccursOn(day))) all.Children.Add(EventButton(day,e,EventHeight,false));
                 Place(grid,all,1,i+1);
                 var lane = new Grid { Background = day == today ? Ui.CalendarCurrentWeek : Ui.CalendarCell };
                 for (int h = lo; h < hi; h++)
@@ -206,23 +229,30 @@ namespace CtrlDesk
                     var group = new Grid();
                     foreach (var end in ends) group.ColumnDefinitions.Add(new ColumnDefinition());
                     foreach (var block in blocks) { Grid.SetColumn(block.Item1,block.Item2); group.Children.Add(block.Item1); }
-                    lane.Children.Add(group); ends.Clear(); blocks.Clear();
+                    lane.Children.Add(group);
+                    ends.Clear();
+                    blocks.Clear();
                 };
                 foreach (var e in dayItems)
                 {
                     var start = Math.Max(lo,(e.Start-day).TotalHours);
                     var stop = Math.Min(hi, Math.Max(start + .45,(e.End-day).TotalHours));
                     if (ends.Count > 0 && ends.Max() <= start) finishGroup();
-                    var index = ends.FindIndex(x => x <= start); if (index < 0) { index=ends.Count; ends.Add(stop); } else ends[index] = stop;
+                    var index = ends.FindIndex(x => x <= start);
+                    if (index < 0) { index=ends.Count; ends.Add(stop); } else ends[index] = stop;
                     var item = EventButton(day,e,EventHeight,true);
-                    item.Background = Ui.Raised; item.VerticalAlignment = VerticalAlignment.Top;
+                    item.Background = Ui.Raised;
+                    item.VerticalAlignment = VerticalAlignment.Top;
                     item.Margin = new Thickness(1, Math.Max(0,(start-lo)*slot),1,0);
-                    item.Height = Math.Max(18, (stop-start)*slot-1); item.MaxHeight = item.Height; item.MinHeight = Math.Min(18,item.Height);
+                    item.Height = Math.Max(18, (stop-start)*slot-1);
+                    item.MaxHeight = item.Height;
+                    item.MinHeight = Math.Min(18,item.Height);
                     blocks.Add(Tuple.Create(item,index));
                 }
                 finishGroup();
                 var frame = new Border { BorderBrush = Ui.CalendarGrid, BorderThickness = new Thickness(1,0,0,0), Child = lane, ClipToBounds=true };
-                Grid.SetRowSpan(frame,hi-lo); Place(grid,frame,2,i+1);
+                Grid.SetRowSpan(frame,hi-lo);
+                Place(grid,frame,2,i+1);
             }
             return grid;
         }

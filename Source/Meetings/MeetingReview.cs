@@ -166,7 +166,9 @@ namespace CtrlDesk
             var saved = draft.Copy();
             if (current != null)
             {
-                saved.Agenda = current.Agenda; saved.Decisions = current.Decisions; saved.NextActions = current.NextActions;
+                saved.Agenda = current.Agenda;
+                saved.Decisions = current.Decisions;
+                saved.NextActions = current.NextActions;
                 saved.ActionIds = current.ActionIds;
                 var files = (current.Files ?? new MeetingEvidence[0]).ToList();
                 foreach (var file in draft.Files ?? new MeetingEvidence[0])

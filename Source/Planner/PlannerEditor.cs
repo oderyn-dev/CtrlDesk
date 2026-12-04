@@ -229,26 +229,36 @@ namespace CtrlDesk
                 var section = new StackPanel { Margin = new Thickness(0,6,0,0) };
                 var row = new DockPanel();
                 var caption = Ui.Text("적용 범위",12,Ui.Dim,true);
-                caption.Margin = new Thickness(0,0,12,0); DockPanel.SetDock(caption,Dock.Left);
-                row.Children.Add(caption); row.Children.Add(scopePicker); section.Children.Add(row);
+                caption.Margin = new Thickness(0,0,12,0);
+                DockPanel.SetDock(caption,Dock.Left);
+                row.Children.Add(caption);
+                row.Children.Add(scopePicker);
+                section.Children.Add(row);
                 var dates = Ui.Text("",13,Ui.Ink,true);
-                dates.Margin = new Thickness(0,4,0,0); dates.TextWrapping = TextWrapping.Wrap;
+                dates.Margin = new Thickness(0,4,0,0);
+                dates.TextWrapping = TextWrapping.Wrap;
                 dates.ToolTip = "저장하거나 삭제할 기존 회차의 날짜";
-                AutomationProperties.SetName(dates,"적용할 회차"); section.Children.Add(dates);
-                var detail = Ui.Text("",11,Ui.Dim); detail.TextWrapping = TextWrapping.Wrap;
-                AutomationProperties.SetName(detail,"회차 예외와 시간대"); section.Children.Add(detail);
+                AutomationProperties.SetName(dates,"적용할 회차");
+                section.Children.Add(dates);
+                var detail = Ui.Text("",11,Ui.Dim);
+                detail.TextWrapping = TextWrapping.Wrap;
+                AutomationProperties.SetName(detail,"회차 예외와 시간대");
+                section.Children.Add(detail);
                 footer.Children.Insert(0,new Border { BorderBrush = Ui.Line, BorderThickness = new Thickness(0,1,0,0), Child = section });
                 preview = () => RepeatScopePreview.For(series,occurrence,Scope,planner.DisplayZone);
                 Action refresh = delegate {
                     bool current = planner.Appointment(series.Id) == series;
-                    scopePicker.IsEnabled = current; repeatFields.IsEnabled = current && Scope != RepeatScope.One;
+                    scopePicker.IsEnabled = current;
+                    repeatFields.IsEnabled = current && Scope != RepeatScope.One;
                     if (!current)
                     {
                         dates.Text = "이 회차가 변경됐습니다. 달력에서 다시 열어 주세요.";
-                        detail.Visibility = Visibility.Collapsed; return;
+                        detail.Visibility = Visibility.Collapsed;
+                        return;
                     }
                     var selected = preview();
-                    dates.Text = selected.Dates; detail.Text = selected.Detail;
+                    dates.Text = selected.Dates;
+                    detail.Text = selected.Detail;
                     detail.Visibility = selected.Detail.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
                 };
                 scopePicker.SelectionChanged += delegate { refresh(); };

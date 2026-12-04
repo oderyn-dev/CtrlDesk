@@ -151,18 +151,23 @@ namespace CtrlDesk
         private static IEnumerable<UnifiedHit> FindFiles(string root, string[] terms, CancellationToken cancel)
         {
             if (String.IsNullOrWhiteSpace(root) || !Directory.Exists(root)) yield break;
-            var folders=new Stack<string>();folders.Push(root);
+            var folders=new Stack<string>();
+            folders.Push(root);
             while(folders.Count>0)
             {
                 cancel.ThrowIfCancellationRequested();
-                var folder=folders.Pop();string[] children;
+                var folder=folders.Pop();
+                string[] children;
                 try {children=Directory.GetFileSystemEntries(folder);}
                 catch(IOException){continue;}catch(UnauthorizedAccessException){continue;}
                 foreach(var p in children)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    var name=Path.GetFileName(p); if(name==".pending")continue;
-                    string excerpt=null;string relativeFolder;bool match;
+                    var name=Path.GetFileName(p);
+                    if(name==".pending")continue;
+                    string excerpt=null;
+                    string relativeFolder;
+                    bool match;
                     try
                     {
                         var attr=File.GetAttributes(p);
@@ -178,8 +183,10 @@ namespace CtrlDesk
                             using(var stream=new FileStream(p,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
                             using(var reader=new StreamReader(stream,Encoding.UTF8,true))
                             {
-                                var buffer=new char[64*1024]; var length=reader.ReadBlock(buffer,0,buffer.Length);
-                                var content=new string(buffer,0,length);match=Matches(terms,relative,content);
+                                var buffer=new char[64*1024];
+                                var length=reader.ReadBlock(buffer,0,buffer.Length);
+                                var content=new string(buffer,0,length);
+                                match=Matches(terms,relative,content);
                                 if(match)excerpt=content.Split('\n').FirstOrDefault(l=>terms.Any(t=>Fold(l).Contains(t)));
                             }
                         }

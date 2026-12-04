@@ -37,7 +37,9 @@ namespace CtrlDesk
         // Manufacturer HG-KR 200 V table, without a brake. J values are in 10^-4 kg m².
         private sealed class Motor
         {
-            internal string Model; internal int Watts; internal double Rated, Peak, J, Ratio;
+            internal string Model;
+            internal int Watts;
+            internal double Rated, Peak, J, Ratio;
             internal Motor(string id,int w,double rated,double peak,double j,double ratio)
             { Model=id;Watts=w;Rated=rated;Peak=peak;J=j;Ratio=ratio; }
         }
@@ -90,8 +92,10 @@ namespace CtrlDesk
             if(width<=0 || gap<=0 || speed<=0 || scan<=0 || ton<=0 || toff<=0)
                 throw new PlannerInputException("워크 치수·속도, 센서 ON/OFF 응답과 PLC 입력 주기는 0보다 커야 합니다.");
             var mmPerMs=speed/60;
-            var on=width/mmPerMs;var off=gap/mmPerMs;
-            var onMargin=on-ton-filter-scan;var offMargin=off-toff-filter-scan;
+            var on=width/mmPerMs;
+            var off=gap/mmPerMs;
+            var onMargin=on-ton-filter-scan;
+            var offMargin=off-toff-filter-scan;
             return new MachineResult(onMargin>0 && offMargin>0?"ON·OFF 시간 여유 있음":"검출 누락 가능",
                 "워크 통과 "+F(on)+" ms · ON 여유 "+F(onMargin)+" ms\n워크 간격 "+F(off)+" ms · OFF 여유 "+F(offMargin)+" ms");
         }

@@ -37,24 +37,35 @@ namespace CtrlDesk
             evidence = item;
             guard = verified;
             Title = "CtrlDesk · " + item.FileName;
-            Width = Math.Min(1020, SystemParameters.WorkArea.Width); Height = Math.Min(760, SystemParameters.WorkArea.Height);
-            MinWidth = Math.Min(370, Width); MinHeight = Math.Min(280, Height);
-            WindowStartupLocation = WindowStartupLocation.CenterOwner; Background = Ui.Surface; FontFamily = Ui.Typeface;
+            Width = Math.Min(1020, SystemParameters.WorkArea.Width);
+            Height = Math.Min(760, SystemParameters.WorkArea.Height);
+            MinWidth = Math.Min(370, Width);
+            MinHeight = Math.Min(280, Height);
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            Background = Ui.Surface;
+            FontFamily = Ui.Typeface;
             var layout = new DockPanel { Margin = new Thickness(16,12,16,12) };
             var head = new StackPanel();
-            var name = Ui.Text(item.FileName, 17, Ui.Ink, true); name.TextTrimming = TextTrimming.CharacterEllipsis; head.Children.Add(name);
+            var name = Ui.Text(item.FileName, 17, Ui.Ink, true);
+            name.TextTrimming = TextTrimming.CharacterEllipsis;
+            head.Children.Add(name);
             var locator = String.Join("   ·   ", new[] {item.Revision, item.Location}.Where(s => !String.IsNullOrWhiteSpace(s)));
             if (locator.Length > 0) head.Children.Add(Ui.Text(locator, 12, Ui.Dim));
             var bar = new WrapPanel { Margin = new Thickness(0,8,0,8) };
             previous = Ui.Button("이전 쪽", async delegate { await ShowPage(current - 1); }, Ui.Raised);
             next = Ui.Button("다음 쪽", async delegate { await ShowPage(current + 1); }, Ui.Raised);
             previous.IsEnabled = next.IsEnabled = false;
-            pageInput = CalculatorUi.Input("PDF 쪽", ""); pageInput.Width = 46; pageInput.IsEnabled = false;
-            pageInput.Margin = new Thickness(6,0,4,0); total.Margin = new Thickness(0,0,8,0); total.VerticalAlignment = VerticalAlignment.Center;
+            pageInput = CalculatorUi.Input("PDF 쪽", "");
+            pageInput.Width = 46;
+            pageInput.IsEnabled = false;
+            pageInput.Margin = new Thickness(6,0,4,0);
+            total.Margin = new Thickness(0,0,8,0);
+            total.VerticalAlignment = VerticalAlignment.Center;
             pageInput.KeyDown += async delegate(object sender, KeyEventArgs e)
             {
                 if (e.Key != Key.Enter) return;
-                e.Handled = true; int n;
+                e.Handled = true;
+                int n;
                 if (Int32.TryParse(pageInput.Text, out n)) await ShowPage(n);
                 else message.Text = "열 쪽 번호를 입력하세요.";
             };
@@ -63,14 +74,24 @@ namespace CtrlDesk
                 try { using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(evidence.ArchivedPath) { UseShellExecute = true })) { } }
                 catch (Exception ex) { message.Text = ex.Message; }
             }, null, Ui.Accent);
-            open.IsEnabled = false; open.Margin = new Thickness(10,0,0,0);
-            bar.Children.Add(previous); bar.Children.Add(pageInput); bar.Children.Add(total); bar.Children.Add(next); bar.Children.Add(open);
-            head.Children.Add(bar); DockPanel.SetDock(head, Dock.Top); layout.Children.Add(head);
-            message.TextWrapping = TextWrapping.Wrap; message.Margin = new Thickness(0,7,0,0);
-            DockPanel.SetDock(message, Dock.Bottom); layout.Children.Add(message);
+            open.IsEnabled = false;
+            open.Margin = new Thickness(10,0,0,0);
+            bar.Children.Add(previous);
+            bar.Children.Add(pageInput);
+            bar.Children.Add(total);
+            bar.Children.Add(next);
+            bar.Children.Add(open);
+            head.Children.Add(bar);
+            DockPanel.SetDock(head, Dock.Top);
+            layout.Children.Add(head);
+            message.TextWrapping = TextWrapping.Wrap;
+            message.Margin = new Thickness(0,7,0,0);
+            DockPanel.SetDock(message, Dock.Bottom);
+            layout.Children.Add(message);
             AutomationProperties.SetName(drawing, "고정 판본 도면");
             layout.Children.Add(new Border { Background = Ui.Raised, Child = drawing, Padding = new Thickness(3) });
-            Content = layout; Ui.UseSoftwareRendering(this);
+            Content = layout;
+            Ui.UseSoftwareRendering(this);
             PreviewKeyDown += async delegate(object sender, KeyEventArgs e)
             {
                 if (pdf == null) return;
@@ -80,7 +101,10 @@ namespace CtrlDesk
             };
             Loaded += delegate { if (Ready == null) Ready = LoadDrawing(); };
             Closed += delegate {
-                closed = true; renderGeneration++; pdf = null; drawing.Source = null;
+                closed = true;
+                renderGeneration++;
+                pdf = null;
+                drawing.Source = null;
                 if (pdfStream != null) pdfStream.Dispose();
                 if (guard != null) guard.Dispose();
             };
@@ -118,7 +142,8 @@ namespace CtrlDesk
                 if (closed) return;
                 pdf = loaded;
                 if (pdf.PageCount == 0) { message.Text = "표시할 PDF 쪽이 없습니다."; return; }
-                pageInput.IsEnabled = true; total.Text = "/ " + pdf.PageCount + "쪽";
+                pageInput.IsEnabled = true;
+                total.Text = "/ " + pdf.PageCount + "쪽";
                 var requested = RequestedPage(evidence);
                 await ShowPage(requested > pdf.PageCount ? 1 : requested);
                 if (!closed && requested > pdf.PageCount && current == 1)
@@ -146,17 +171,24 @@ namespace CtrlDesk
                     {
                         var n = await Complete<uint>(reader.LoadAsync(checked((uint)buffer.Size)));
                         if (closed || generation != renderGeneration) return;
-                        var bytes = new byte[n]; reader.ReadBytes(bytes);
+                        var bytes = new byte[n];
+                        reader.ReadBytes(bytes);
                         var image = new BitmapImage();
                         using (var input = new MemoryStream(bytes))
                         {
-                            image.BeginInit(); image.CacheOption = BitmapCacheOption.OnLoad; image.StreamSource = input; image.EndInit(); image.Freeze();
+                            image.BeginInit();
+                            image.CacheOption = BitmapCacheOption.OnLoad;
+                            image.StreamSource = input;
+                            image.EndInit();
+                            image.Freeze();
                         }
                         drawing.Source = image;
                     }
                 }
-                current = number; pageInput.Text = number.ToString(CultureInfo.InvariantCulture);
-                previous.IsEnabled = current > 1; next.IsEnabled = current < pdf.PageCount;
+                current = number;
+                pageInput.Text = number.ToString(CultureInfo.InvariantCulture);
+                previous.IsEnabled = current > 1;
+                next.IsEnabled = current < pdf.PageCount;
                 message.Text = "회의 당시 판본과 일치합니다.   " + current + " / " + pdf.PageCount + "쪽";
             }
             catch (Exception ex) { if (!closed && generation == renderGeneration) message.Text = "도면을 표시할 수 없습니다. " + ex.Message; }

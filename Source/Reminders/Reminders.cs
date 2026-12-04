@@ -79,7 +79,8 @@ namespace CtrlDesk
             foreach (var row in Candidates(items, now - Late, now.AddMinutes(lead), view))
             {
                 if (announced.Contains(row.Key)) continue;
-                announced.Add(row.Key); result.Add(row.Entry);
+                announced.Add(row.Key);
+                result.Add(row.Entry);
             }
             return result.ToArray();
         }
@@ -225,7 +226,8 @@ namespace CtrlDesk
                 item.Click += delegate(object sender, EventArgs e)
                 {
                     if (!EnsureLoaded()) { Show("일정 알림", "기존 알림 기록을 읽을 수 없습니다. 잠시 후 다시 시도하세요."); return; }
-                    var next = settings.Copy(); next.Lead = (int)((Forms.ToolStripMenuItem)sender).Tag;
+                    var next = settings.Copy();
+                    next.Lead = (int)((Forms.ToolStripMenuItem)sender).Tag;
                     var now = Now;
                     if (settings.Lead == 0 || next.Lead == 0) next.LastGoogleCheckUtc = next.LastCheckUtc = now.UtcDateTime.Ticks;
                     if (next.Lead == 0)
@@ -243,7 +245,8 @@ namespace CtrlDesk
             morning.Click += delegate
             {
                 if (!EnsureLoaded()) { Show("아침 요약", "기존 알림 기록을 읽을 수 없습니다. 잠시 후 다시 시도하세요."); return; }
-                var next = settings.Copy(); next.Briefing = !settings.Briefing;
+                var next = settings.Copy();
+                next.Briefing = !settings.Briefing;
                 if (!TrySave(next)) { Show("아침 요약", "설정을 저장하지 못했습니다. 데이터 폴더를 확인하세요."); return; }
                 morning.Checked = settings.Briefing;
             };
@@ -262,7 +265,8 @@ namespace CtrlDesk
             var day = PlannerStore.DayKey(now.DateTime);
             if (settings.Briefing && now.TimeOfDay >= TimeSpan.FromHours(6) && settings.LastBriefing != day)
             {
-                var next = settings.Copy(); next.LastBriefing = day;
+                var next = settings.Copy();
+                next.LastBriefing = day;
                 if (TrySave(next)) Brief(now.DateTime);
             }
         }
@@ -314,7 +318,8 @@ namespace CtrlDesk
             if (loaded) return true;
             var previous = Load(path);
             if (previous == null) return false;
-            settings = previous; lastScan = previous.LastCheckUtc;
+            settings = previous;
+            lastScan = previous.LastCheckUtc;
             lastGoogleScan = previous.LastGoogleCheckUtc > 0 && previous.LastGoogleCheckUtc <= DateTime.MaxValue.Ticks
                 ? previous.LastGoogleCheckUtc : lastScan;
             loaded = true;

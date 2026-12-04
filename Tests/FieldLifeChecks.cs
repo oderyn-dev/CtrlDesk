@@ -108,16 +108,20 @@ internal static class FieldLifeChecks
         Check(has("조치 완료 0 / 2") && has("후속 확인 1") && has("판정 대기"), "a received reply remains pending until an explicit approval and does not complete drawing work");
         var done = WindowProbe.Named<CheckBox>(desk, "조치 완료 · " + drawing);
         done.IsChecked = true;
-        done.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent)); WindowProbe.Idle();
+        done.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+        WindowProbe.Idle();
         Check(store.Task(action.Id).Done && has("조치 완료 1 / 2"), "progress checkbox completes the same item shown in the task list");
-        store.SetDone(follow.Id, true); WindowProbe.Idle();
+        store.SetDone(follow.Id, true);
+        WindowProbe.Idle();
         Check(has("조치 완료 2 / 2"), "open progress tab reacts to completion from another window");
         var reopened = new PlannerStore(path);
         Check(reopened.Meeting(meeting).ActionIds.Length == 2 && reopened.Task(action.Id).Done && reopened.Meeting(meeting).Answer.Contains("도착"), "project, answer and task status survive reopening");
         WindowProbe.Snap(desk, root, "업무 진척");
 
         Check(!has("현장 인원"), "project navigation offers no staffing screen");
-        desk.Open("자료 이력", day); WindowProbe.Snap(desk, root, "자료 이력"); desk.Close();
+        desk.Open("자료 이력", day);
+        WindowProbe.Snap(desk, root, "자료 이력");
+        desk.Close();
 
         store.Save(new PlannerAppointment { Day = "2026-12-07", Title = "가상 본사 화상회의", StartsAt = "18:30", EndsAt = "19:30", Category = WorkCategory.Meeting });
         store.AddQuickAppointment(day, "[가족] 19:00 가족 저녁 예약");
@@ -140,22 +144,30 @@ internal static class FieldLifeChecks
         Check(CalendarVisibility.Overlaps(spans, day).Length == 0, "back-to-back personal and professional activities do not conflict");
         var context = AssistantContext.Build(store, day, AssistantScope.ThisWeek | AssistantScope.OpenTasks);
         Check(context.Contains(meeting.Title) && !context.Contains(family.Title) && !context.Contains(social.Title) && !context.Contains("부모님"), "selected work context excludes household and social entries");
-        var prefsLife = prefs.Size.Copy(); prefsLife.Audience = CalendarAudience.Life; prefs.Apply(prefsLife); prefs.Save();
+        var prefsLife = prefs.Size.Copy();
+        prefsLife.Audience = CalendarAudience.Life;
+        prefs.Apply(prefsLife);
+        prefs.Save();
         var editor = new PlannerEditor(store, prefs);
-        editor.Appointment(day); WindowProbe.Idle();
+        editor.Appointment(day);
+        WindowProbe.Idle();
         var eventForm = Application.Current.Windows.Cast<Window>().First(w => w.Title == "일정 추가");
         Check(WindowProbe.All<ComboBox>(eventForm).Any(c => Equals(c.SelectedValue, DesignActivity.Family)), "full editor defaults to family when opened from life view");
         var when = WindowProbe.All<DatePicker>(eventForm).First(p => p.IsEnabled);
         var dateText = (System.Windows.Controls.Primitives.DatePickerTextBox)when.Template.FindName("PART_TextBox", when);
         Check(dateText.Text.Length > 0 && Equals(dateText.Foreground, when.Foreground), "date text inherits the input foreground and shows its selected value");
         var calendarButton = (Button)when.Template.FindName("PART_Button", when);
-        calendarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); WindowProbe.Idle();
+        calendarButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        WindowProbe.Idle();
         Check(when.IsDropDownOpen, "date icon opens the built-in calendar picker");
         when.IsDropDownOpen = false;
-        WindowProbe.Snap(eventForm, root, "일정 편집"); eventForm.Close();
-        editor.Task(); WindowProbe.Idle();
+        WindowProbe.Snap(eventForm, root, "일정 편집");
+        eventForm.Close();
+        editor.Task();
+        WindowProbe.Idle();
         var taskForm = Application.Current.Windows.Cast<Window>().First(w => w.Title == "할 일 추가");
-        WindowProbe.Snap(taskForm, root, "할 일 편집"); taskForm.Close();
+        WindowProbe.Snap(taskForm, root, "할 일 편집");
+        taskForm.Close();
     }
 
     private static UnifiedHit[] WaitForHits(ListBox list, int expected)
@@ -203,7 +215,9 @@ internal static class FieldLifeChecks
                 all.Count(h => h.FilePath == log && h.Excerpt.Contains("단자대 변경")) == 1,
                 "one equipment-code search finds both appointments, both tasks and text inside the archived field note");
             window.Hide();
-            size = prefs.Size.Copy(); size.Audience = CalendarAudience.Work; prefs.Apply(size);
+            size = prefs.Size.Copy();
+            size.Audience = CalendarAudience.Work;
+            prefs.Apply(size);
             window.Open(null);
             stalePrivateRows = list.Items.Cast<ListBoxItem>().Select(row => (UnifiedHit)row.Tag)
                 .Any(h => h.Name.Contains("가족") || h.Name.Contains("부모님"));
@@ -231,7 +245,10 @@ internal static class FieldLifeChecks
             Check(opened != null && opened.Task != null && opened.Name.Contains("도면 수정"),
                 "Down and Enter from the query open the selected drawing task in the same result list");
             WindowProbe.Snap(window, root, "업무 통합 검색");
-            size = prefs.Size.Copy(); size.Audience = CalendarAudience.Life; prefs.Apply(size); prefs.Save();
+            size = prefs.Size.Copy();
+            size.Audience = CalendarAudience.Life;
+            prefs.Apply(size);
+            prefs.Save();
             var life = WaitForHits(list, 2);
             Check(life.Length == 2 && life.Any(h => h.Name.Contains("가족 저녁")) && life.Any(h => h.Name.Contains("부모님")),
                 "changing an open search to life shows only the household event and task");
@@ -261,7 +278,8 @@ internal static class FieldLifeChecks
         Check(Reminders.Due(new[] { memo }, tick, 10, new HashSet<string>(), CalendarAudience.Work).Length == 0 &&
             Reminders.Briefing(new[] { memo }, new TodoEntry[0], tick, CalendarAudience.Work).Contains("오늘 일정 없음"),
             "a household memo does not turn into an appointment notification or a morning briefing item in work view");
-        family.Start = family.Start.AddHours(1); family.End = family.Start;
+        family.Start = family.Start.AddHours(1);
+        family.End = family.Start;
         Check(Reminders.Due(entries, tick.AddHours(1), 10, heard, CalendarAudience.Work).Length == 1,
             "rescheduling a previously announced appointment still triggers a reminder at the new time");
     }
@@ -300,7 +318,9 @@ internal static class FieldLifeChecks
         var config = new WeatherSettings(prefs);
         var window = new Window { Content = new ScrollViewer { Content = config, Margin = new Thickness(18) }, Background = Ui.Surface, Width = 530, Height = 650 };
         FormControls.StyleScrolling(window);
-        WindowProbe.Isolate(window); window.Show(); WindowProbe.Idle();
+        WindowProbe.Isolate(window);
+        window.Show();
+        WindowProbe.Idle();
         WindowProbe.Click(window, "날씨 설정 적용");
         Check(prefs.Size.HomeCity == null, "initial weather setup waits for an explicit city");
         WindowProbe.Named<TextBox>(window, "기본 지역 검색").Text = "박닌";
@@ -315,7 +335,8 @@ internal static class FieldLifeChecks
         WindowProbe.Click(window, "날씨 설정 적용");
         var saved = new DesktopPreferences(Path.Combine(root, "layout.json")).Size;
         Check(saved.HomeCity == bac.Id && saved.TravelCity == seoul.Id && WeatherCard.OnTrip(saved, last) && !WeatherCard.OnTrip(saved, last.AddDays(1)), "end of a Seoul trip restores the saved home city on the following local day");
-        WindowProbe.Snap(window, root, "출장 날씨"); window.Close();
+        WindowProbe.Snap(window, root, "출장 날씨");
+        window.Close();
 
         var times = Enumerable.Range(0, 6).Select(i => new {
             time = instant.AddHours(i).ToString("o"), data = new { instant = new { details = new { air_temperature = 22+i } },
@@ -330,8 +351,10 @@ internal static class FieldLifeChecks
                 Check(req.Headers.IfModifiedSince == instant.AddHours(-1), "expired city cache revalidates using last-modified");
                 return new HttpResponseMessage(HttpStatusCode.NotModified);
             }
-            var res = Response(json); res.Content.Headers.LastModified = instant.AddHours(-1);
-            res.Content.Headers.Expires = instant.AddHours(1); return res;
+            var res = Response(json);
+            res.Content.Headers.LastModified = instant.AddHours(-1);
+            res.Content.Headers.Expires = instant.AddHours(1);
+            return res;
         };
         using (var forecasts = new WeatherForecasts(directory, transport))
         {
@@ -373,11 +396,15 @@ internal static class FieldLifeChecks
         foreach (var item in excluded) { item.Start = a.Start; item.End = a.End; }
         Check(CalendarVisibility.Overlaps(excluded.Concat(new[] { a, a }), day).Length == 0,
             "notes, all-day entries, task dates, free events and the same event twice do not generate false conflicts");
-        a.Start = b.Start = day.AddHours(15); a.End = a.Start; b.End = b.Start;
+        a.Start = b.Start = day.AddHours(15);
+        a.End = a.Start;
+        b.End = b.Start;
         Check(CalendarVisibility.Overlaps(new[] { a, b }, day).SequenceEqual(new[] { "15:00" }),
             "two start-only bookings report the instant without inventing a duration");
-        a.Start = day.AddHours(23); a.End = day.AddDays(1).AddHours(1);
-        b.Start = day.AddHours(23.5); b.End = day.AddDays(1).AddMinutes(15);
+        a.Start = day.AddHours(23);
+        a.End = day.AddDays(1).AddHours(1);
+        b.Start = day.AddHours(23.5);
+        b.End = day.AddDays(1).AddMinutes(15);
         Check(CalendarVisibility.Overlaps(new[] { a, b }, day).SequenceEqual(new[] { "23:30–24:00" }) &&
             CalendarVisibility.Overlaps(new[] { a, b }, day.AddDays(1)).SequenceEqual(new[] { "00:00–00:15" }),
             "an overnight overlap is clipped to the correct date on both days");
@@ -435,7 +462,9 @@ internal static class FieldLifeChecks
         store.Save(new PlannerAppointment { Day = dayKey, Title = "가상 고객 사양 회의", StartsAt = "09:30", EndsAt = "10:30", Category = WorkCategory.Meeting });
         store.Save(new PlannerAppointment { Day = dayKey, Title = "가상 사내 도면 검토", StartsAt = "10:00", EndsAt = "11:00", Category = WorkCategory.Meeting });
         var layout = prefs.Size.Copy();
-        layout.Audience = CalendarAudience.All; layout.WeatherMode = "home"; prefs.Apply(layout);
+        layout.Audience = CalendarAudience.All;
+        layout.WeatherMode = "home";
+        prefs.Apply(layout);
         var now = DateTimeOffset.UtcNow;
         var quote = Path.Combine(root, "exchange.json");
         LocalFile.Write(quote, new ExchangeQuote { Provider="Wise", DongPerWon=20, AsOfUnix=now.ToUnixTimeSeconds() });
@@ -452,7 +481,9 @@ internal static class FieldLifeChecks
             fx,delegate{},delegate{},delegate{},ai:ai,weather:weather,weatherSettings:delegate{}))
         {
             var window=new Window {Content=board,Width=1280,Height=800,Background=Ui.Surface};
-            WindowProbe.Isolate(window);window.Show();WindowProbe.Idle();
+            WindowProbe.Isolate(window);
+            window.Show();
+            WindowProbe.Idle();
             var calendar=WindowProbe.All<CalendarView>(board).Single();
             calendar.SetDate(fixtureDay,true);
             var workCell = WindowProbe.All<Border>(calendar).Single(b => AutomationProperties.GetName(b) == dayKey);
@@ -465,7 +496,10 @@ internal static class FieldLifeChecks
                 "the month marker exposes the overlap times on hover and to a screen reader");
             WindowProbe.Snap(window,root,"바탕화면 달력");
             Check(calendar.EntriesOn(fixtureDay).Any(e=>e.Title=="가족 저녁 예약"),"desktop calendar displays the family entry in All");
-            var work=prefs.Size.Copy();work.Audience=CalendarAudience.Work;prefs.Apply(work);WindowProbe.Idle();
+            var work=prefs.Size.Copy();
+            work.Audience=CalendarAudience.Work;
+            prefs.Apply(work);
+            WindowProbe.Idle();
             Check(calendar.EntriesOn(fixtureDay).Any(e=>e.IsBusyPlaceholder) && !calendar.EntriesOn(fixtureDay).Any(e=>e.Title=="가족 저녁 예약"),
                 "changing the desktop view immediately masks personal detail");
             SelectDateCell(calendar, workday);
@@ -474,7 +508,10 @@ internal static class FieldLifeChecks
                 visibleText.Contains("09:30–10:30  가상 고객 사양 회의") && visibleText.Contains("10:00–11:00  가상 사내 도면 검토"),
                 "opening the flagged cell shows the exact overlap and the full time range of each meeting");
             WindowProbe.Snap(window, root, "회의 시간 겹침");
-            var life=prefs.Size.Copy();life.Audience=CalendarAudience.Life;prefs.Apply(life);WindowProbe.Idle();
+            var life=prefs.Size.Copy();
+            life.Audience=CalendarAudience.Life;
+            prefs.Apply(life);
+            WindowProbe.Idle();
             workCell = WindowProbe.All<Border>(calendar).Single(b => AutomationProperties.GetName(b) == dayKey);
             SelectDateCell(calendar, workday);
             Check(!WindowProbe.All<TextBlock>(workCell).Any(t => t.Text == "겹침") &&
@@ -483,7 +520,8 @@ internal static class FieldLifeChecks
             SelectDateCell(calendar, fixtureDay);
             Check(WindowProbe.All<TextBlock>(board).Any(t=>t.IsVisible && t.Text.Contains("19:00  ·  일정 겹침")) &&
                 !WindowProbe.All<Button>(board).Any(b=>b.IsVisible && Equals(b.Content,"이력 폴더 열기")), "daily detail flags the family conflict and keeps work archives out of life view");
-            WindowProbe.Snap(window,root,"생활 일정"); window.Close();
+            WindowProbe.Snap(window,root,"생활 일정");
+            window.Close();
         }
     }
 
@@ -522,40 +560,56 @@ internal static class FieldLifeChecks
             ? Response("{}", HttpStatusCode.ServiceUnavailable) : Response("{\"content\":[{\"type\":\"text\",\"text\":\"가상 응답\"}]}") };
         using (var ai = new AiAssistant(Path.Combine(root, "review-retry.dat"), server))
         {
-            var options = ai.Options.Copy(); options.ClaudeKey = "fixture-claude"; ai.Save(options);
+            var options = ai.Options.Copy();
+            options.ClaudeKey = "fixture-claude";
+            ai.Save(options);
             var chat = new AiAnswerWindow(ai, QueryMode.Claude);
-            WindowProbe.Isolate(chat); chat.Show(); WindowProbe.Idle();
+            WindowProbe.Isolate(chat);
+            chat.Show();
+            WindowProbe.Idle();
             var review = WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "문서 검토"));
             var conversation = WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "대화"));
             review.IsChecked = true;
             var document = WindowProbe.Named<TextBox>(chat, "현지 팀 문서 내용");
             var question = WindowProbe.Named<TextBox>(chat, "AI에 보낼 질문");
             document.Text = "가상 도면 R03 인계";
-            chat.Submit(QueryMode.Claude, "변경점 정리"); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            chat.Submit(QueryMode.Claude, "변경점 정리");
+            WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(attempts == 1 && document.Text == "가상 도면 R03 인계" && question.Text == "변경점 정리",
                 "a failed document review retains both the pasted drawing note and the question for retry");
             WindowProbe.Snap(chat, root, "문서 검토 재시도");
             chat.Submit(QueryMode.Claude, question.Text);
-            conversation.IsChecked = true; WindowProbe.Idle();
+            conversation.IsChecked = true;
+            WindowProbe.Idle();
             Check(attempts == 1 && !WindowProbe.All<Button>(chat).Any(b => b.IsVisible && AutomationProperties.GetName(b) == "미리보기 확인 후 보내기"),
                 "switching out of a document preview returns to the draft without submitting it");
-            review.IsChecked = true; chat.Submit(QueryMode.Claude, question.Text); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            review.IsChecked = true;
+            chat.Submit(QueryMode.Claude, question.Text);
+            WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(attempts == 2 && server.Bodies.Count == 2 && server.Bodies.All(b => b.Contains("가상 도면 R03 인계") && b.Contains("변경점 정리")) &&
                 question.Text == "" && document.Text == "",
                 "retry sends the original drawing review once and clears the fields after success");
-            conversation.IsChecked = true; chat.Submit(QueryMode.Claude, "이어 묻기");
+            conversation.IsChecked = true;
+            chat.Submit(QueryMode.Claude, "이어 묻기");
             Check(WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text == "이전 대화 2건") &&
                 WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("가상 도면 R03 인계"),
                 "follow-up scope and preview both disclose the earlier drawing conversation");
-            WindowProbe.Click(chat, "취소"); review.IsChecked = true;
-            document.Text = "가상 배선표"; server.Pending = new TaskCompletionSource<HttpResponseMessage>();
-            chat.Submit(QueryMode.Claude, "첫 검토"); WindowProbe.Click(chat, "미리보기 확인 후 보내기");
-            document.Text = "다음 도면"; question.Text = "다음 질문";
-            server.Pending.SetResult(Response("{\"content\":[{\"type\":\"text\",\"text\":\"가상 완료\"}]}")); WindowProbe.Idle();
+            WindowProbe.Click(chat, "취소");
+            review.IsChecked = true;
+            document.Text = "가상 배선표";
+            server.Pending = new TaskCompletionSource<HttpResponseMessage>();
+            chat.Submit(QueryMode.Claude, "첫 검토");
+            WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            document.Text = "다음 도면";
+            question.Text = "다음 질문";
+            server.Pending.SetResult(Response("{\"content\":[{\"type\":\"text\",\"text\":\"가상 완료\"}]}"));
+            WindowProbe.Idle();
             Check(document.Text == "다음 도면" && question.Text == "다음 질문" && server.Bodies.Last().Contains("가상 배선표"),
                 "finishing a slow request preserves the new draft typed during the reply");
-            server.Pending = new TaskCompletionSource<HttpResponseMessage>(); chat.Submit(QueryMode.Claude, question.Text);
-            WindowProbe.Click(chat, "미리보기 확인 후 보내기"); WindowProbe.Click(chat, "중단");
+            server.Pending = new TaskCompletionSource<HttpResponseMessage>();
+            chat.Submit(QueryMode.Claude, question.Text);
+            WindowProbe.Click(chat, "미리보기 확인 후 보내기");
+            WindowProbe.Click(chat, "중단");
             Check(server.Pending.Task.IsCanceled && document.Text == "다음 도면" && question.Text == "다음 질문",
                 "cancelling in flight keeps the document and question ready to retry");
             chat.Close();
@@ -573,14 +627,22 @@ internal static class FieldLifeChecks
         using (var ai = new AiAssistant(Path.Combine(root, "scoped-question.dat"), server))
         {
             var options = ai.Options.Copy();
-            options.OpenAIKey = "fixture-gpt"; options.OpenAIModel = "site-review"; ai.Save(options); ai.Planner = planner;
+            options.OpenAIKey = "fixture-gpt";
+            options.OpenAIModel = "site-review";
+            ai.Save(options);
+            ai.Planner = planner;
             var chat = new AiAnswerWindow(ai, QueryMode.GPT);
-            WindowProbe.Isolate(chat); chat.Show(); WindowProbe.Idle();
+            WindowProbe.Isolate(chat);
+            chat.Show();
+            WindowProbe.Idle();
             chat.Submit(QueryMode.GPT, "일반 질문");
             Check(sent.Count == 0 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text == "일반 질문", "GPT previews the first plain question");
             WindowProbe.Click(chat, "취소");
-            options = ai.Options.Copy(); options.SetSkipPreview(QueryMode.GPT, true); ai.Save(options);
-            var scope = WindowProbe.Named<CheckBox>(chat, "이번 주 일정 포함"); scope.IsChecked = true;
+            options = ai.Options.Copy();
+            options.SetSkipPreview(QueryMode.GPT, true);
+            ai.Save(options);
+            var scope = WindowProbe.Named<CheckBox>(chat, "이번 주 일정 포함");
+            scope.IsChecked = true;
             chat.Submit(QueryMode.GPT, "일정 정리");
             var preview = WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text;
             Check(WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text == "이번 주"),
@@ -591,13 +653,18 @@ internal static class FieldLifeChecks
             WindowProbe.Snap(chat, root, "일정 자료 전송 전 확인");
             WindowProbe.Click(chat, "취소");
             Check(sent.Count == 0, "cancelling the preview sends no AI request");
-            scope.IsChecked = false; chat.Submit(QueryMode.GPT, "단순 질문"); WindowProbe.Idle();
+            scope.IsChecked = false;
+            chat.Submit(QueryMode.GPT, "단순 질문");
+            WindowProbe.Idle();
             Check(sent.Count == 1 && sent[0].Contains("단순 질문") && !sent[0].Contains("가상 설계 검토"), "an opted-in plain question sends only its own text");
-            WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "문서 검토")).IsChecked = true; WindowProbe.Idle();
+            WindowProbe.All<RadioButton>(chat).Single(b => Equals(b.Content, "문서 검토")).IsChecked = true;
+            WindowProbe.Idle();
             WindowProbe.Named<TextBox>(chat, "현지 팀 문서 내용").Text = "가상 도면 NXTEST-R02";
             chat.Submit(QueryMode.GPT, "도면 검토");
             Check(sent.Count == 1 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("NXTEST-R02"), "document review always previews its actual content");
-            options = ai.Options.Copy(); options.OpenAIModel = "new-alias"; ai.Save(options);
+            options = ai.Options.Copy();
+            options.OpenAIModel = "new-alias";
+            ai.Save(options);
             WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(sent.Count == 1 && WindowProbe.All<TextBlock>(chat).Any(t => t.IsVisible && t.Text.Contains("new-alias")), "a different model must be shown before it receives a pending document");
             WindowProbe.Click(chat, "미리보기 확인 후 보내기");
@@ -632,7 +699,9 @@ internal static class FieldLifeChecks
                 if (!retired) continue;
                 string searched = null;
                 var window = new Window { Content = new QueryBar(ai, text => searched = text) };
-                WindowProbe.Isolate(window); window.Show(); WindowProbe.Idle();
+                WindowProbe.Isolate(window);
+                window.Show();
+                WindowProbe.Idle();
                 var box = WindowProbe.Named<TextBox>(window, "내 업무 검색");
                 box.Text = "도면 R02";
                 box.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(box), 0, Key.Enter) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
@@ -644,7 +713,9 @@ internal static class FieldLifeChecks
                     items.Select(item => (string)item.Header).SequenceEqual(new[] { "내 업무 통합 검색", "Google 검색", "Claude에 질문", "GPT에 질문", "Gemini에 질문", "AI 비서 창 열기", "AI 연결 설정…" }),
                     "the migrated desktop search handles Enter on-device and offers exactly the supported destinations");
                 var gpt = items.Single(item => Equals(item.Header, "GPT에 질문"));
-                gpt.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); button.ContextMenu.IsOpen = false; WindowProbe.Idle();
+                gpt.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+                button.ContextMenu.IsOpen = false;
+                WindowProbe.Idle();
                 Check(ai.Mode == QueryMode.GPT && WindowProbe.Named<TextBox>(window, "GPT 질문").IsVisible && server.Bodies.Count == 0,
                     "explicitly choosing GPT changes the search bar without submitting the previous input");
                 window.Close();
@@ -681,32 +752,41 @@ internal static class FieldLifeChecks
         {
             ai.Planner = store;
             var settings = new AiSettingsWindow(ai, QueryMode.Claude);
-            WindowProbe.Isolate(settings); settings.Show(); WindowProbe.Idle();
+            WindowProbe.Isolate(settings);
+            settings.Show();
+            WindowProbe.Idle();
             var service = WindowProbe.Named<ComboBox>(settings, "AI 서비스");
             Check(service.Items.Cast<string>().SequenceEqual(new[] { "Claude", "GPT · OpenAI", "Gemini · Google" }),
                 "connection settings list exactly the three supported AI services");
             foreach (var mode in new[] { QueryMode.Claude, QueryMode.GPT, QueryMode.Gemini })
             {
-                service.SelectedIndex = Array.IndexOf(AiProviders.Choices, mode); WindowProbe.Idle();
+                service.SelectedIndex = Array.IndexOf(AiProviders.Choices, mode);
+                WindowProbe.Idle();
                 WindowProbe.Named<PasswordBox>(settings, mode + " API 키").Password = "dummy-" + mode.ToString().ToLowerInvariant();
             }
             WindowProbe.Click(settings, "연결 정보 저장");
             Check(ai.Ready(QueryMode.Claude) && ai.Ready(QueryMode.GPT) && ai.Ready(QueryMode.Gemini) && !File.ReadAllText(file).Contains("dummy-"), "configuring multiple providers in one window preserves all encrypted credentials");
             var chat = new AiAnswerWindow(ai, QueryMode.GPT);
-            WindowProbe.Isolate(chat); chat.Show(); ai.Select(QueryMode.GPT); WindowProbe.Idle();
+            WindowProbe.Isolate(chat);
+            chat.Show();
+            ai.Select(QueryMode.GPT);
+            WindowProbe.Idle();
             var labels = WindowProbe.All<RadioButton>(chat).Where(b => b.IsVisible).Select(b => b.Content as string).ToArray();
             Check(labels.SequenceEqual(new[] { "Claude", "GPT", "Gemini", "대화", "문서 검토" }), "conversation shows three AI choices and both task modes");
-            chat.Submit(QueryMode.GPT, "only-gpt-question"); WindowProbe.Idle();
+            chat.Submit(QueryMode.GPT, "only-gpt-question");
+            WindowProbe.Idle();
             Check(remote.Bodies.Count == 0 && WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text == "only-gpt-question", "plain question previews the exact prompt before sending");
             WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(WindowProbe.Named<TextBox>(chat, "AI 답변").Text == "GPT fixture", "confirmed GPT answer renders in native conversation");
             chat.Submit(QueryMode.GPT, "gpt-pending");
-            ai.Select(QueryMode.Gemini); WindowProbe.Idle();
+            ai.Select(QueryMode.Gemini);
+            WindowProbe.Idle();
             Check(remote.Bodies.Count == 1 && !WindowProbe.All<TextBox>(chat).Any(b => b.IsVisible && b.Text.Contains("only-gpt-question")), "provider change cancels pending send and hides the other conversation");
             chat.Submit(QueryMode.Gemini, "only-gemini-question");
             WindowProbe.Click(chat, "미리보기 확인 후 보내기");
             Check(WindowProbe.Named<TextBox>(chat, "AI 답변").Text == "Gemini fixture" && !remote.Bodies.Last().Contains("only-gpt-question"), "Gemini displays answer text only and receives none of GPT's history");
-            ai.Select(QueryMode.GPT); WindowProbe.Idle();
+            ai.Select(QueryMode.GPT);
+            WindowProbe.Idle();
             Check(WindowProbe.Named<TextBox>(chat, "AI 답변").Text == "GPT fixture", "returning to a provider restores its own thread");
             chat.Submit(QueryMode.GPT, "follow-up");
             Check(WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("only-gpt-question") && !WindowProbe.Named<TextBox>(chat, "전송 미리보기").Text.Contains("only-gemini-question"), "follow-up preview displays the previous conversation for the selected provider");

@@ -49,7 +49,8 @@ internal static class WindowProbe
     {
         Isolate(window);
         var owner = new WindowInteropHelper(window).Handle;
-        var title = window.Title; var process = Process.GetCurrentProcess().Id;
+        var title = window.Title;
+        var process = Process.GetCurrentProcess().Id;
         bool defaultsToNo = false;
         var answer = Task.Run(delegate {
             var watch = Stopwatch.StartNew();
@@ -76,7 +77,10 @@ internal static class WindowProbe
             Console.Error.WriteLine("Timed out waiting for the synthetic editor confirmation."); Environment.Exit(1);
             return "";
         });
-        Click(window,"삭제"); var question = answer.Result; cancelDefault = defaultsToNo; return question;
+        Click(window,"삭제");
+        var question = answer.Result;
+        cancelDefault = defaultsToNo;
+        return question;
     }
 
     internal static void Idle()

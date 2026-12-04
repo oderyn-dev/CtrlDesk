@@ -33,7 +33,8 @@ namespace CtrlDesk
         internal string Model(QueryMode mode)
         {
             switch(mode) { case QueryMode.Claude: return ClaudeModel; case QueryMode.GPT: return OpenAIModel;
-                case QueryMode.Gemini: return GeminiModel; default: return null; }
+                case QueryMode.Gemini: return GeminiModel;
+                default: return null; }
         }
         internal bool SkipPreview(QueryMode mode)
         {
@@ -125,7 +126,8 @@ namespace CtrlDesk
             {
                 var encrypted = ProtectedData.Protect(bytes, null, DataProtectionScope.CurrentUser);
                 LocalFile.Write(path, Convert.ToBase64String(encrypted));
-                Options = next; SettingsProblem = null;
+                Options = next;
+                SettingsProblem = null;
             }
             catch(Exception e)
             {
@@ -139,10 +141,13 @@ namespace CtrlDesk
         {
             if(mode!=Mode && SettingsProblem==null)
             {
-                var saved=Options.Copy(); saved.PreferredService=mode.ToString();
+                var saved=Options.Copy();
+                saved.PreferredService=mode.ToString();
                 try { Save(saved); } catch(PlannerInputException) { /* Selection still works for this session. */ }
             }
-            Mode = mode; var changed = ModeChanged; if(changed != null)changed(this,EventArgs.Empty);
+            Mode = mode;
+            var changed = ModeChanged;
+            if(changed != null)changed(this,EventArgs.Empty);
         }
 
         internal void OpenSettings() { OpenSettings(Mode); }

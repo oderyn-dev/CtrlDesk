@@ -124,7 +124,10 @@ namespace CtrlDesk
             text.AppendLine("</review_steps>");
             text.AppendLine("Do not assume facts that are not in the document; turn them into questions. If the document is fine in an area, say so in one line instead of padding.");
             if (!String.IsNullOrWhiteSpace(note)) { text.AppendLine(); text.AppendLine("<reviewer_note>"); text.AppendLine(note.Trim()); text.AppendLine("</reviewer_note>"); }
-            text.AppendLine(); text.AppendLine("<document>"); text.AppendLine(document.Trim()); text.Append("</document>");
+            text.AppendLine();
+            text.AppendLine("<document>");
+            text.AppendLine(document.Trim());
+            text.Append("</document>");
             return text.ToString();
         }
 

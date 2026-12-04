@@ -22,9 +22,12 @@ namespace CtrlDesk
             if (local == null) throw new ArgumentNullException("local");
             this.local = local;
             mode=Ui.Button("Google ▾",delegate { mode.ContextMenu.IsOpen = true; },null,Ui.Accent);
-            mode.FontSize=11; mode.Padding=new Thickness(3,1,4,1); mode.ToolTip="검색 서비스 선택";
+            mode.FontSize=11;
+            mode.Padding=new Thickness(3,1,4,1);
+            mode.ToolTip="검색 서비스 선택";
             AutomationProperties.SetName(mode,"검색 서비스 선택");
-            DockPanel.SetDock(mode,Dock.Left); Children.Add(mode);
+            DockPanel.SetDock(mode,Dock.Left);
+            Children.Add(mode);
             input=new InlineEntry("Google 검색","검색어 입력  ↵","",31,query=>
             {
                 var selected = CurrentMode;
@@ -69,7 +72,8 @@ namespace CtrlDesk
             menu.Items.Add(new Separator());
             if(ai!=null){menu.Items.Add(Ui.MenuAction("AI 비서 창 열기",delegate {ai.OpenAssistant();}));
             menu.Items.Add(Ui.MenuAction("AI 연결 설정…",delegate {ai.OpenSettings();}));}
-            menu.PlacementTarget=mode;menu.Placement=PlacementMode.Bottom;
+            menu.PlacementTarget=mode;
+            menu.Placement=PlacementMode.Bottom;
             return menu;
         }
     }
@@ -79,13 +83,18 @@ namespace CtrlDesk
         private readonly ComboBox picker;
         internal void FocusProvider(QueryMode mode)
         {
-            var index=Array.IndexOf(AiProviders.Choices,mode);if(index>=0)picker.SelectedIndex=index;
+            var index=Array.IndexOf(AiProviders.Choices,mode);
+            if(index>=0)picker.SelectedIndex=index;
         }
         internal AiSettingsWindow(AiAssistant service, QueryMode initial)
         {
-            Title="CtrlDesk · AI 연결"; Width=Math.Min(475,SystemParameters.WorkArea.Width);
-            Height=Math.Min(510,SystemParameters.WorkArea.Height); Background=Ui.Surface; FontFamily=Ui.Typeface;
-            WindowStartupLocation=WindowStartupLocation.CenterScreen; Ui.UseSoftwareRendering(this);
+            Title="CtrlDesk · AI 연결";
+            Width=Math.Min(475,SystemParameters.WorkArea.Width);
+            Height=Math.Min(510,SystemParameters.WorkArea.Height);
+            Background=Ui.Surface;
+            FontFamily=Ui.Typeface;
+            WindowStartupLocation=WindowStartupLocation.CenterScreen;
+            Ui.UseSoftwareRendering(this);
             FormControls.StyleScrolling(this);
             var frame=new DockPanel { Margin=new Thickness(20,16,20,14) };
             var page=new StackPanel();
@@ -93,22 +102,28 @@ namespace CtrlDesk
             var provider=CalculatorUi.Choice("AI 서비스",Math.Max(0,Array.IndexOf(AiProviders.Choices,initial)),"Claude","GPT · OpenAI","Gemini · Google");
             page.Children.Add(CalculatorUi.Field("서비스",provider));
             picker=provider;
-            var fields=new ContentControl(); page.Children.Add(fields);
+            var fields=new ContentControl();
+            page.Children.Add(fields);
             var status=CalculatorUi.Paragraph(service.SettingsProblem??"",12,Ui.Warning);
             var panes=new StackPanel[AiProviders.Choices.Length];
-            var models=new ComboBox[panes.Length]; var keys=new PasswordBox[panes.Length]; var previews=new CheckBox[panes.Length];
+            var models=new ComboBox[panes.Length];
+            var keys=new PasswordBox[panes.Length];
+            var previews=new CheckBox[panes.Length];
             var workspace=CalculatorUi.Input("Claude 워크스페이스 ID",service.Options.Workspace??"");
             var starting=service.Options.Copy();
             for(int i=0;i<panes.Length;i++)
             {
-                var mode=AiProviders.Choices[i]; var form=panes[i]=new StackPanel(); var savedKey=AiProviders.Key(starting,mode);
+                var mode=AiProviders.Choices[i];
+                var form=panes[i]=new StackPanel();
+                var savedKey=AiProviders.Key(starting,mode);
                 var key=keys[i]=new PasswordBox{Height=31,Background=Ui.Raised,Foreground=Ui.Ink,CaretBrush=Ui.Ink,Padding=new Thickness(6,3,6,3),MaxLength=1024};
                 AutomationProperties.SetName(key,mode+" API 키");
                 form.Children.Add(CalculatorUi.Field(String.IsNullOrEmpty(savedKey)?"API 키":"API 키 · 저장됨 (교체할 때 입력)",key));
                 var model=models[i]=CalculatorUi.EditableChoice(mode+" 모델 ID");
                 if(mode==QueryMode.Claude)model.ItemsSource=AiOptions.SuggestedModels;
                 model.Text=starting.Model(mode)??"";
-                AutomationProperties.SetName(model,mode+" 모델 ID"); form.Children.Add(CalculatorUi.Field("모델 ID",model));
+                AutomationProperties.SetName(model,mode+" 모델 ID");
+                form.Children.Add(CalculatorUi.Field("모델 ID",model));
                 if(mode==QueryMode.Claude)form.Children.Add(CalculatorUi.Field("워크스페이스 ID · 선택",workspace));
                 var check=previews[i]=new CheckBox{Content="일반 질문을 보내기 전에 확인",IsChecked=!starting.SkipPreview(mode),Foreground=Ui.Ink,Margin=new Thickness(0,12,0,8)};
                 form.Children.Add(check);
@@ -118,7 +133,8 @@ namespace CtrlDesk
                 },null,Ui.Accent));
             }
             Action change=delegate {fields.Content=panes[provider.SelectedIndex]; status.Text=service.SettingsProblem??"";};
-            provider.SelectionChanged+=delegate {change();};change();
+            provider.SelectionChanged+=delegate {change();};
+            change();
 
             var save=Ui.Button("연결 정보 저장",delegate {
                 var selected=AiProviders.Choices[provider.SelectedIndex];var next=service.Options.Copy();
@@ -147,8 +163,12 @@ namespace CtrlDesk
                 catch(PlannerInputException e){status.Text=e.Message;}
             },Ui.Accent,Ui.AccentInk);
             var footer=new DockPanel {LastChildFill=true,Margin=new Thickness(0,10,0,0)};
-            save.Padding=new Thickness(14,7,14,7);DockPanel.SetDock(save,Dock.Right);footer.Children.Add(save);footer.Children.Add(status);
-            DockPanel.SetDock(footer,Dock.Bottom);frame.Children.Add(footer);
+            save.Padding=new Thickness(14,7,14,7);
+            DockPanel.SetDock(save,Dock.Right);
+            footer.Children.Add(save);
+            footer.Children.Add(status);
+            DockPanel.SetDock(footer,Dock.Bottom);
+            frame.Children.Add(footer);
             frame.Children.Add(new ScrollViewer {Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
             Content=frame;
             Closed+=delegate {foreach(var k in keys)k.Clear();};

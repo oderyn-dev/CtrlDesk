@@ -14,17 +14,21 @@ namespace CtrlDesk
         private readonly StackPanel body=new StackPanel();
         internal FieldTools(PlannerStore store,Action<FeederScenario> open,DesktopPreferences prefs=null)
         {
-            planner=store;fullCalculator=open;Margin=new Thickness(0,8,0,5);
+            planner=store;
+            fullCalculator=open;
+            Margin=new Thickness(0,8,0,5);
             Children.Add(tools);
             tools.Expanded+=delegate {if(tools.Content==null)Build();};
         }
         private void Build()
         {
             var which=CalculatorUi.Choice("전장 퀵 도구 선택",0,"부하 · 배선","AWG ↔ SQ","오늘 체크리스트");
-            body.Children.Add(which);var views=new FrameworkElement[]{Quick(),Gauge(),Checklist()};
+            body.Children.Add(which);
+            var views=new FrameworkElement[]{Quick(),Gauge(),Checklist()};
             foreach(var v in views)body.Children.Add(v);
             Action show=delegate{for(int i=0;i<views.Length;i++)views[i].Visibility=i==which.SelectedIndex?Visibility.Visible:Visibility.Collapsed;};
-            which.SelectionChanged+=delegate{show();};show();
+            which.SelectionChanged+=delegate{show();};
+            show();
             tools.Content=body;
         }
         private static StackPanel Pane(){return new StackPanel {Margin=new Thickness(0,7,0,0)};}
@@ -37,24 +41,37 @@ namespace CtrlDesk
         }
         private FrameworkElement Quick()
         {
-            var p=Pane();var sys=CalculatorUi.Choice("퀵 계통",0,"3상 380 V","3상 220 V","단상 220 V","DC 24 V");
-            var basis=CalculatorUi.Choice("퀵 용량 단위",0,"kW","kVA");p.Children.Add(DesignUi.Columns(sys,basis,5));
-            var rating=DesignUi.Box("퀵 부하 용량","10");var length=DesignUi.Box("퀵 편도 길이","10");
+            var p=Pane();
+            var sys=CalculatorUi.Choice("퀵 계통",0,"3상 380 V","3상 220 V","단상 220 V","DC 24 V");
+            var basis=CalculatorUi.Choice("퀵 용량 단위",0,"kW","kVA");
+            p.Children.Add(DesignUi.Columns(sys,basis,5));
+            var rating=DesignUi.Box("퀵 부하 용량","10");
+            var length=DesignUi.Box("퀵 편도 길이","10");
             p.Children.Add(DesignUi.Columns(CalculatorUi.Field("용량",rating),CalculatorUi.Field("편도 m",length),5));
-            var pf=DesignUi.Box("퀵 역률","0.85");var demand=DesignUi.Box("퀵 수용률","80");var div=DesignUi.Box("퀵 부등률","1.20");
-            var safe=DesignUi.Box("퀵 안전율","1.25");var lim=DesignUi.Box("퀵 허용 강하율","3");
+            var pf=DesignUi.Box("퀵 역률","0.85");
+            var demand=DesignUi.Box("퀵 수용률","80");
+            var div=DesignUi.Box("퀵 부등률","1.20");
+            var safe=DesignUi.Box("퀵 안전율","1.25");
+            var lim=DesignUi.Box("퀵 허용 강하율","3");
             var conditions=Pane();
             conditions.Children.Add(DesignUi.Columns(CalculatorUi.Field("역률",pf),CalculatorUi.Field("수용 %",demand),5));
             conditions.Children.Add(DesignUi.Columns(CalculatorUi.Field("부등률",div),CalculatorUi.Field("안전율",safe),5));
             conditions.Children.Add(CalculatorUi.Field("허용 강하 (%)",lim));
             p.Children.Add(new Expander {Header="계산 조건",Content=conditions,Foreground=Ui.Dim,Margin=new Thickness(0,5,0,4)});
-            var result=DesignUi.Hint("");result.Foreground=Ui.Ink;p.Children.Add(result);
-            FeederScenario scenario=null;string summary="";
+            var result=DesignUi.Hint("");
+            result.Foreground=Ui.Ink;
+            p.Children.Add(result);
+            FeederScenario scenario=null;
+            string summary="";
             var copy=DesignUi.Action("복사",delegate{Copy(summary,result);});
             var full=DesignUi.Action("상세 계산",delegate {if(scenario!=null)fullCalculator(scenario);});
-            var actions=DesignUi.Columns(copy,full,5);actions.Margin=new Thickness(0,5,0,0);p.Children.Add(actions);
+            var actions=DesignUi.Columns(copy,full,5);
+            actions.Margin=new Thickness(0,5,0,0);
+            p.Children.Add(actions);
             Action calculate=delegate {
-                scenario=null;summary="";copy.IsEnabled=full.IsEnabled=false;
+                scenario=null;
+                summary="";
+                copy.IsEnabled=full.IsEnabled=false;
                 Report(result,delegate{
                     bool dc=sys.SelectedIndex==3;pf.IsEnabled=basis.IsEnabled=!dc;
                     var values=new FeederScenario {Supply=sys.SelectedIndex,Apparent=!dc&&basis.SelectedIndex==1,Rating=DesignUi.Read(rating),
@@ -74,27 +91,45 @@ namespace CtrlDesk
                 });
             };
             foreach(var b in new[]{rating,length,pf,demand,div,safe,lim})b.TextChanged+=delegate{calculate();};
-            sys.SelectionChanged+=delegate{calculate();};basis.SelectionChanged+=delegate{calculate();};calculate();return p;
+            sys.SelectionChanged+=delegate{calculate();};
+            basis.SelectionChanged+=delegate{calculate();};
+            calculate();
+            return p;
         }
         private static void Copy(string text,TextBlock feedback)
         {if(String.IsNullOrEmpty(text))return;try{Clipboard.SetText(text);feedback.ToolTip="클립보드에 복사했습니다.";}
             catch(System.Runtime.InteropServices.ExternalException){feedback.Text="클립보드가 사용 중입니다.";}}
         private FrameworkElement Gauge()
         {
-            var p=Pane();var unit=CalculatorUi.Choice("퀵 변환 방향",0,"AWG → SQ","SQ → AWG");
-            var input=DesignUi.Box("퀵 전선 규격","16");var answer=DesignUi.Hint("");p.Children.Add(unit);p.Children.Add(input);p.Children.Add(answer);
-            string value="";var copy=DesignUi.Action("변환값 복사",delegate{Copy(value,answer);});p.Children.Add(copy);
+            var p=Pane();
+            var unit=CalculatorUi.Choice("퀵 변환 방향",0,"AWG → SQ","SQ → AWG");
+            var input=DesignUi.Box("퀵 전선 규격","16");
+            var answer=DesignUi.Hint("");
+            p.Children.Add(unit);
+            p.Children.Add(input);
+            p.Children.Add(answer);
+            string value="";
+            var copy=DesignUi.Action("변환값 복사",delegate{Copy(value,answer);});
+            p.Children.Add(copy);
             Action update=delegate{value="";copy.IsEnabled=false;Report(answer,delegate{
                 if(unit.SelectedIndex==0){int g=WireGauge.ParseGauge(input.Text);value=WireGauge.GaugeLabel(g)+" ≈ "+WireGauge.AreaLabel(g)+" SQ";}
                 else {var area=DesignUi.Read(input);value=DesignUi.F(area,"0.####")+" SQ · "+WireGauge.GaugeRange(area);}
                 answer.Text=value;copy.IsEnabled=true;});};
-            input.TextChanged+=delegate{update();};unit.SelectionChanged+=delegate{update();};update();return p;
+            input.TextChanged+=delegate{update();};
+            unit.SelectionChanged+=delegate{update();};
+            update();
+            return p;
         }
         private FrameworkElement Checklist()
         {
-            var p=Pane();var group=CalculatorUi.Choice("점검 목록",0,"도면 출도 전","현장 검수 전");p.Children.Add(group);
-            var preview=DesignUi.Hint("");p.Children.Add(preview);Action show=delegate{preview.Text=String.Join("\n",FieldPlan.Checks[group.SelectedIndex]);};
-            group.SelectionChanged+=delegate{show();};show();
+            var p=Pane();
+            var group=CalculatorUi.Choice("점검 목록",0,"도면 출도 전","현장 검수 전");
+            p.Children.Add(group);
+            var preview=DesignUi.Hint("");
+            p.Children.Add(preview);
+            Action show=delegate{preview.Text=String.Join("\n",FieldPlan.Checks[group.SelectedIndex]);};
+            group.SelectionChanged+=delegate{show();};
+            show();
             p.Children.Add(DesignUi.Action("오늘 할 일에 추가",delegate{Report(preview,delegate{planner.ApplyFieldTasks(FieldPlan.Checklist(group.SelectedIndex,DateTime.Today));
                 preview.Text="오늘 할 일에서 항목별로 완료할 수 있습니다.";});}));return p;
         }

@@ -99,7 +99,8 @@ namespace CtrlDesk
             krw.Margin = new Thickness(2, 0, 0, 0);
             AutomationProperties.SetName(vnd, "베트남 동을 원화로 환산");
             AutomationProperties.SetName(krw, "원화를 베트남 동으로 환산");
-            currencies.Children.Add(vnd); currencies.Children.Add(krw);
+            currencies.Children.Add(vnd);
+            currencies.Children.Add(krw);
             conversion.Children.Add(currencies);
             converted = Ui.Text("", 14, Ui.Accent, true);
             converted.TextWrapping = TextWrapping.Wrap;
@@ -122,8 +123,10 @@ namespace CtrlDesk
         private void SetCurrency(bool won)
         {
             fromWon = won;
-            vnd.Background = won ? Ui.Raised : Ui.Accent; vnd.Foreground = won ? Ui.Dim : Ui.AccentInk;
-            krw.Background = won ? Ui.Accent : Ui.Raised; krw.Foreground = won ? Ui.AccentInk : Ui.Dim;
+            vnd.Background = won ? Ui.Raised : Ui.Accent;
+            vnd.Foreground = won ? Ui.Dim : Ui.AccentInk;
+            krw.Background = won ? Ui.Accent : Ui.Raised;
+            krw.Foreground = won ? Ui.AccentInk : Ui.Dim;
             AutomationProperties.SetItemStatus(vnd, won ? "" : "선택됨");
             AutomationProperties.SetItemStatus(krw, won ? "선택됨" : "");
             input.SetPrompt("환산할 금액", won ? "원화 금액" : "베트남 동 금액", "숫자만 입력하면 바로 환산합니다.");
@@ -135,7 +138,8 @@ namespace CtrlDesk
             SetCurrency(won);
             if (preferences != null && preferences.Size.CurrencyFromWon != won)
             {
-                var next = preferences.Size.Copy(); next.CurrencyFromWon = won;
+                var next = preferences.Size.Copy();
+                next.CurrencyFromWon = won;
                 preferences.Apply(next);
                 if (!preferences.Save()) converted.ToolTip = "다음 실행에 적용할 통화를 저장하지 못했어요.";
             }
@@ -169,8 +173,10 @@ namespace CtrlDesk
             SetOpen(opening);
             if (preferences != null)
             {
-                var next = preferences.Size.Copy(); next.ShowConversion = opening;
-                preferences.Apply(next); preferences.Save();
+                var next = preferences.Size.Copy();
+                next.ShowConversion = opening;
+                preferences.Apply(next);
+                preferences.Save();
             }
             if (opening) input.Begin();
         }

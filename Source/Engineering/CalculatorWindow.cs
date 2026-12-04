@@ -128,7 +128,8 @@ namespace CtrlDesk
         internal static ComboBox EditableChoice(string name)
         {
             var box=new ComboBox {IsEditable=true,Height=32,FontSize=13,Template=EditableTemplate,ItemContainerStyle=DesignUi.ComboItem};
-            AutomationProperties.SetName(box,name);return box;
+            AutomationProperties.SetName(box,name);
+            return box;
         }
 
         internal static StackPanel Field(string name, UIElement content)
@@ -277,7 +278,9 @@ namespace CtrlDesk
 
         internal WireConverter()
         {
-            var heading = DesignUi.Title("SQ ↔ AWG"); heading.FontSize = 20; heading.Margin = new Thickness(0, 0, 0, 8);
+            var heading = DesignUi.Title("SQ ↔ AWG");
+            heading.FontSize = 20;
+            heading.Margin = new Thickness(0, 0, 0, 8);
             Children.Add(heading);
             gauge = CalculatorUi.Input("AWG 호수", "18");
             area = CalculatorUi.Input("단면적 SQ", "");
@@ -323,7 +326,10 @@ namespace CtrlDesk
                 result.Foreground = Ui.Accent;
                 if (String.IsNullOrWhiteSpace(input.Text))
                 {
-                    other.Clear(); result.Text = ""; table.SelectedIndex = -1; return;
+                    other.Clear();
+                    result.Text = "";
+                    table.SelectedIndex = -1;
+                    return;
                 }
                 int smaller, larger;
                 if (fromGauge) smaller = larger = WireGauge.ParseGauge(input.Text);

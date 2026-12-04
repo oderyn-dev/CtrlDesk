@@ -96,7 +96,10 @@ namespace CtrlDesk
         internal DeviceSyncService(PlannerStore planner, CloudLibrary cloud, Dispatcher ui, string path, Func<DateTime> clock = null,
             Func<IPAddress[]> addressSource = null)
         {
-            this.planner = planner; this.cloud = cloud; this.ui = ui; this.path = path;
+            this.planner = planner;
+            this.cloud = cloud;
+            this.ui = ui;
+            this.path = path;
             utc = clock ?? (() => DateTime.UtcNow);
             testNetwork = addressSource;
             config = Empty();
@@ -214,7 +217,11 @@ namespace CtrlDesk
                 {
                     if (pendingDisable)
                     {
-                        var next = Copy(); next.Enabled = false; Save(next); pendingDisable = false; Notify();
+                        var next = Copy();
+                        next.Enabled = false;
+                        Save(next);
+                        pendingDisable = false;
+                        Notify();
                     }
                     if (config.Parcels.Any(p => p.Utc <= utc().AddHours(-24).Ticks)) { Save(Copy()); Notify(); }
                     if (config.Enabled && !pendingDisable) RefreshNetwork();
@@ -275,9 +282,13 @@ namespace CtrlDesk
                 var next = Copy();
                 if (String.IsNullOrEmpty(next.IdentityKey)) next.IdentityKey = DeviceSecrets.RandomToken();
                 if (String.IsNullOrEmpty(next.Certificate)) next.Certificate = Convert.ToBase64String(CreateCertificate());
-                next.Enabled = true; next.Address = address.ToString(); next.Port = port;
+                next.Enabled = true;
+                next.Address = address.ToString();
+                next.Port = port;
                 Start(address,port,next,true);
-                pendingDisable = false; ScheduleMaintenance(); Problem = null;
+                pendingDisable = false;
+                ScheduleMaintenance();
+                Problem = null;
             }
             Notify();
         }
@@ -309,12 +320,15 @@ namespace CtrlDesk
         private void StopTransport()
         {
             grantHash = null;
-            var previous = listener; listener = null;
+            var previous = listener;
+            listener = null;
             if (previous != null) previous.Stop();
             foreach (var client in clients.ToArray()) client.Close();
             clients.Clear();
             if (certificate != null) certificate.Dispose();
-            certificate = null; data = null; pin = null;
+            certificate = null;
+            data = null;
+            pin = null;
         }
         internal void Disable()
         {
@@ -323,8 +337,12 @@ namespace CtrlDesk
                 if (listener == null && !config.Enabled) return;
                 StopTransport();
                 pendingDisable = true;
-                var next = Copy(); next.Enabled = false;
-                Save(next); pendingDisable = false; ScheduleMaintenance(); Problem = null;
+                var next = Copy();
+                next.Enabled = false;
+                Save(next);
+                pendingDisable = false;
+                ScheduleMaintenance();
+                Problem = null;
             }
             Notify();
         }
@@ -340,7 +358,8 @@ namespace CtrlDesk
                     watchingNetwork = false;
                 }
                 if (maintenance != null) maintenance.Dispose();
-                maintenance = null; StopTransport();
+                maintenance = null;
+                StopTransport();
             }
             if (Object.ReferenceEquals(Current,this)) Current = null;
         }
@@ -383,8 +402,10 @@ namespace CtrlDesk
         {
             lock (gate)
             {
-                var next = Copy(); next.Peers.RemoveAll(p => p.Id == id);
-                next.Parcels.RemoveAll(p => p.Device == id); Save(next);
+                var next = Copy();
+                next.Peers.RemoveAll(p => p.Id == id);
+                next.Parcels.RemoveAll(p => p.Device == id);
+                Save(next);
             }
             Notify();
         }
@@ -400,7 +421,9 @@ namespace CtrlDesk
             var token = DeviceSecrets.RandomToken();
             next.Peers.Add(new DevicePeer { Id = Guid.NewGuid().ToString("N"), Name = name,
                 TokenHash = DeviceSecrets.Hash(Encoding.UTF8.GetBytes(token)) });
-            Save(next); grantHash = null; Notify();
+            Save(next);
+            grantHash = null;
+            Notify();
             return new { token = token };
         }
 
@@ -479,7 +502,8 @@ namespace CtrlDesk
             if (next.Parcels.Count(p => p.Device == device && p.ToPhone == toPhone && p.Text != null) >= 32 ||
                 next.Parcels.Count(p => p.Device == device && p.ToPhone == toPhone) >= 256) throw new DeviceSyncError(429);
             next.Parcels.Add(new DeviceParcel { Id = id, Device = device, Text = text, ToPhone = toPhone, Utc = utc().Ticks, Receipt=digest });
-            Save(next); Notify();
+            Save(next);
+            Notify();
         }
         private void RemoveParcel(string device,string id,bool toPhone)
         {
@@ -488,7 +512,8 @@ namespace CtrlDesk
             var item = next.Parcels.FirstOrDefault(p => p.Device == device && p.Id == id && p.ToPhone == toPhone && p.Text != null);
             if (item == null) return;
             item.Text = null; // A retry during the receipt lifetime must not re-deliver a dismissed note.
-            Save(next); Notify();
+            Save(next);
+            Notify();
         }
     }
 }

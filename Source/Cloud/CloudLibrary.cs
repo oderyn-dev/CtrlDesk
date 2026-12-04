@@ -93,19 +93,25 @@ namespace CtrlDesk
         internal void SetSubscription(string key, SubscriptionView view, CalendarAttachment attachment)
         {
             if (!Sources.Any(c => c.Key == key)) throw new PlannerInputException("연결된 달력을 다시 선택하세요.");
-            Policy.Set(key, view, attachment); PublishEvents(true); NotifyChanged();
+            Policy.Set(key, view, attachment);
+            PublishEvents(true);
+            NotifyChanged();
         }
 
         internal void SetEventExclusion(CalendarEntry entry, bool exclude)
         {
             if (!Events.Any(e => e.Id == entry.Id && e.SubscriptionKey != null && e.SubscriptionKey == entry.SubscriptionKey))
                 throw new PlannerInputException("구독 일정이 바뀌었습니다. 달력에서 다시 열어 주세요.");
-            Policy.Exclude(entry, exclude); PublishEvents(true); NotifyChanged();
+            Policy.Exclude(entry, exclude);
+            PublishEvents(true);
+            NotifyChanged();
         }
 
         internal void SetGoogleEntries(CalendarEntry[] events, CalendarSource[] sources)
         {
-            googleEntries = events; googleSources = sources ?? new CalendarSource[0]; PublishEvents();
+            googleEntries = events;
+            googleSources = sources ?? new CalendarSource[0];
+            PublishEvents();
         }
 
         internal async void SetVisibleMonth(DateTime month)

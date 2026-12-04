@@ -23,20 +23,28 @@ namespace CtrlDesk
 
         internal WeatherCard(DesktopPreferences preferences,WeatherForecasts forecasts,Action settings)
         {
-            this.preferences=preferences;this.forecasts=forecasts;
+            this.preferences=preferences;
+            this.forecasts=forecasts;
             Margin=new Thickness(0,3,0,6);
             choose=Ui.Button("날씨 지역 선택",delegate {if(settings!=null)settings();},null,Ui.Ink);
-            choose.Padding=new Thickness(0,2,0,2);choose.HorizontalContentAlignment=HorizontalAlignment.Left;
+            choose.Padding=new Thickness(0,2,0,2);
+            choose.HorizontalContentAlignment=HorizontalAlignment.Left;
             AutomationProperties.SetName(choose,"날씨 지역 설정");
-            Children.Add(choose);Children.Add(rain);Children.Add(source);
-            preferences.Changed+=Changed;Apply(true);
+            Children.Add(choose);
+            Children.Add(rain);
+            Children.Add(source);
+            preferences.Changed+=Changed;
+            Apply(true);
         }
         private void Changed(object sender,EventArgs args){Apply(false);}
         private void Apply(bool first)
         {
             var s=preferences.Size;
             if(!first && s.WeatherMode==mode && s.HomeCity==home && s.TravelCity==trip && s.TravelUntil==until)return;
-            mode=s.WeatherMode;home=s.HomeCity;trip=s.TravelCity;until=s.TravelUntil;
+            mode=s.WeatherMode;
+            home=s.HomeCity;
+            trip=s.TravelCity;
+            until=s.TravelUntil;
             if(mode!="auto" && watcher!=null){watcher.Stop();watcher.Dispose();watcher=null;nearby=null;}
             if(mode=="auto" && watcher==null)
             {
@@ -77,7 +85,8 @@ namespace CtrlDesk
             active=city;
             var label=mode=="auto"?(nearby==null?"위치 미확인 · 기본 지역":"현재 위치"):onTrip?"출장지":"";
             if(city==null){choose.Content="날씨 지역 선택";ShowLines(mode=="auto"?"Windows 위치를 확인하거나 도시를 선택하세요.":"","");return;}
-            var request=version; var old=forecasts.Cached(city);
+            var request=version;
+            var old=forecasts.Cached(city);
             Display(city,old,now,label,false);
             loading=true;
             try
@@ -93,7 +102,8 @@ namespace CtrlDesk
         }
         private void Display(WeatherCity city,CityForecast data,DateTimeOffset now,string label,bool failed)
         {
-            var at=now.ToUnixTimeSeconds();var hour=data==null?null:data.Now(at);
+            var at=now.ToUnixTimeSeconds();
+            var hour=data==null?null:data.Now(at);
             choose.Content=city.Name+" 날씨"+(hour!=null && hour.Celsius.HasValue?"   "+hour.Celsius.Value.ToString("0.#",CultureInfo.InvariantCulture)+" °C":"")+"   ›";
             var status=data==null?failed?"날씨를 불러오지 못했습니다.":"예보 조회 중…":data.Rain(city,at);
             var stamp=data==null?"":city.Local(DateTimeOffset.FromUnixTimeSeconds(data.Issued)).ToString("M/d HH:mm",CultureInfo.InvariantCulture);
@@ -103,8 +113,11 @@ namespace CtrlDesk
         }
         private void ShowLines(string detail,string attribution)
         {
-            rain.Text=detail;source.Text=attribution;rain.TextWrapping=source.TextWrapping=TextWrapping.Wrap;
-            rain.Visibility=detail.Length==0?Visibility.Collapsed:Visibility.Visible;source.Visibility=attribution.Length==0?Visibility.Collapsed:Visibility.Visible;
+            rain.Text=detail;
+            source.Text=attribution;
+            rain.TextWrapping=source.TextWrapping=TextWrapping.Wrap;
+            rain.Visibility=detail.Length==0?Visibility.Collapsed:Visibility.Visible;
+            source.Visibility=attribution.Length==0?Visibility.Collapsed:Visibility.Visible;
             source.ToolTip="MET Norway · CC BY 4.0 · api.met.no";
         }
         public void Dispose()

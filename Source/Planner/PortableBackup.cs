@@ -46,7 +46,10 @@ namespace CtrlDesk
 
         private PortableBackup(string path, PlannerDocument planner, PortableCatalog catalog, string fingerprint)
         {
-            this.path = path; Planner = planner; Catalog = catalog; this.fingerprint = fingerprint;
+            this.path = path;
+            Planner = planner;
+            Catalog = catalog;
+            this.fingerprint = fingerprint;
         }
 
         internal string Counts
@@ -97,7 +100,8 @@ namespace CtrlDesk
                     using (var output = new FileStream(pending, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     using (var zip = new ZipArchive(output, ZipArchiveMode.Create))
                     {
-                        var files = new List<PortableFile>(); var folders = new List<string>();
+                        var files = new List<PortableFile>();
+                        var folders = new List<string>();
                         if (Directory.Exists(archive.Root)) AddDirectory(zip, new DirectoryInfo(archive.Root), "", folders, files);
                         var byName = files.ToDictionary(f => f.Path, Paths);
                         var byHash = files.Where(f => !IsShortcut(f.Path)).ToLookup(f => f.Hash, Paths);
@@ -175,10 +179,12 @@ namespace CtrlDesk
             var candidates = new List<PortableFile>();
             if (names.Count > 0 && Directory.Exists(archive.Root))
             {
-                var queue = new Stack<DirectoryInfo>(); queue.Push(new DirectoryInfo(archive.Root));
+                var queue = new Stack<DirectoryInfo>();
+                queue.Push(new DirectoryInfo(archive.Root));
                 while (queue.Count > 0)
                 {
-                    var dir = queue.Pop(); FolderArchive.CheckLink(dir);
+                    var dir = queue.Pop();
+                    FolderArchive.CheckLink(dir);
                     foreach (var child in dir.EnumerateFileSystemInfos())
                     {
                         if (Paths.Equals(child.Name, FolderArchive.PendingFolder)) continue;
@@ -257,7 +263,9 @@ namespace CtrlDesk
         {
             using (var algorithm = SHA256.Create())
             {
-                var buffer = new byte[81920]; int read; long total = 0;
+                var buffer = new byte[81920];
+                int read;
+                long total = 0;
                 while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     total += read;
@@ -296,7 +304,8 @@ namespace CtrlDesk
 
         private static PortableBackup Read(string path, ZipArchive zip)
         {
-            var manifest = ReadMetadata(zip, "manifest.json"); var records = ReadMetadata(zip, "planner.json");
+            var manifest = ReadMetadata(zip, "manifest.json");
+            var records = ReadMetadata(zip, "planner.json");
             var catalog = CloudJson.Read<PortableCatalog>(Utf8.GetString(manifest));
             if (catalog == null || catalog.Format != Format || catalog.Version != 1 || catalog.Files == null ||
                 catalog.Folders == null || catalog.Missing == null || !Paths.Equals(catalog.PlannerHash, Hash(records)))
@@ -387,10 +396,12 @@ namespace CtrlDesk
 
             internal RestoreStage(string destination, PlannerDocument planner)
             {
-                Planner = planner; root = destination;
+                Planner = planner;
+                root = destination;
                 Ensure(root);
                 var pending = Path.Combine(root, FolderArchive.PendingFolder);
-                var directory = Directory.CreateDirectory(pending); FolderArchive.CheckLink(directory);
+                var directory = Directory.CreateDirectory(pending);
+                FolderArchive.CheckLink(directory);
                 if ((directory.Attributes & FileAttributes.Hidden) == 0) directory.Attributes |= FileAttributes.Hidden;
                 staging = Path.Combine(pending, Guid.NewGuid().ToString("N"));
                 Directory.CreateDirectory(staging);
@@ -425,7 +436,8 @@ namespace CtrlDesk
                 foreach (var dir in catalog.Folders.OrderBy(s => s.Length)) Ensure(Target(dir));
                 for (var i = 0; i < catalog.Files.Length; i++)
                 {
-                    var f = catalog.Files[i]; var wanted = Target(f.Path);
+                    var f = catalog.Files[i];
+                    var wanted = Target(f.Path);
                     var temp = Path.Combine(staging, i.ToString(CultureInfo.InvariantCulture));
                     var actual = PlaceFile(temp, wanted, f);
                     targets.Add(f.Path, actual);
@@ -437,7 +449,8 @@ namespace CtrlDesk
 
             private string PlaceFile(string temp, string wanted, PortableFile file)
             {
-                var ext = Path.GetExtension(wanted); var stem = Path.GetFileNameWithoutExtension(wanted);
+                var ext = Path.GetExtension(wanted);
+                var stem = Path.GetFileNameWithoutExtension(wanted);
                 if (ext.Length > 40 || stem.Length == 0) { ext = ""; stem = Path.GetFileName(wanted); }
                 for (var attempt = 0; ; attempt++)
                 {
@@ -447,13 +460,15 @@ namespace CtrlDesk
                     if (Directory.Exists(candidate)) continue;
                     if (File.Exists(candidate))
                     {
-                        var info = new FileInfo(candidate); FolderArchive.CheckLink(info);
+                        var info = new FileInfo(candidate);
+                        FolderArchive.CheckLink(info);
                         if (info.Length == file.Bytes && Paths.Equals(ProjectDesk.Digest(candidate), file.Hash)) { Result.Reused++; return candidate; }
                         continue;
                     }
                     try { File.Move(temp, candidate); }
                     catch (IOException) { if (File.Exists(candidate) || Directory.Exists(candidate)) { attempt--; continue; } throw; }
-                    createdFiles.Add(new KeyValuePair<string,string>(candidate,file.Hash)); Result.Added++;
+                    createdFiles.Add(new KeyValuePair<string,string>(candidate,file.Hash));
+                    Result.Added++;
                     return candidate;
                 }
             }

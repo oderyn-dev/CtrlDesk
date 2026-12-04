@@ -40,11 +40,20 @@ namespace CtrlDesk
         internal AppearanceWindow(DesktopPreferences preferences, Action showAccounts, Action showAi = null,
             CloudLibrary services = null, PlannerStore planner = null, FolderArchive archive = null, DeviceSyncService devices = null)
         {
-            this.preferences = preferences; google = showAccounts; ai = showAi;
-            this.services = services; this.planner = planner; this.archive = archive; this.devices = devices;
-            Title = "CtrlDesk 설정"; WindowStyle = WindowStyle.SingleBorderWindow; ResizeMode = ResizeMode.CanResize;
-            Background = Ui.Surface; FontFamily = Ui.Typeface;
-            WindowStartupLocation = WindowStartupLocation.CenterScreen; UseLayoutRounding = true;
+            this.preferences = preferences;
+            google = showAccounts;
+            ai = showAi;
+            this.services = services;
+            this.planner = planner;
+            this.archive = archive;
+            this.devices = devices;
+            Title = "CtrlDesk 설정";
+            WindowStyle = WindowStyle.SingleBorderWindow;
+            ResizeMode = ResizeMode.CanResize;
+            Background = Ui.Surface;
+            FontFamily = Ui.Typeface;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            UseLayoutRounding = true;
             Ui.UseSoftwareRendering(this);
             FormControls.StyleScrolling(this);
             saveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(280) };
@@ -58,11 +67,14 @@ namespace CtrlDesk
             {
                 var n=i;
                 tabs[i]=Ui.Button(names[i],delegate { OpenPage(n); });
-                tabs[i].Height=32; tabs[i].Margin=new Thickness(0,0,3,0); nav.Children.Add(tabs[i]);
+                tabs[i].Height=32;
+                tabs[i].Margin=new Thickness(0,0,3,0);
+                nav.Children.Add(tabs[i]);
             }
             var footer=new DockPanel { Margin=new Thickness(0,10,0,0) };
             var done=Ui.Button("완료",delegate { if(SaveLocationChanges())Dismiss(); },Ui.Accent,Ui.AccentInk);
-            DockPanel.SetDock(done,Dock.Right); footer.Children.Add(done);
+            DockPanel.SetDock(done,Dock.Right);
+            footer.Children.Add(done);
             DesktopSize prior=null;
             var revert=Ui.Button("되돌리기",null,null,Ui.Accent);
             revert.Visibility=Visibility.Collapsed;
@@ -73,11 +85,18 @@ namespace CtrlDesk
                 s.BackgroundTransparency=defaults.BackgroundTransparency;s.EventTextSize=defaults.EventTextSize;s.ReadingMode=false;s.MiniMode=false;
                 preferences.Apply(s);SetMessage(preferences.Save());revert.Visibility=Visibility.Visible;
             },null,Ui.Dim);
-            DockPanel.SetDock(revert,Dock.Right); footer.Children.Add(revert);
-            DockPanel.SetDock(reset,Dock.Left); footer.Children.Add(reset); footer.Children.Add(message);
-            DockPanel.SetDock(footer,Dock.Bottom); body.Children.Add(footer);
-            DockPanel.SetDock(nav,Dock.Left); body.Children.Add(nav);
-            pageHeading.Margin=new Thickness(0,2,0,10);DockPanel.SetDock(pageHeading,Dock.Top);body.Children.Add(pageHeading);
+            DockPanel.SetDock(revert,Dock.Right);
+            footer.Children.Add(revert);
+            DockPanel.SetDock(reset,Dock.Left);
+            footer.Children.Add(reset);
+            footer.Children.Add(message);
+            DockPanel.SetDock(footer,Dock.Bottom);
+            body.Children.Add(footer);
+            DockPanel.SetDock(nav,Dock.Left);
+            body.Children.Add(nav);
+            pageHeading.Margin=new Thickness(0,2,0,10);
+            DockPanel.SetDock(pageHeading,Dock.Top);
+            body.Children.Add(pageHeading);
             body.Children.Add(new ScrollViewer { Content=page,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled });
             Content=new Border { Background=Ui.Surface,BorderBrush=Ui.Line,BorderThickness=new Thickness(1),
@@ -93,8 +112,12 @@ namespace CtrlDesk
         {
             if (!IsVisible)
             {
-                Width=WindowWidth(); Height=Math.Min(660,SystemParameters.WorkArea.Height-12);MinWidth=Math.Min(455,Width);MinHeight=Math.Min(340,Height);
-                OpenPage(0); Show();
+                Width=WindowWidth();
+                Height=Math.Min(660,SystemParameters.WorkArea.Height-12);
+                MinWidth=Math.Min(455,Width);
+                MinHeight=Math.Min(340,Height);
+                OpenPage(0);
+                Show();
             }
             if(WindowState==WindowState.Minimized)WindowState=WindowState.Normal;
             Activate();
@@ -110,12 +133,15 @@ namespace CtrlDesk
         private void OpenPage(int index)
         {
             if (IsVisible && !SaveLocationChanges()) return;
-            weatherForm=null; hoursForm=null; calendarSharing=null;
+            weatherForm=null;
+            hoursForm=null;
+            calendarSharing=null;
             selectedPage=index;
             pageHeading.Text=tabs[index].Content.ToString();
             layoutReset.Visibility=index==1?Visibility.Visible:Visibility.Collapsed;
             for(int i=0;i<tabs.Length;i++) Paint(tabs[i],i==index);
-            refresh.Clear(); page.Children.Clear();
+            refresh.Clear();
+            page.Children.Clear();
             if(index==0) CalendarPage();
             else if(index==1) LayoutPage();
             else if(index==2) ConnectionsPage();
@@ -135,7 +161,8 @@ namespace CtrlDesk
 
         private static void Paint(Button b,bool active)
         {
-            b.Background=active?Ui.Raised:Brushes.Transparent; b.Foreground=active?Ui.Accent:Ui.Dim;
+            b.Background=active?Ui.Raised:Brushes.Transparent;
+            b.Foreground=active?Ui.Accent:Ui.Dim;
             b.FontWeight=active?FontWeights.Bold:FontWeights.Normal;
         }
 
@@ -164,7 +191,8 @@ namespace CtrlDesk
             Step(span,"기준 주 이전","주",1,()=>preferences.Size.WeeksBefore,()=>0,()=>3,(s,v)=>s.WeeksBefore=v);
             Step(span,"기준 주 이후","주",1,()=>preferences.Size.WeeksAfter,()=>0,()=>3,(s,v)=>s.WeeksAfter=v);
             view.Children.Add(span);
-            var summary=Ui.Text("",12,Ui.Dim); view.Children.Add(summary);
+            var summary=Ui.Text("",12,Ui.Dim);
+            view.Children.Add(summary);
             refresh.Add(delegate {
                 var s=preferences.Size; span.Visibility=s.WeekView?Visibility.Visible:Visibility.Collapsed;
                 summary.Text=s.WeekView?"기준 주 포함 "+(1+s.WeeksBefore+s.WeeksAfter)+"주 표시":"한 달을 월요일부터 일요일까지 표시";
@@ -208,10 +236,12 @@ namespace CtrlDesk
             {
                 bool shortcut=link;
                 var option=Ui.Button(shortcut?"원본 바로가기":"사본 보관",delegate {Change(s=>s.LinkArchive=shortcut);});
-                filing.Children.Add(option);refresh.Add(()=>Paint(option,preferences.Size.LinkArchive==shortcut));
+                filing.Children.Add(option);
+                refresh.Add(()=>Paint(option,preferences.Size.LinkArchive==shortcut));
             }
             archive.Children.Add(filing);
-            var folderNote=CalculatorUi.Paragraph("",11,Ui.Dim);archive.Children.Add(folderNote);
+            var folderNote=CalculatorUi.Paragraph("",11,Ui.Dim);
+            archive.Children.Add(folderNote);
             refresh.Add(delegate{
                 folderNote.Text=preferences.Size.FolderByWeek
                     ?"날짜 칸에 끌어 놓은 파일이 그 주 폴더로 들어갑니다 · 이력\\2026년\\48W (11.23~11.29). 왼쪽 주차 칸의 폴더 아이콘으로 엽니다. 이미 만든 일별 폴더는 그대로 둡니다."
@@ -228,23 +258,29 @@ namespace CtrlDesk
             Action paint=delegate {
                 preview.Children.Clear();
                 if(screens.Count==0 || preview.ActualWidth<30)return;
-                var l=screens.Min(m=>m.Bounds.Left);var top=screens.Min(m=>m.Bounds.Top);
+                var l=screens.Min(m=>m.Bounds.Left);
+                var top=screens.Min(m=>m.Bounds.Top);
                 var scale=Math.Min((preview.ActualWidth-12)/(screens.Max(m=>m.Bounds.Right)-l),77.0/(screens.Max(m=>m.Bounds.Bottom)-top));
                 var current=screens.FirstOrDefault(m=>m.Device==preferences.Size.Monitor)??screens.FirstOrDefault(m=>m.Primary)??screens[0];
                 foreach(var m in screens){
                     double x=6+(m.Bounds.Left-l)*scale,y=5+(m.Bounds.Top-top)*scale,w=m.Bounds.Width*scale,h=m.Bounds.Height*scale;
                     var frame=new Border {Width=w,Height=h,BorderBrush=m==current?Ui.Accent:Ui.Line,BorderThickness=new Thickness(1),Background=Ui.Hover};
-                    Canvas.SetLeft(frame,x);Canvas.SetTop(frame,y);preview.Children.Add(frame);
+                    Canvas.SetLeft(frame,x);
+                    Canvas.SetTop(frame,y);
+                    preview.Children.Add(frame);
                     if(m!=current)continue;
                     var dpi=NativeMethods.DpiAt(new NativeMethods.Point {X=m.Work.Left+1,Y=m.Work.Top+1})/96.0;
                     var desktop=new Rect(0,0,m.Work.Width/dpi,m.Work.Height/dpi);
                     var bounds=DesktopLayout.Dashboard(desktop,preferences.Size);
                     var sample=new Border {Width=Math.Max(1,bounds.Width*scale*dpi),Height=Math.Max(1,bounds.Height*scale*dpi),
                         Background=Ui.PanelAt(preferences.Size.EffectiveTransparency),ClipToBounds=true,Child=Ui.Text(DateTime.Today.ToString("M월 d일")+"  업무 달력",11,Ui.Ink)};
-                    Canvas.SetLeft(sample,x+(m.Work.Left-m.Bounds.Left+bounds.Left*dpi)*scale);Canvas.SetTop(sample,y+(m.Work.Top-m.Bounds.Top+bounds.Top*dpi)*scale);preview.Children.Add(sample);
+                    Canvas.SetLeft(sample,x+(m.Work.Left-m.Bounds.Left+bounds.Left*dpi)*scale);
+                    Canvas.SetTop(sample,y+(m.Work.Top-m.Bounds.Top+bounds.Top*dpi)*scale);
+                    preview.Children.Add(sample);
                 }
             };
-            preview.SizeChanged+=delegate{paint();}; refresh.Add(paint);
+            preview.SizeChanged+=delegate{paint();};
+            refresh.Add(paint);
             if(screens.Count>1)
             {
                 var display=Section("모니터");
@@ -272,11 +308,14 @@ namespace CtrlDesk
             var labels=new[]{"↖  왼쪽 위","오른쪽 위  ↗","↙  왼쪽 아래","오른쪽 아래  ↘"};
             for(int i=0;i<4;i++)
             {
-                var pos=order[i];var b=Ui.Button(labels[i],delegate {Change(s=>{s.Position=pos;s.FreePosition=false;});});
-                positions.Children.Add(b);refresh.Add(()=>Paint(b,!preferences.Size.FreePosition&&preferences.Size.Position==pos));
+                var pos=order[i];
+                var b=Ui.Button(labels[i],delegate {Change(s=>{s.Position=pos;s.FreePosition=false;});});
+                positions.Children.Add(b);
+                refresh.Add(()=>Paint(b,!preferences.Size.FreePosition&&preferences.Size.Position==pos));
             }
             layout.Children.Add(positions);
-            var placed=CalculatorUi.Paragraph("",11,Ui.Dim);layout.Children.Add(placed);
+            var placed=CalculatorUi.Paragraph("",11,Ui.Dim);
+            layout.Children.Add(placed);
             refresh.Add(delegate{
                 placed.Text=preferences.Size.FreePosition?"이동 손잡이로 직접 옮긴 위치예요. 모서리를 누르면 다시 모서리에 붙어요.":"달력 머리의 이동 손잡이를 끌면 원하는 곳으로 옮길 수 있어요.";
             });
@@ -296,18 +335,26 @@ namespace CtrlDesk
             Step(size,"일정 글자","",1,()=>preferences.Size.EventTextSize,()=>DesktopSize.MinimumTextSize,()=>DesktopSize.MaximumTextSize,(s,v)=>s.EventTextSize=v);
             Step(size,"배경 투명도","%",5,()=>preferences.Size.BackgroundTransparency,()=>0,()=>DesktopSize.MaximumTransparency,(s,v)=>s.BackgroundTransparency=v);
             var mini=Ui.Button("미니 모드",delegate {Change(s=>s.MiniMode=!s.MiniMode);},Ui.Raised);
-            size.Children.Add(mini); refresh.Add(()=>Paint(mini,preferences.Size.MiniMode));
+            size.Children.Add(mini);
+            refresh.Add(()=>Paint(mini,preferences.Size.MiniMode));
         }
 
         private void Step(StackPanel host,string name,string unit,int step,Func<double> current,Func<double> min,Func<double> max,Action<DesktopSize,int> apply)
         {
             var row=new DockPanel{Margin=new Thickness(0,4,0,0)};
-            var controls=new StackPanel{Orientation=Orientation.Horizontal}; DockPanel.SetDock(controls,Dock.Right);
+            var controls=new StackPanel{Orientation=Orientation.Horizontal};
+            DockPanel.SetDock(controls,Dock.Right);
             Action<double> set=v=>Change(s=>apply(s,(int)Math.Round(Math.Max(min(),Math.Min(max(),v)))));
-            var down=Ui.Button("−",delegate {set(current()-step);},Ui.Raised); down.Width=31;
-            var up=Ui.Button("+",delegate {set(current()+step);},Ui.Raised); up.Width=31;
-            AutomationProperties.SetName(down,name+" 줄이기"); AutomationProperties.SetName(up,name+" 늘리기");
-            var box=CalculatorUi.Input(name,"");box.Width=55;box.Height=27;box.Padding=new Thickness(2);
+            var down=Ui.Button("−",delegate {set(current()-step);},Ui.Raised);
+            down.Width=31;
+            var up=Ui.Button("+",delegate {set(current()+step);},Ui.Raised);
+            up.Width=31;
+            AutomationProperties.SetName(down,name+" 줄이기");
+            AutomationProperties.SetName(up,name+" 늘리기");
+            var box=CalculatorUi.Input(name,"");
+            box.Width=55;
+            box.Height=27;
+            box.Padding=new Thickness(2);
             box.TextAlignment=TextAlignment.Center;
             Action commit=delegate {
                 int v;
@@ -316,14 +363,25 @@ namespace CtrlDesk
             };
             box.LostKeyboardFocus+=delegate {commit();};
             box.PreviewKeyDown+=delegate(object o,KeyEventArgs e){if(e.Key==Key.Enter){e.Handled=true;commit();box.SelectAll();}};
-            controls.Children.Add(down);controls.Children.Add(box);controls.Children.Add(up);
-            var label=Ui.Text(unit,11,Ui.Dim);label.Width=22;label.TextAlignment=TextAlignment.Right;controls.Children.Add(label);
+            controls.Children.Add(down);
+            controls.Children.Add(box);
+            controls.Children.Add(up);
+            var label=Ui.Text(unit,11,Ui.Dim);
+            label.Width=22;
+            label.TextAlignment=TextAlignment.Right;
+            controls.Children.Add(label);
             row.Children.Add(controls);
-            var caption=Ui.Text(name,13,Ui.Ink);caption.MinWidth=83;DockPanel.SetDock(caption,Dock.Left);row.Children.Add(caption);
+            var caption=Ui.Text(name,13,Ui.Ink);
+            caption.MinWidth=83;
+            DockPanel.SetDock(caption,Dock.Left);
+            row.Children.Add(caption);
             var slider=new Slider{Minimum=min(),Maximum=Math.Max(min(),max()),IsSnapToTickEnabled=true,TickFrequency=1,
                 VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(5,0,8,0)};
-            AutomationProperties.SetName(slider,name+" 조절");bool syncing=false;
-            slider.ValueChanged+=delegate {if(!syncing)set(slider.Value);};row.Children.Add(slider);host.Children.Add(row);
+            AutomationProperties.SetName(slider,name+" 조절");
+            bool syncing=false;
+            slider.ValueChanged+=delegate {if(!syncing)set(slider.Value);};
+            row.Children.Add(slider);
+            host.Children.Add(row);
             refresh.Add(delegate{syncing=true;try{slider.Minimum=min();slider.Maximum=Math.Max(min(),max());slider.Value=current();}finally{syncing=false;}});
             refresh.Add(delegate { if(!box.IsKeyboardFocusWithin)box.Text=Math.Round(current()).ToString(CultureInfo.InvariantCulture);
                 down.IsEnabled=current()>min();up.IsEnabled=current()<max(); });
@@ -336,7 +394,8 @@ namespace CtrlDesk
             if (devices != null) Section("내 기기 연결").Children.Add(new DeviceSyncPanel(devices));
             var tools=Section("연결할 서비스");
             var calendar=Ui.Button("Google Calendar 연결",delegate {Dismiss();google();},Ui.Raised);
-            calendar.Margin=new Thickness(0,8,0,5);tools.Children.Add(calendar);
+            calendar.Margin=new Thickness(0,8,0,5);
+            tools.Children.Add(calendar);
             if(ai!=null)tools.Children.Add(Ui.Button("AI 서비스 설정…",delegate {Dismiss();ai();},Ui.Raised));
             tools.Children.Add(Ui.Button("날씨 지역 설정…",delegate {OpenPage(3);},null,Ui.Accent));
             if(services==null || planner==null)return;
@@ -346,13 +405,15 @@ namespace CtrlDesk
             var address=CalculatorUi.Input("ICS 구독 주소","");
             subscriptions.Children.Add(CalculatorUi.Field("ICS 주소 (https 또는 webcal)",address));
             var state=CalculatorUi.Paragraph(services.Feed.Status,12,Ui.Dim);
-            var row=new WrapPanel(); subscriptions.Children.Add(row);
+            var row=new WrapPanel();
+            subscriptions.Children.Add(row);
             var subscribe=Ui.Button("구독 저장",null,Ui.Raised,Ui.Accent);
             var sync=Ui.Button("지금 갱신",null);
             var remove=Ui.Button("구독 해제",null);
             Action status=delegate {state.Text=services.Feed.Status;sync.Visibility=remove.Visibility=services.Feed.Configured?Visibility.Visible:Visibility.Collapsed;};
             Func<bool,Task> update=async replace=>{
-                row.IsEnabled=false;state.Text="일정을 읽는 중…";
+                row.IsEnabled=false;
+                state.Text="일정을 읽는 중…";
                 try
                 {
                     if(replace && String.IsNullOrWhiteSpace(address.Text)){state.Text="구독 주소를 입력하세요.";address.Focus();return;}
@@ -363,10 +424,12 @@ namespace CtrlDesk
                 catch(Exception e){state.Text=e.Message;}
                 finally{row.IsEnabled=true;}
             };
-            subscribe.Click+=async delegate {await update(true);}; sync.Click+=async delegate {await update(false);};
+            subscribe.Click+=async delegate {await update(true);};
+            sync.Click+=async delegate {await update(false);};
             remove.Click+=delegate {try{services.Feed.Remove();status();}catch(IOException){state.Text="저장된 구독을 지우지 못했습니다.";}};
             foreach(var b in new[]{subscribe,sync,remove}){b.Margin=new Thickness(0,4,5,4);row.Children.Add(b);}
-            subscriptions.Children.Add(state);status();
+            subscriptions.Children.Add(state);
+            status();
             var local=Section("일정 가져오기");
             local.Children.Add(CalculatorUi.Paragraph("ICS 파일을 내 일정에 복사합니다. 반복 일정은 오늘 기준 앞 1년부터 뒤 2년까지 가져옵니다.",11,Ui.Dim));
             var import=Ui.Button("ICS 파일 선택",null,Ui.Raised);
@@ -419,7 +482,8 @@ namespace CtrlDesk
                 try{Installation.CreateDesktopShortcut();message.Text="바탕화면에 CtrlDesk 바로가기를 만들었어요.";}
                 catch(Exception e){message.Text="바로가기를 만들지 못했어요. "+e.Message;}
             },Ui.Raised);
-            shortcut.Margin=new Thickness(0,8,0,5);place.Children.Add(shortcut);
+            shortcut.Margin=new Thickness(0,8,0,5);
+            place.Children.Add(shortcut);
             if(!Installation.RunningInstalled)
                 place.Children.Add(CalculatorUi.Paragraph("바탕화면과 시작 메뉴에 설치하려면 CtrlDesk-Setup.exe를 실행하세요.",11,Ui.Dim));
             else
@@ -432,7 +496,8 @@ namespace CtrlDesk
         {
             var versionLine=CalculatorUi.Paragraph("",12,Ui.Ink);
             var sourceLine=CalculatorUi.Paragraph("",11,Ui.Dim);
-            updates.Children.Add(versionLine);updates.Children.Add(sourceLine);
+            updates.Children.Add(versionLine);
+            updates.Children.Add(sourceLine);
             Action describe=delegate{
                 versionLine.Text="현재 버전  CtrlDesk "+AppUpdate.Label;
                 var problem=AppUpdate.Problem;
@@ -445,10 +510,13 @@ namespace CtrlDesk
             var now=Ui.Button("지금 업데이트",delegate{Program.StartUpdate();message.Text="업데이트 창이 열렸어요. 빌드가 끝나면 CtrlDesk가 새 버전으로 다시 시작합니다.";},Ui.Accent,Ui.AccentInk);
             var pick=Ui.Button("소스 폴더 선택",null,Ui.Raised);
             check.Margin=now.Margin=pick.Margin=new Thickness(0,0,6,4);
-            AutomationProperties.SetName(check,"업데이트 확인");AutomationProperties.SetName(now,"지금 업데이트");AutomationProperties.SetName(pick,"소스 폴더 선택");
+            AutomationProperties.SetName(check,"업데이트 확인");
+            AutomationProperties.SetName(now,"지금 업데이트");
+            AutomationProperties.SetName(pick,"소스 폴더 선택");
             check.Click+=async delegate {
                 if(!AppUpdate.Available){message.Text=AppUpdate.Problem??"소스 폴더를 확인하세요.";return;}
-                check.IsEnabled=false;message.Text="GitHub에서 새 커밋을 확인하는 중…";
+                check.IsEnabled=false;
+                message.Text="GitHub에서 새 커밋을 확인하는 중…";
                 var newer=await AppUpdate.NewerCommit();
                 check.IsEnabled=true;
                 message.Text=newer==null?"최신 버전이에요. ("+AppUpdate.Label+")":"새 버전이 있어요 ("+newer.Substring(0,Math.Min(7,newer.Length))+"). [지금 업데이트]를 누르세요.";
@@ -463,7 +531,9 @@ namespace CtrlDesk
                 }
                 describe();
             };
-            actions.Children.Add(check);actions.Children.Add(now);actions.Children.Add(pick);
+            actions.Children.Add(check);
+            actions.Children.Add(now);
+            actions.Children.Add(pick);
             updates.Children.Add(actions);
         }
 
@@ -493,13 +563,17 @@ namespace CtrlDesk
             var showData = Ui.Button("설정 저장 폴더 열기",delegate {
                 try { ProjectDesk.RevealPath(local); } catch (Exception e) { message.Text=e.Message; }
             },null,Ui.Accent);
-            showData.ToolTip = local; data.Children.Add(showData);
+            showData.ToolTip = local;
+            data.Children.Add(showData);
         }
 
         private void Change(Action<DesktopSize> edit)
         {
-            var next=preferences.Size.Copy();edit(next);preferences.Apply(next);
-            saveTimer.Stop();saveTimer.Start();
+            var next=preferences.Size.Copy();
+            edit(next);
+            preferences.Apply(next);
+            saveTimer.Stop();
+            saveTimer.Start();
         }
         private void OnChange(object sender,EventArgs e){Refresh();}
         private void Refresh()

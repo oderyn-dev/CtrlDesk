@@ -25,7 +25,8 @@ namespace CtrlDesk
 
         internal PortableBackupPanel(PlannerStore store, FolderArchive archive)
         {
-            this.store = store; this.archive = archive;
+            this.store = store;
+            this.archive = archive;
             Children.Add(CalculatorUi.Paragraph("일정·할 일·회의록과 이력 폴더의 파일을 ZIP 하나로 옮깁니다. 계정 연결과 API 키는 각 PC에서 설정하세요.", 12, Ui.Dim));
             var actions = new WrapPanel { Margin = new Thickness(0,7,0,3) };
             export = Ui.Button("백업 만들기", delegate
@@ -42,31 +43,43 @@ namespace CtrlDesk
             foreach (var b in new[] { export, choose }) { b.Margin = new Thickness(0,0,6,4); actions.Children.Add(b); }
             Children.Add(actions);
             summary.TextWrapping = details.TextWrapping = TextWrapping.Wrap;
-            AutomationProperties.SetName(summary,"백업 결과"); AutomationProperties.SetName(details,"백업 내용");
-            Children.Add(summary); Children.Add(details);
-            missing.Content = missingList; missing.Foreground = Ui.Ink;
-            missingList.Background = Ui.Raised; missingList.Foreground = Ui.Ink;
+            AutomationProperties.SetName(summary,"백업 결과");
+            AutomationProperties.SetName(details,"백업 내용");
+            Children.Add(summary);
+            Children.Add(details);
+            missing.Content = missingList;
+            missing.Foreground = Ui.Ink;
+            missingList.Background = Ui.Raised;
+            missingList.Foreground = Ui.Ink;
             Children.Add(missing);
             restore = Ui.Button("이 PC에 복원", delegate { Operation = RestoreSelected(); }, Ui.Accent, Ui.AccentInk);
-            restore.HorizontalAlignment = HorizontalAlignment.Left; restore.Margin = new Thickness(0,5,0,4);
-            restore.Visibility = Visibility.Collapsed; Children.Add(restore);
+            restore.HorizontalAlignment = HorizontalAlignment.Left;
+            restore.Margin = new Thickness(0,5,0,4);
+            restore.Visibility = Visibility.Collapsed;
+            Children.Add(restore);
         }
 
         private void Busy(bool value)
         {
-            busy = value; choose.IsEnabled = export.IsEnabled = restore.IsEnabled = !value;
+            busy = value;
+            choose.IsEnabled = export.IsEnabled = restore.IsEnabled = !value;
         }
 
         internal async Task ExportFile(string destination)
         {
             if (busy) return;
-            Busy(true); selected = null; restore.Visibility = Visibility.Collapsed; details.Text = ""; Missing(new string[0]);
+            Busy(true);
+            selected = null;
+            restore.Visibility = Visibility.Collapsed;
+            details.Text = "";
+            Missing(new string[0]);
             summary.Text = "도면과 기록을 백업하는 중…";
             try
             {
                 var result = await PortableBackup.ExportAsync(store, archive, destination);
                 summary.Text = "백업 저장됨 · " + Path.GetFileName(destination);
-                details.Text = result.Counts + "\n" + result.Contents; Missing(result.Catalog.Missing);
+                details.Text = result.Counts + "\n" + result.Contents;
+                Missing(result.Catalog.Missing);
             }
             catch (Exception e) { summary.Text = "백업을 저장하지 못했습니다. " + e.Message; }
             finally { Busy(false); }
@@ -75,7 +88,11 @@ namespace CtrlDesk
         internal async Task PreviewFile(string source)
         {
             if (busy) return;
-            Busy(true); selected = null; restore.Visibility = Visibility.Collapsed; details.Text = ""; Missing(new string[0]);
+            Busy(true);
+            selected = null;
+            restore.Visibility = Visibility.Collapsed;
+            details.Text = "";
+            Missing(new string[0]);
             summary.Text = "백업 목록을 확인하는 중…";
             try
             {
@@ -93,14 +110,16 @@ namespace CtrlDesk
         private void Missing(string[] names)
         {
             missing.Visibility = names.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
-            missing.IsExpanded = false; missing.Header = "포함되지 않은 고정 판본 " + names.Length + "건";
+            missing.IsExpanded = false;
+            missing.Header = "포함되지 않은 고정 판본 " + names.Length + "건";
             missingList.Text = String.Join(Environment.NewLine,names);
         }
 
         private async Task RestoreSelected()
         {
             if (busy || selected == null) return;
-            Busy(true); summary.Text = "보관 파일을 확인하고 복원하는 중…";
+            Busy(true);
+            summary.Text = "보관 파일을 확인하고 복원하는 중…";
             try
             {
                 var result = await selected.RestoreAsync(store, archive);
@@ -108,7 +127,8 @@ namespace CtrlDesk
                 details.Text = selected.Contents + (result.Renamed == 0 ? "" : "\n같은 이름의 다른 파일 " + result.Renamed + "개를 구분해 보관했습니다.");
                 if (selected.Catalog.Version == 0) details.Text += "\n기존 이력에서 같은 판본 " + result.Reconnected + "개 연결";
                 Missing(selected.Catalog.Version == 0 ? result.Unresolved : selected.Catalog.Missing);
-                selected = null; restore.Visibility = Visibility.Collapsed;
+                selected = null;
+                restore.Visibility = Visibility.Collapsed;
             }
             catch (Exception e) { summary.Text = "복원하지 못했습니다. " + e.Message; }
             finally { Busy(false); }

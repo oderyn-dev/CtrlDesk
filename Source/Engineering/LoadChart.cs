@@ -17,7 +17,8 @@ namespace CtrlDesk
         {
             Brush[] colors = { DesignUi.Paint(129,170,218), DesignUi.Paint(151,164,213), DesignUi.Mint, DesignUi.Paint(190,216,148), DesignUi.Paint(236,221,181) };
             ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(82)});
-            ColumnDefinitions.Add(new ColumnDefinition()); ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(72)});
+            ColumnDefinitions.Add(new ColumnDefinition());
+            ColumnDefinitions.Add(new ColumnDefinition {Width=new GridLength(72)});
             for(int i=0;i<5;i++) RowDefinitions.Add(new RowDefinition {Height=new GridLength(24)});
             RowDefinitions.Add(new RowDefinition {Height=GridLength.Auto});
             var guides=new Grid {IsHitTestVisible=false};
@@ -25,21 +26,27 @@ namespace CtrlDesk
             {
                 guides.ColumnDefinitions.Add(new ColumnDefinition());
                 var rule=new Border {BorderBrush=DesignUi.Edge,BorderThickness=new Thickness(1,0,i==3?1:0,0)};
-                Grid.SetColumn(rule,i);guides.Children.Add(rule);
+                Grid.SetColumn(rule,i);
+                guides.Children.Add(rule);
             }
-            Put(guides,0,1); Grid.SetRowSpan(guides,5);
+            Put(guides,0,1);
+            Grid.SetRowSpan(guides,5);
             for(int i=0;i<names.Length;i++)
             {
                 Put(Ui.Text(names[i],12,DesignUi.Muted),i,0);
                 var track=new Grid { Background=Brushes.Transparent, Margin=new Thickness(0,1,0,1) };
-                track.ColumnDefinitions.Add(new ColumnDefinition());track.ColumnDefinitions.Add(new ColumnDefinition());
+                track.ColumnDefinitions.Add(new ColumnDefinition());
+                track.ColumnDefinitions.Add(new ColumnDefinition());
                 track.Children.Add(new Border { Background=colors[i], Height=11, CornerRadius=new CornerRadius(0,5,5,0),
                     VerticalAlignment=VerticalAlignment.Center });
-                tracks[i]=track; Put(track,i,1);
-                numbers[i]=Ui.Text("",13,DesignUi.Paper,true); numbers[i].TextAlignment=TextAlignment.Right;
+                tracks[i]=track;
+                Put(track,i,1);
+                numbers[i]=Ui.Text("",13,DesignUi.Paper,true);
+                numbers[i].TextAlignment=TextAlignment.Right;
                 Put(numbers[i],i,2);
             }
-            Put(tickLine,5,1); tickLine.SizeChanged+=delegate { PlaceTicks(); };
+            Put(tickLine,5,1);
+            tickLine.SizeChanged+=delegate { PlaceTicks(); };
             for(int i=0;i<ticks.Length;i++)
             { ticks[i]=Ui.Text("",10,DesignUi.Muted);ticks[i].FontFamily=DesignUi.Digits;tickLine.Children.Add(ticks[i]); }
             Set(null);
@@ -49,7 +56,8 @@ namespace CtrlDesk
         {
             for(int i=0;i<ticks.Length;i++)
             {
-                var t=ticks[i]; if(t==null) continue;
+                var t=ticks[i];
+                if(t==null) continue;
                 t.Measure(new Size(Double.PositiveInfinity,Double.PositiveInfinity));
                 var x=tickLine.ActualWidth*i/4;
                 Canvas.SetLeft(t,x-(i==0?0:i==4?t.DesiredSize.Width:t.DesiredSize.Width/2));
@@ -79,7 +87,9 @@ namespace CtrlDesk
                 bool available=r!=null && (i!=4 || r.Breaker!=null);
                 numbers[i].Text=available?DesignUi.F(values[i],i==4?"#,##0":"#,##0.0")+" A":"—";
                 var tip=names[i]+"  "+numbers[i].Text+"\n"+notes[i];
-                tracks[i].ToolTip=tip; numbers[i].ToolTip=tip; AutomationProperties.SetName(tracks[i],tip);
+                tracks[i].ToolTip=tip;
+                numbers[i].ToolTip=tip;
+                AutomationProperties.SetName(tracks[i],tip);
                 ticks[i].Text=(step*i).ToString("0.###",System.Globalization.CultureInfo.InvariantCulture)+(i==4?" A":"");
             }
             PlaceTicks();

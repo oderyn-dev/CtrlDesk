@@ -51,7 +51,10 @@ namespace CtrlDesk
         internal MeetingRecord ForEditing()
         {
             var draft = Copy();
-            draft.HasReviewBaseline = true; draft.OriginalOwner = Owner; draft.OriginalCheckDay = CheckDay; draft.OriginalReviewId = LastReviewId;
+            draft.HasReviewBaseline = true;
+            draft.OriginalOwner = Owner;
+            draft.OriginalCheckDay = CheckDay;
+            draft.OriginalReviewId = LastReviewId;
             return draft;
         }
         internal MeetingRecord Copy() { return (MeetingRecord)MemberwiseClone(); }
@@ -136,7 +139,8 @@ namespace CtrlDesk
             var action=new PlannerTask {Id=Guid.NewGuid().ToString("N"),Title=title,DueDay=deadline,Category=WorkCategory.Task,
                 Activity=WorkClassification.ActivityFor(title,DesignActivity.Automatic)};
             action.ToEntry();
-            var updated=current.Copy();updated.ActionIds=ids.Concat(new[]{action.Id}).Distinct().ToArray();
+            var updated=current.Copy();
+            updated.ActionIds=ids.Concat(new[]{action.Id}).Distinct().ToArray();
             Commit(new PlannerDocument {Appointments=document.Appointments,Tasks=document.Tasks.Concat(new[]{action}).ToArray(),
                 Meetings=Meetings.Where(m=>m.EventId!=meeting.EventId).Concat(new[]{updated}).ToArray()});
             meeting.ActionIds=updated.ActionIds;

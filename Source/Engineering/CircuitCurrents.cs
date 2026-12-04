@@ -98,8 +98,14 @@ namespace CtrlDesk
         internal DrawingAxis(string motor, string amplifier, decimal shaftKw, decimal driveKw, decimal inputA, decimal outputA,
             decimal noReactor, decimal reactor)
         {
-            Motor=motor; Amplifier=amplifier; ShaftKw=shaftKw; DriveKw=driveKw; InputA=inputA; OutputA=outputA;
-            WithoutReactor=noReactor; WithReactor=reactor;
+            Motor=motor;
+            Amplifier=amplifier;
+            ShaftKw=shaftKw;
+            DriveKw=driveKw;
+            InputA=inputA;
+            OutputA=outputA;
+            WithoutReactor=noReactor;
+            WithReactor=reactor;
         }
         // SH(NA)030106-T 1-13, 11-76 (3-phase main input).
         internal static readonly DrawingAxis[] Models = {

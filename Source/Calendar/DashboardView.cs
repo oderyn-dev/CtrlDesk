@@ -140,7 +140,8 @@ namespace CtrlDesk
             todoPanel.Children.Add(taskInput);
             dueMilestone.TextWrapping=TextWrapping.Wrap;
             dueMilestone.Visibility=Visibility.Collapsed;
-            DockPanel.SetDock(dueMilestone,Dock.Top);todoPanel.Children.Add(dueMilestone);
+            DockPanel.SetDock(dueMilestone,Dock.Top);
+            todoPanel.Children.Add(dueMilestone);
             exchangeCard = new ExchangeRateCard(exchange, preferences);
             var taskList = new StackPanel();
             agenda = new UpcomingAgenda(SelectAgenda, IsMeeting, false);
@@ -163,13 +164,15 @@ namespace CtrlDesk
             var rail = new DockPanel();
             recoveryAction = Ui.Button("", delegate { OpenPlannerRecovery(); }, Ui.Raised, Ui.Accent);
             recoveryAction.Margin = new Thickness(0, 3, 0, 8);
-            DockPanel.SetDock(recoveryAction, Dock.Top); rail.Children.Add(recoveryAction);
+            DockPanel.SetDock(recoveryAction, Dock.Top);
+            rail.Children.Add(recoveryAction);
             DockPanel.SetDock(exchangeCard, Dock.Bottom);
             rail.Children.Add(exchangeCard);
             if(weather!=null)
             {
                 weatherCard=new WeatherCard(preferences,weather,weatherSettings);
-                DockPanel.SetDock(weatherCard,Dock.Bottom);rail.Children.Add(weatherCard);
+                DockPanel.SetDock(weatherCard,Dock.Bottom);
+                rail.Children.Add(weatherCard);
             }
             railBody.Content = todoPanel;
             rail.Children.Add(railBody);
@@ -190,9 +193,19 @@ namespace CtrlDesk
             bottomGrip = AddGrip(GripKind.Height, "아래 손잡이를 드래그해서 높이 조절", 1, 2, 3);
             var compact = new DockPanel();
             var expand = Ui.Button("달력 펼치기",delegate {var s=preferences.Size.Copy();s.MiniMode=false;preferences.Apply(s);preferences.Save();},Ui.Raised,Ui.Accent);
-            DockPanel.SetDock(expand,Dock.Right);compact.Children.Add(expand);miniText.TextWrapping=TextWrapping.Wrap;compact.Children.Add(miniText);
-            mini.Child=compact; mini.Background=Ui.Surface; mini.Padding=new Thickness(10); mini.BorderBrush=Ui.Line;mini.BorderThickness=new Thickness(1);
-            SetColumnSpan(mini,5);SetRowSpan(mini,3);Panel.SetZIndex(mini,10);Children.Add(mini);
+            DockPanel.SetDock(expand,Dock.Right);
+            compact.Children.Add(expand);
+            miniText.TextWrapping=TextWrapping.Wrap;
+            compact.Children.Add(miniText);
+            mini.Child=compact;
+            mini.Background=Ui.Surface;
+            mini.Padding=new Thickness(10);
+            mini.BorderBrush=Ui.Line;
+            mini.BorderThickness=new Thickness(1);
+            SetColumnSpan(mini,5);
+            SetRowSpan(mini,3);
+            Panel.SetZIndex(mini,10);
+            Children.Add(mini);
 
             SizeChanged += delegate { FitColumns(); };
             preferences.Changed += OnPreferencesChanged;
@@ -292,7 +305,8 @@ namespace CtrlDesk
         {
             if (findRequest != null) findRequest.Cancel();
             findPhrase = null;
-            detailDate = null; pickingTask = null;
+            detailDate = null;
+            pickingTask = null;
             railBody.Content = normalRail;
         }
 
@@ -312,9 +326,11 @@ namespace CtrlDesk
 
         private void PickWorkday(TodoEntry task)
         {
-            ShowOverview(); pickingTask = task.Id;
+            ShowOverview();
+            pickingTask = task.Id;
             var pane = new StackPanel();
-            var title = Ui.Text(task.Title, 15, Ui.Ink, true); title.TextWrapping = TextWrapping.Wrap;
+            var title = Ui.Text(task.Title, 15, Ui.Ink, true);
+            title.TextWrapping = TextWrapping.Wrap;
             pane.Children.Add(title);
             pane.Children.Add(Ui.Text("달력에서 작업일을 선택하세요.",12,Ui.Accent));
             var picker = FormControls.Date(task.Planned);
@@ -334,7 +350,9 @@ namespace CtrlDesk
         private void ShowDayDetails(DateTime day)
         {
             if (findRequest != null) findRequest.Cancel();
-            findPhrase = null; pickingTask = null; detailDate = day.Date;
+            findPhrase = null;
+            pickingTask = null;
+            detailDate = day.Date;
             var panel = new StackPanel();
             panel.Children.Add(Ui.Button("‹ 내 할 일과 회의", delegate { ShowOverview(); }, null, Ui.Accent));
             panel.Children.Add(Ui.Text(day.ToString("M월 d일 dddd", CultureInfo.GetCultureInfo("ko-KR")), 16, Ui.Ink, true));
@@ -349,7 +367,9 @@ namespace CtrlDesk
                 var item = Ui.Button("", delegate { if(!current.IsBusyPlaceholder) OpenEvent(current); });
                 var time = entry.AllDay ? "" : CalendarEntry.TimeRangeOn(day, entry.Start, entry.End) + "  ";
                 var title = Ui.Text(time + entry.Title, 13, Ui.Ink);
-                title.TextWrapping=TextWrapping.Wrap; item.Content=title; item.HorizontalContentAlignment=HorizontalAlignment.Left;
+                title.TextWrapping=TextWrapping.Wrap;
+                item.Content=title;
+                item.HorizontalContentAlignment=HorizontalAlignment.Left;
                 panel.Children.Add(item);
             }
             panel.Children.Add(Ui.Button("이 날짜에 일정 쓰기", delegate { calendar.WriteOn(day); },null,Ui.Accent));
@@ -363,7 +383,9 @@ namespace CtrlDesk
                 {
                     var path = Path.Combine(folder,name);
                     var item = Ui.Button(name, delegate { try { ProjectDesk.RevealPath(path); } catch (Exception ex) { calendar.ShowNotice(ex.Message); } });
-                    item.HorizontalContentAlignment = HorizontalAlignment.Left; item.ToolTip = path; panel.Children.Add(item);
+                    item.HorizontalContentAlignment = HorizontalAlignment.Left;
+                    item.ToolTip = path;
+                    panel.Children.Add(item);
                 }
                 panel.Children.Add(Ui.Button("이력 폴더 열기",delegate { calendar.OpenFolders(day); },null,Ui.Accent));
                 panel.Children.Add(Ui.Button("파일·폴더 추가…",delegate { calendar.PickArchiveItems(day); }));
@@ -513,29 +535,47 @@ namespace CtrlDesk
         {
             if (findRequest != null) findRequest.Cancel();
             findPhrase = query;
-            detailDate=null; pickingTask=null;
+            detailDate=null;
+            pickingTask=null;
             if(String.IsNullOrWhiteSpace(query)){ShowOverview();return;}
-            var request = new CancellationTokenSource(); findRequest=request;
+            var request = new CancellationTokenSource();
+            findRequest=request;
             var view = preferences.Size.Audience == CalendarAudience.All ? CalendarAudience.Work : preferences.Size.Audience;
             var events=SearchLocalEvents(query).Concat(cloud.Events).Where(e=>CalendarVisibility.Details(view,e)).ToArray();
             var tasks=planner.Tasks.Where(t=>CalendarVisibility.Includes(view,t.Activity)).ToArray();
             var records=view==CalendarAudience.Life?new MeetingRecord[0]:planner.WorkMeetingsFor(cloud.Events);
-            var rail=new DockPanel();var head=new DockPanel();
+            var rail=new DockPanel();
+            var head=new DockPanel();
             var close=Ui.IconButton("\uE8BB","검색 닫기",delegate{SearchRail(null);});
-            DockPanel.SetDock(close,Dock.Right);head.Children.Add(close);head.Children.Add(Ui.Text(view == CalendarAudience.Life ? "생활 일정 검색" : "내 업무 검색",16,Ui.Ink,true));
-            DockPanel.SetDock(head,Dock.Top);rail.Children.Add(head);
-            var results=new StackPanel();results.Children.Add(Ui.Text("검색 중…",12,Ui.Dim));
-            rail.Children.Add(new ScrollViewer{Content=results,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});railBody.Content=rail;
+            DockPanel.SetDock(close,Dock.Right);
+            head.Children.Add(close);
+            head.Children.Add(Ui.Text(view == CalendarAudience.Life ? "생활 일정 검색" : "내 업무 검색",16,Ui.Ink,true));
+            DockPanel.SetDock(head,Dock.Top);
+            rail.Children.Add(head);
+            var results=new StackPanel();
+            results.Children.Add(Ui.Text("검색 중…",12,Ui.Dim));
+            rail.Children.Add(new ScrollViewer{Content=results,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
+            railBody.Content=rail;
             try {
                 var found=await Task.Run(()=>UnifiedSearch.Find(events,tasks,SearchSource.All,query,request.Token,records,view==CalendarAudience.Life?null:archive.Root),request.Token);
                 if(request.IsCancellationRequested || findPhrase!=query)return;
-                results.Children.Clear();var count=Ui.Text(query+"  ·  "+found.Count+"건",12,Ui.Accent);count.TextWrapping=TextWrapping.Wrap;results.Children.Add(count);
+                results.Children.Clear();
+                var count=Ui.Text(query+"  ·  "+found.Count+"건",12,Ui.Accent);
+                count.TextWrapping=TextWrapping.Wrap;
+                results.Children.Add(count);
                 foreach(var h in found.Hits){
                     var hit=h;
-                    var title=Ui.Text(hit.Name,13,Ui.Ink,true);title.TextWrapping=TextWrapping.Wrap;
-                    var caption=Ui.Text(hit.Label+" · "+hit.Location,11,Ui.Dim);caption.TextTrimming=TextTrimming.CharacterEllipsis;
-                    var labels=new StackPanel();labels.Children.Add(title);labels.Children.Add(caption);
-                    var b=Ui.Button("",delegate{OpenHit(hit);});b.Content=labels;b.HorizontalContentAlignment=HorizontalAlignment.Stretch;results.Children.Add(b);
+                    var title=Ui.Text(hit.Name,13,Ui.Ink,true);
+                    title.TextWrapping=TextWrapping.Wrap;
+                    var caption=Ui.Text(hit.Label+" · "+hit.Location,11,Ui.Dim);
+                    caption.TextTrimming=TextTrimming.CharacterEllipsis;
+                    var labels=new StackPanel();
+                    labels.Children.Add(title);
+                    labels.Children.Add(caption);
+                    var b=Ui.Button("",delegate{OpenHit(hit);});
+                    b.Content=labels;
+                    b.HorizontalContentAlignment=HorizontalAlignment.Stretch;
+                    results.Children.Add(b);
                 }
                 if(found.Count==0)results.Children.Add(Ui.Text("일치하는 항목이 없습니다.",12,Ui.Dim));
             }
@@ -567,8 +607,11 @@ namespace CtrlDesk
                 row.Children.Add(CalculatorUi.Paragraph(m.Title, 13, Ui.Ink));
                 row.Children.Add(CalculatorUi.Paragraph(caption, 12, Ui.Dim));
                 var b = Ui.Button("", delegate { OpenWorkspace("회의·회신", PlannerStore.ParseDay(m.Day), m.EventId); });
-                b.Content = row; b.ToolTip = m.Question; b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-                AutomationProperties.SetName(b, UnifiedSearch.Join(m.Title, caption)); waiting.Children.Add(b);
+                b.Content = row;
+                b.ToolTip = m.Question;
+                b.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                AutomationProperties.SetName(b, UnifiedSearch.Join(m.Title, caption));
+                waiting.Children.Add(b);
             }
             if (pending.Length > 3)
                 waiting.Children.Add(Ui.Button("업무 진척에서 전체 보기", delegate { OpenWorkspace("업무 진척", DateTime.Today, null); }, null, Ui.Accent));
@@ -672,9 +715,12 @@ namespace CtrlDesk
             if (!task.Completed)
             {
                 var date = Ui.Button("날짜 지정",delegate { PickWorkday(task); },null,Ui.Dim);
-                date.FontSize=11; date.Padding=new Thickness(3,2,3,2); date.VerticalAlignment=VerticalAlignment.Center;
+                date.FontSize=11;
+                date.Padding=new Thickness(3,2,3,2);
+                date.VerticalAlignment=VerticalAlignment.Center;
                 AutomationProperties.SetName(date, task.Title + " 작업일 지정");
-                DockPanel.SetDock(date,Dock.Right);content.Children.Add(date);
+                DockPanel.SetDock(date,Dock.Right);
+                content.Children.Add(date);
             }
             var button = Ui.Button("", delegate { }, null, Ui.Ink);
             button.Padding = new Thickness(5, 5, 4, 6);

@@ -89,7 +89,9 @@ namespace CtrlDesk
         internal static Task<string> NewerCommit()
         {
             if (!Available) return Task.FromResult<string>(null);
-            var repository = Repository; var branch = Branch; var commit = Commit;
+            var repository = Repository;
+            var branch = Branch;
+            var commit = Commit;
             return Task.Run(delegate
             {
                 if (Git(repository, "fetch --quiet origin " + Quote(branch), 90000) == null) return null;

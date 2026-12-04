@@ -11,7 +11,9 @@ namespace CtrlDesk
         internal static void Show(Window parent, CalendarEntry entry, DesktopPreferences preferences, PlannerStore planner=null)
         {
             var source=entry.Calendar+" · 읽기 전용";
-            var title=entry.Title; var caption=UnifiedSearch.Join(entry.DateLabel, entry.Calendar,entry.Location); var content=entry.Description;
+            var title=entry.Title;
+            var caption=UnifiedSearch.Join(entry.DateLabel, entry.Calendar,entry.Location);
+            var content=entry.Description;
             var bounds = DesktopLayout.Search(SystemParameters.WorkArea, preferences.Size, 386);
             var window = new Window
             {
@@ -35,10 +37,12 @@ namespace CtrlDesk
                         planner.Save(new PlannerAppointment{Title=entry.Title,Day=PlannerStore.DayKey(entry.Start),
                             EndDay=last.Date>entry.Start.Date?PlannerStore.DayKey(last):null,StartsAt=entry.AllDay?null:entry.Start.ToString("HH:mm"),
                             EndsAt=entry.AllDay?null:entry.End.ToString("HH:mm"),Place=entry.Location,Notes=UnifiedSearch.Join(entry.Description,"원본 "+entry.Calendar)});
-                        copy.Content="내 일정에 복사됨";copy.IsEnabled=false;
+                        copy.Content="내 일정에 복사됨";
+                        copy.IsEnabled=false;
                     } catch(Exception e){copy.Content=e.Message;}
                 };
-                DockPanel.SetDock(copy,Dock.Bottom);panel.Children.Add(copy);
+                DockPanel.SetDock(copy,Dock.Bottom);
+                panel.Children.Add(copy);
             }
             var head = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };
             var titleText = Ui.Text(title, 21, Ui.Ink, true);

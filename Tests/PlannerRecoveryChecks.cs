@@ -120,7 +120,8 @@ internal static class PlannerRecoveryChecks
                 "invalid legacy input cannot masquerade as a writable empty planner: " + bad);
         }
         File.WriteAllText(invalid, "{\"Tasks\":[{\"Id\":\"old\",\"Title\":\"기존 할 일\",\"Personnel\":\"private staffing\"}]}", new UTF8Encoding(true));
-        var legacy = new PlannerStore(invalid); var original = File.ReadAllBytes(invalid);
+        var legacy = new PlannerStore(invalid);
+        var original = File.ReadAllBytes(invalid);
         Check(legacy.Problem == null && legacy.Tasks.Single().Title == "기존 할 일" && File.ReadAllBytes(invalid).SequenceEqual(original) &&
             !Directory.Exists(invalid + ".recovery"), "legacy BOM and one-list planner opens without rewriting or backing up obsolete personal fields");
         legacy.AddQuickTask("새 할 일");
@@ -161,22 +162,26 @@ internal static class PlannerRecoveryChecks
         recovery = new PlannerStore(path);
         Check(recovery.HasRecoveryCopies && recovery.RecoveryCopies(CalendarAudience.All).Single().Name == listings[1].Name,
             "invalid or foreign encrypted content is skipped without losing the previous good choice");
-        var outside = recovery.RecoveryCopies(CalendarAudience.All).Single(); outside.Name = "../elsewhere";
+        var outside = recovery.RecoveryCopies(CalendarAudience.All).Single();
+        outside.Name = "../elsewhere";
         Check(Reject(() => recovery.RestorePlanner(outside)), "a selection cannot address a file outside its own recovery folder");
 
         var denied = Path.Combine(root, "denied.json");
         File.WriteAllText(denied + ".recovery", "blocks directory");
-        var writable = new PlannerStore(denied); writable.AddQuickTask(Todo);
+        var writable = new PlannerStore(denied);
+        writable.AddQuickTask(Todo);
         Check(writable.Tasks.Length == 1 && writable.RecoveryWarning != null && new PlannerStore(denied).Tasks.Length == 1,
             "secondary snapshot failure warns without rolling back or duplicating a successful primary save");
-        File.Delete(denied + ".recovery"); writable.AddQuickTask("회신 후속");
+        File.Delete(denied + ".recovery");
+        writable.AddQuickTask("회신 후속");
         Check(writable.RecoveryWarning == null && writable.RecoveryCopies(CalendarAudience.All).First().Tasks == 2, "a later successful write resumes automatic recovery copies");
     }
 
     private static void Retention(string root)
     {
         var path = Path.Combine(root, "rotation.json");
-        var db = new PlannerStore(path); db.AddQuickTask(Todo);
+        var db = new PlannerStore(path);
+        db.AddQuickTask(Todo);
         var bytes = File.ReadAllBytes(path);
         var folder = path + ".recovery";
         var today = DateTime.Today.AddHours(10).ToUniversalTime();
@@ -195,7 +200,8 @@ internal static class PlannerRecoveryChecks
         var otherDay = ties.Last();
         var before = File.ReadAllBytes(Path.Combine(folder, otherDay.Name));
         File.WriteAllBytes(path,Broken);
-        var damaged = new PlannerStore(path); damaged.RestorePlanner(damaged.RecoveryCopies(CalendarAudience.All)[0]);
+        var damaged = new PlannerStore(path);
+        damaged.RestorePlanner(damaged.RecoveryCopies(CalendarAudience.All)[0]);
         Check(File.ReadAllBytes(Path.Combine(folder,otherDay.Name)).SequenceEqual(before), "restoring the most recent save leaves another day's protected copy byte-identical");
     }
 
@@ -208,16 +214,21 @@ internal static class PlannerRecoveryChecks
     private static void Screen(string root, Application app)
     {
         var prefs = new DesktopPreferences(Path.Combine(root, "screen-layout.json"));
-        var config = prefs.Size.Copy(); config.Audience = CalendarAudience.Work; prefs.Apply(config);
+        var config = prefs.Size.Copy();
+        config.Audience = CalendarAudience.Work;
+        prefs.Apply(config);
         var path = Path.Combine(root,"screen.json");
-        Fill(path); File.WriteAllBytes(path, Broken);
+        Fill(path);
+        File.WriteAllBytes(path, Broken);
         var db = new PlannerStore(path);
         using (var cloud = new CloudLibrary(app.Dispatcher, root))
         using (var feed = new ExchangeRateFeed(Path.Combine(root,"exchange.json"),new Offline()))
         using (var board = new DashboardView(cloud,db,prefs,new PlannerEditor(db,prefs),new FolderArchive(Path.Combine(root,"archive")),feed,delegate{},delegate{},delegate{}))
         {
             var win = new Window{Width=1100, Height=720, Content=board, Background=Ui.Surface};
-            WindowProbe.Isolate(win); win.Show(); WindowProbe.Idle();
+            WindowProbe.Isolate(win);
+            win.Show();
+            WindowProbe.Idle();
             try
             {
                 WindowProbe.Click(board,"정상 사본 보기…");
@@ -227,12 +238,17 @@ internal static class PlannerRecoveryChecks
                 Check(rows.Items.Count==2 && rows.SelectedIndex==0 && captions.Contains("회의록 1") && !captions.Contains(Family) && !captions.Contains(Work),
                     "calendar opens one native recovery window with most recent selection, an explicit restore action and private titles hidden");
                 WindowProbe.Snap(dialog, root, "planner-recovery");
-                config=prefs.Size.Copy();config.Audience=CalendarAudience.Life;prefs.Apply(config);WindowProbe.Idle();
+                config=prefs.Size.Copy();
+                config.Audience=CalendarAudience.Life;
+                prefs.Apply(config);
+                WindowProbe.Idle();
                 Check(rows.Items.OfType<ListBoxItem>().All(i=>AutomationProperties.GetName(i).Contains("회의록 0")), "an open preview refreshes its counts when the user switches to the life view");
                 var escape = new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(dialog),Environment.TickCount,Key.Escape){RoutedEvent=Keyboard.PreviewKeyDownEvent};
-                dialog.RaiseEvent(escape);WindowProbe.Idle();
+                dialog.RaiseEvent(escape);
+                WindowProbe.Idle();
                 Check(!app.Windows.OfType<PlannerRecoveryWindow>().Any() && File.ReadAllBytes(path).SequenceEqual(Broken), "keyboard cancel returns to the calendar without changing the damaged file");
-                WindowProbe.Click(board,"정상 사본 보기…"); dialog=app.Windows.OfType<PlannerRecoveryWindow>().Single();
+                WindowProbe.Click(board,"정상 사본 보기…");
+                dialog=app.Windows.OfType<PlannerRecoveryWindow>().Single();
                 using(File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)) WindowProbe.Click(dialog,"이 사본으로 복구");
                 Check(dialog.IsVisible && WindowProbe.All<TextBlock>(dialog).Any(t=>t.Text.Contains("다시 시도")), "failed restore leaves the recovery window open with a retry hint");
                 WindowProbe.Click(dialog,"이 사본으로 복구");
@@ -249,7 +265,12 @@ internal static class PlannerRecoveryChecks
         {
             var root=Directory.CreateDirectory(Path.Combine(args[0],"planner-recovery")).FullName;
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
-            Files(root); Conflicts(root); Retention(root); Screen(root,app); app.Shutdown(); return 0;
+            Files(root);
+            Conflicts(root);
+            Retention(root);
+            Screen(root,app);
+            app.Shutdown();
+            return 0;
         }
         catch(Exception e) { Console.Error.WriteLine(e); return 1; }
     }

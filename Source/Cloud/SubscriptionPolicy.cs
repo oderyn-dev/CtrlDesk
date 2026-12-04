@@ -82,7 +82,8 @@ namespace CtrlDesk
         {
             var next = new HashSet<string>(excluded, StringComparer.Ordinal);
             var key = EventKey(entry);
-            if (hide) next.Add(key); else next.Remove(key);
+            if (hide) next.Add(key);
+            else next.Remove(key);
             Save(choices, next);
         }
 
@@ -104,7 +105,9 @@ namespace CtrlDesk
         {
             var text = CloudJson.Write(new SubscriptionOptions { Calendars = next, Excluded = exceptions.OrderBy(x => x, StringComparer.Ordinal).ToArray() });
             LocalFile.WriteText(path, text);
-            choices = next; excluded = exceptions; LoadProblem = null;
+            choices = next;
+            excluded = exceptions;
+            LoadProblem = null;
         }
 
         internal static bool SharesDetails(CalendarEntry entry)

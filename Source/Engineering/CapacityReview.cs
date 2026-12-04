@@ -103,7 +103,12 @@ namespace CtrlDesk
             else if (first.Length > 0 && Number.IsMatch(first[0]) && !Regex.IsMatch(first[0], "[가-힣a-df-z]"))
             {
                 // No header and no load names: the first column is already the rating.
-                name = -1; rating = 0; qty = 1; pf = 2; eff = 3; demand = 4;
+                name = -1;
+                rating = 0;
+                qty = 1;
+                pf = 2;
+                eff = 3;
+                demand = 4;
             }
             int missingPf = 0, skipped = 0, fractionDemand = 0;
             foreach (var line in lines)
@@ -123,7 +128,8 @@ namespace CtrlDesk
                 var q = Read(cell(qty), tabbed);
                 if (q.HasValue && q.Value >= 1) load.Quantity = Decimal.Round(q.Value);
                 var p = Read(cell(pf), tabbed);
-                if (p.HasValue && p.Value > 0) load.PowerFactor = p.Value > 1 ? p.Value / 100 : p.Value; else missingPf++;
+                if (p.HasValue && p.Value > 0) load.PowerFactor = p.Value > 1 ? p.Value / 100 : p.Value;
+                else missingPf++;
                 if (load.PowerFactor > 1) load.PowerFactor = 1;
                 var e = Read(cell(eff), tabbed);
                 if (e.HasValue && e.Value > 0)
@@ -219,7 +225,8 @@ namespace CtrlDesk
             if (theirs.Trip.HasValue)
             {
                 var trip = theirs.Trip.Value;
-                string note; var differs = true;
+                string note;
+                var differs = true;
                 if (trip < load.DesignAmps) note = "설계전류 " + DesignUi.F(load.DesignAmps, "0.#") + " A보다 작아 부족";
                 else if (load.Trip > 0 && trip == load.Trip) { note = "일치"; differs = false; }
                 else if (load.Trip > 0 && trip > load.Trip) note = "내 후보 " + load.Trip + " AT보다 큼 · 케이블 보호 협조 확인";

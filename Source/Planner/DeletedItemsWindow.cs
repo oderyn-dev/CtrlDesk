@@ -27,21 +27,27 @@ namespace CtrlDesk
             Title = "최근 삭제한 항목 · CtrlDesk";
             Width = Math.Min(436, SystemParameters.WorkArea.Width);
             Height = Math.Min(380, SystemParameters.WorkArea.Height);
-            MinWidth = Math.Min(300, Width); MinHeight = Math.Min(240, Height);
+            MinWidth = Math.Min(300, Width);
+            MinHeight = Math.Min(240, Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = Ui.Surface; Foreground = Ui.Ink; FontFamily = Ui.Typeface;
+            Background = Ui.Surface;
+            Foreground = Ui.Ink;
+            FontFamily = Ui.Typeface;
             Ui.UseSoftwareRendering(this);
             FormControls.StyleScrolling(this);
             var layout = new DockPanel { Margin = new Thickness(18, 12, 18, 12) };
             range.Margin = new Thickness(0, 0, 0, 10);
-            DockPanel.SetDock(range, Dock.Top); layout.Children.Add(range);
+            DockPanel.SetDock(range, Dock.Top);
+            layout.Children.Add(range);
             var footer = new DockPanel { Margin = new Thickness(0, 8, 0, 0) };
             close = Ui.Button("닫기", delegate { Close(); }, Ui.Raised, Ui.Ink);
-            DockPanel.SetDock(close, Dock.Right); footer.Children.Add(close);
+            DockPanel.SetDock(close, Dock.Right);
+            footer.Children.Add(close);
             status.TextWrapping = TextWrapping.Wrap;
             status.Margin = new Thickness(0, 0, 10, 0);
             footer.Children.Add(status);
-            DockPanel.SetDock(footer, Dock.Bottom); layout.Children.Add(footer);
+            DockPanel.SetDock(footer, Dock.Bottom);
+            layout.Children.Add(footer);
             layout.Children.Add(new ScrollViewer { Content = rows, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
                 HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled });
             Content = layout;
@@ -87,17 +93,25 @@ namespace CtrlDesk
                 button.ToolTip = "삭제한 시각  " + new DateTime(item.RemovedUtcTicks, DateTimeKind.Utc).ToLocalTime().ToString("yyyy.MM.dd HH:mm");
                 AutomationProperties.SetName(button, item.Title + " 복구");
                 AutomationProperties.SetHelpText(button, item.Caption + " · " + button.ToolTip);
-                DockPanel.SetDock(button, Dock.Right); line.Children.Add(button);
+                DockPanel.SetDock(button, Dock.Right);
+                line.Children.Add(button);
                 var label = new StackPanel();
-                var title = Ui.Text(item.Title, 15, Ui.Ink, true); title.TextWrapping = TextWrapping.Wrap;
-                var when = Ui.Text(item.Caption, 12, Ui.Dim); when.Margin = new Thickness(0, 3, 0, 0); when.TextWrapping = TextWrapping.Wrap;
-                label.Children.Add(title); label.Children.Add(when); line.Children.Add(label);
+                var title = Ui.Text(item.Title, 15, Ui.Ink, true);
+                title.TextWrapping = TextWrapping.Wrap;
+                var when = Ui.Text(item.Caption, 12, Ui.Dim);
+                when.Margin = new Thickness(0, 3, 0, 0);
+                when.TextWrapping = TextWrapping.Wrap;
+                label.Children.Add(title);
+                label.Children.Add(when);
+                line.Children.Add(label);
                 rows.Children.Add(new Border { Child = line, BorderBrush = Ui.Line, BorderThickness = new Thickness(0, 0, 0, 1) });
             }
             if (items.Length == 0)
             {
                 var empty = Ui.Text("최근 30일 동안 삭제한 항목이 없습니다.", 14, Ui.Dim);
-                empty.Margin = new Thickness(0, 12, 0, 0); empty.TextWrapping = TextWrapping.Wrap; rows.Children.Add(empty);
+                empty.Margin = new Thickness(0, 12, 0, 0);
+                empty.TextWrapping = TextWrapping.Wrap;
+                rows.Children.Add(empty);
             }
         }
 
@@ -123,7 +137,8 @@ namespace CtrlDesk
             if (entries.Length == 0) { close.Focus(); return; }
             var row = (DockPanel)entries[Math.Max(0, Math.Min(index, entries.Length - 1))].Child;
             var button = row.Children.OfType<Button>().First();
-            button.Focus(); button.BringIntoView();
+            button.Focus();
+            button.BringIntoView();
         }
 
         private void ShowError(string message)

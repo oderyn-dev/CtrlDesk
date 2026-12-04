@@ -77,7 +77,9 @@ namespace CtrlDesk
 
         internal void SetPrompt(string label, string hint, string description)
         {
-            name = label; placeholder = hint; help = description;
+            name = label;
+            placeholder = hint;
+            help = description;
             AutomationProperties.SetName(this, label);
             AutomationProperties.SetName(embedded, label);
             AutomationProperties.SetHelpText(embedded, description);

@@ -51,7 +51,8 @@ namespace CtrlDesk
             var body=new Dictionary<string,object>();
             if(mode==QueryMode.GPT)
             {
-                body["model"]=model.Trim(); body["store"]=false;
+                body["model"]=model.Trim();
+                body["store"]=false;
                 body["input"]=turns.Select(t=>new {role=t.Role,content=t.Text}).ToArray();
                 if(!String.IsNullOrWhiteSpace(system)) body["instructions"]=system;
             }
@@ -77,7 +78,8 @@ namespace CtrlDesk
         private sealed class GeminiResponse {public Candidate[] candidates {get;set;}}
         internal static ChatReply Parse(QueryMode mode,string json)
         {
-            IEnumerable<string> parts; bool cut;
+            IEnumerable<string> parts;
+            bool cut;
             if(mode==QueryMode.GPT)
             {
                 var response=CloudJson.Read<GptResponse>(json);

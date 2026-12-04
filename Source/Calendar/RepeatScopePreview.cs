@@ -27,7 +27,8 @@ namespace CtrlDesk
             if (dates.Length == 0)
             {
                 result.Dates = "이 범위에 남은 회차가 없습니다.";
-                result.Detail = ""; result.Question = result.Dates;
+                result.Detail = "";
+                result.Question = result.Dates;
                 return result;
             }
             var basis = dates[0];
@@ -40,7 +41,8 @@ namespace CtrlDesk
             if (series.TimeZoneId != null)
             {
                 var template = series.ToEntry();
-                template.Start = basis + template.Start.TimeOfDay; template.End = template.Start;
+                template.Start = basis + template.Start.TimeOfDay;
+                template.End = template.Start;
                 var shown = AppointmentTime.Project(template, desktop).Start.Date;
                 var office = series.TimeZoneId == AppointmentTime.Seoul ? "서울" : "박닌";
                 details.Add(office + " 기준" + (shown != basis ? " · PC의 첫 날짜 " + Date(shown,shown.Year != basis.Year) : ""));

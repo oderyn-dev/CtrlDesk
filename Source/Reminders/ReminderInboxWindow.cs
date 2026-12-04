@@ -24,19 +24,28 @@ namespace CtrlDesk
             Title = "받은 알림 · CtrlDesk";
             Width = Math.Min(392, SystemParameters.WorkArea.Width);
             Height = Math.Min(344, SystemParameters.WorkArea.Height);
-            MinWidth = Math.Min(292, Width); MinHeight = Math.Min(220, Height);
+            MinWidth = Math.Min(292, Width);
+            MinHeight = Math.Min(220, Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
-            Background = Ui.Surface; Foreground = Ui.Ink; FontFamily = Ui.Typeface;
-            Ui.UseSoftwareRendering(this); FormControls.StyleScrolling(this);
+            Background = Ui.Surface;
+            Foreground = Ui.Ink;
+            FontFamily = Ui.Typeface;
+            Ui.UseSoftwareRendering(this);
+            FormControls.StyleScrolling(this);
             var layout = new DockPanel { Margin = new Thickness(14) };
             var footer = new StackPanel { Margin = new Thickness(0, 8, 0, 0) };
-            status.TextWrapping = TextWrapping.Wrap; status.Visibility = Visibility.Collapsed;
-            status.Margin = new Thickness(0, 0, 0, 6); footer.Children.Add(status);
+            status.TextWrapping = TextWrapping.Wrap;
+            status.Visibility = Visibility.Collapsed;
+            status.Margin = new Thickness(0, 0, 0, 6);
+            footer.Children.Add(status);
             snooze = Ui.Button("10분 미루기", delegate { Apply(true); }, Ui.Accent, Ui.AccentInk);
             dismiss = Ui.Button("알림 해제", delegate { Apply(false); }, Ui.Raised, Ui.Ink);
             dismiss.Margin = new Thickness(6, 0, 0, 0);
-            actions.Children.Add(snooze); actions.Children.Add(dismiss); footer.Children.Add(actions);
-            DockPanel.SetDock(footer, Dock.Bottom); layout.Children.Add(footer);
+            actions.Children.Add(snooze);
+            actions.Children.Add(dismiss);
+            footer.Children.Add(actions);
+            DockPanel.SetDock(footer, Dock.Bottom);
+            layout.Children.Add(footer);
             var body = new Grid();
             items = new ListBox { Background = Ui.Surface, BorderThickness = new Thickness(0), Foreground = Ui.Ink,
                 HorizontalContentAlignment = HorizontalAlignment.Stretch, ItemContainerStyle = Ui.SelectableListRowStyle() };
@@ -47,9 +56,13 @@ namespace CtrlDesk
             items.PreviewKeyDown += delegate(object sender, KeyEventArgs e) {
                 if (e.Key == Key.Enter && snooze.IsEnabled) { e.Handled = true; Apply(true); }
             };
-            empty.VerticalAlignment = VerticalAlignment.Top; empty.Margin = new Thickness(4, 8, 4, 0);
+            empty.VerticalAlignment = VerticalAlignment.Top;
+            empty.Margin = new Thickness(4, 8, 4, 0);
             empty.TextWrapping = TextWrapping.Wrap;
-            body.Children.Add(items); body.Children.Add(empty); layout.Children.Add(body); Content = layout;
+            body.Children.Add(items);
+            body.Children.Add(empty);
+            layout.Children.Add(body);
+            Content = layout;
             Refresh();
             Activated += delegate { Refresh(); };
             ContentRendered += delegate { if (items.SelectedItem != null) ((ListBoxItem)items.SelectedItem).Focus(); };
@@ -67,7 +80,8 @@ namespace CtrlDesk
 
         private void OnChanged(object sender, EventArgs args)
         {
-            status.Text = ""; status.Visibility = Visibility.Collapsed;
+            status.Text = "";
+            status.Visibility = Visibility.Collapsed;
             Refresh();
         }
 
@@ -87,10 +101,13 @@ namespace CtrlDesk
             {
                 var row = rows[i];
                 var body = new StackPanel();
-                var title = Ui.Text(row.Entry.Title, 15, Ui.Ink, true); title.TextWrapping = TextWrapping.Wrap;
+                var title = Ui.Text(row.Entry.Title, 15, Ui.Ink, true);
+                title.TextWrapping = TextWrapping.Wrap;
                 var detail = Ui.Text(captions[i], 12, row.SnoozeUntilUtc > 0 ? Ui.Accent : Ui.Dim);
-                detail.TextWrapping = TextWrapping.Wrap; detail.Margin = new Thickness(0, 3, 0, 0);
-                body.Children.Add(title); body.Children.Add(detail);
+                detail.TextWrapping = TextWrapping.Wrap;
+                detail.Margin = new Thickness(0, 3, 0, 0);
+                body.Children.Add(title);
+                body.Children.Add(detail);
                 var choice = new ListBoxItem { Content = body, Tag = row };
                 AutomationProperties.SetName(choice, row.Entry.Title + " · " + captions[i]);
                 items.Items.Add(choice);
@@ -134,7 +151,9 @@ namespace CtrlDesk
                 var index = items.SelectedIndex;
                 if (!clock.ChangeReminder(row.Key, delay, clock.Now))
                 {
-                    Refresh(); Feedback("이미 처리되었거나 일정이 변경됐습니다.", false); return;
+                    Refresh();
+                    Feedback("이미 처리되었거나 일정이 변경됐습니다.", false);
+                    return;
                 }
                 if (!delay && items.Items.Count > 0)
                 {
@@ -148,7 +167,9 @@ namespace CtrlDesk
 
         private void Feedback(string message, bool failed)
         {
-            status.Text = message; status.Foreground = failed ? Ui.Sunday : Ui.Dim; status.Visibility = Visibility.Visible;
+            status.Text = message;
+            status.Foreground = failed ? Ui.Sunday : Ui.Dim;
+            status.Visibility = Visibility.Visible;
         }
     }
 }

@@ -33,7 +33,8 @@ class LayerChecks
         if(def==IntPtr.Zero) {
             IntPtr worker=IntPtr.Zero;
             while((worker=NativeMethods.FindWindowEx(IntPtr.Zero,worker,"WorkerW",null))!=IntPtr.Zero){
-                def=NativeMethods.FindWindowEx(worker,IntPtr.Zero,"SHELLDLL_DefView",null);if(def!=IntPtr.Zero)break;
+                def=NativeMethods.FindWindowEx(worker,IntPtr.Zero,"SHELLDLL_DefView",null);
+                if(def!=IntPtr.Zero)break;
             }
         }
         icons=NativeMethods.FindWindowEx(def,IntPtr.Zero,"SysListView32",null);
@@ -53,12 +54,14 @@ class LayerChecks
             var fill=MediaColor.FromRgb(218,66,179);
             source.RootVisual=new Border{Background=new SolidColorBrush(fill),Child=new TextBlock{Text="표시",Foreground=System.Windows.Media.Brushes.White}};
             if(redirect){SetWindowLongW(source.Handle,-20,GetWindowLongW(source.Handle,-20)|0x80000);SetLayeredWindowAttributes(source.Handle,0,255,2);}
-            var pt=new NativeMethods.Point{X=x,Y=y};if(!popup)NativeMethods.MapWindowPoints(IntPtr.Zero,parent,ref pt,1);
+            var pt=new NativeMethods.Point{X=x,Y=y};
+            if(!popup)NativeMethods.MapWindowPoints(IntPtr.Zero,parent,ref pt,1);
             var order=popup?AboveDesktop(source.Handle):IntPtr.Zero;
             NativeMethods.SetWindowPos(source.Handle,order,pt.X,pt.Y,88,48,NativeMethods.PositionNoActivate|NativeMethods.PositionShow|NativeMethods.PositionNoOwnerZOrder);
             Wait(255);
             using(var b=new Bitmap(6,6)){using(var g=Graphics.FromImage(b))g.CopyFromScreen(x+63,y+32,0,0,b.Size);
-              var c=b.GetPixel(2,2);var good=Math.Abs(c.R-218)+Math.Abs(c.G-66)+Math.Abs(c.B-179)<18;
+              var c=b.GetPixel(2,2);
+              var good=Math.Abs(c.R-218)+Math.Abs(c.G-66)+Math.Abs(c.B-179)<18;
               var hit=NativeMethods.WindowFromPoint(new NativeMethods.Point{X=x+65,Y=y+34});
               Console.WriteLine("{0,-25} painted={1,-5} sample={2:X2}{3:X2}{4:X2} hittable={5,-5} root={6} foreground={7}",
                 name,good,c.R,c.G,c.B,hit==source.Handle,Name(NativeMethods.GetAncestor(source.Handle,2)),Name(GetForegroundWindow()));}
@@ -72,24 +75,30 @@ class LayerChecks
         return IntPtr.Zero;
     }
     static int Capture(string name,bool assertPainted){
-        var h=BoardWindow();if(h==IntPtr.Zero){Console.WriteLine("board not found");return 2;}
-        NativeMethods.Rect r;NativeMethods.GetWindowRect(h,out r);
-        var front=GetForegroundWindow();var center=NativeMethods.WindowFromPoint(new NativeMethods.Point{X=r.Left+r.Width/2,Y=r.Top+r.Height/3});
+        var h=BoardWindow();
+        if(h==IntPtr.Zero){Console.WriteLine("board not found");return 2;}
+        NativeMethods.Rect r;
+        NativeMethods.GetWindowRect(h,out r);
+        var front=GetForegroundWindow();
+        var center=NativeMethods.WindowFromPoint(new NativeMethods.Point{X=r.Left+r.Width/2,Y=r.Top+r.Height/3});
         Console.WriteLine("geometry {0},{1} {2}x{3} WindowFromPoint={4}, foreground={5}, root={6}",r.Left,r.Top,r.Width,r.Height,Name(center),Name(front),Name(NativeMethods.GetAncestor(h,2)));
         var root=NativeMethods.GetAncestor(center,2);
         if(root!=shell && root!=h && Name(root)!="WorkerW"){Console.WriteLine("board covered by an app, skip screen capture");return 3;}
         foreach(var xx in new[]{.12,.52,.94})foreach(var yy in new[]{.045,.34,.73,.94}) {
             var hit=NativeMethods.WindowFromPoint(new NativeMethods.Point{X=r.Left+(int)(r.Width*xx),Y=r.Top+(int)(r.Height*yy)});
             if(hit!=h && NativeMethods.GetAncestor(hit,2)!=shell && Name(NativeMethods.GetAncestor(hit,2))!="WorkerW"){
-                Console.WriteLine("Another window covers part of the dashboard. No image saved.");return 3;
+                Console.WriteLine("Another window covers part of the dashboard. No image saved.");
+                return 3;
             }
         }
         DwmFlush();
         using(var b=new Bitmap(r.Width,r.Height)){
             using(var g=Graphics.FromImage(b))g.CopyFromScreen(r.Left,r.Top,0,0,b.Size);
-            var histogram=new Dictionary<int,int>();int count=0,palette=0,cal=0,calPaint=0,tasks=0,taskPaint=0;
+            var histogram=new Dictionary<int,int>();
+            int count=0,palette=0,cal=0,calPaint=0,tasks=0,taskPaint=0;
             for(int y=4;y<b.Height-4;y+=3)for(int x=6;x<b.Width-6;x+=3){
-                var c=b.GetPixel(x,y);var k=(c.R/16<<8)|(c.G/16<<4)|(c.B/16);
+                var c=b.GetPixel(x,y);
+                var k=(c.R/16<<8)|(c.G/16<<4)|(c.B/16);
                 histogram[k]=histogram.ContainsKey(k)?histogram[k]+1:1;
                 var panelColor=c.B>=c.R+13 && c.G>=c.R+5 && c.R<100 && c.B<155;
                 if(panelColor)palette++;
@@ -120,6 +129,7 @@ class LayerChecks
         Probe("Listview opaque",icons,false,false,false,7);
         Probe("Progman-owned popup",shell,true,true,false,8);
         Probe("Unowned tool popup",IntPtr.Zero,true,true,false,9);
-        desktop.Shutdown();return 0;
+        desktop.Shutdown();
+        return 0;
     }
 }

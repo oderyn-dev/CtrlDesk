@@ -42,7 +42,10 @@ namespace CtrlDesk
         {
             if (preferences.Size.MiniMode)
             {
-                var expanded=preferences.Size.Copy(); expanded.MiniMode=false; preferences.Apply(expanded); preferences.Save();
+                var expanded=preferences.Size.Copy();
+                expanded.MiniMode=false;
+                preferences.Apply(expanded);
+                preferences.Save();
             }
             if (NativeMethods.GetShellWindow() != IntPtr.Zero) NativeMethods.ShowDesktop();
             view.ShowOverview();

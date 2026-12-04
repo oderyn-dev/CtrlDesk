@@ -27,7 +27,9 @@ namespace CtrlDesk
         internal void Refresh(CalendarEntry[] appointments, DateTime now)
         {
             if (entries == appointments && today == now.Date) return;
-            entries = appointments; today = now.Date; Draw();
+            entries = appointments;
+            today = now.Date;
+            Draw();
         }
 
         private void Draw()
@@ -45,8 +47,10 @@ namespace CtrlDesk
                     .OrderBy(e => e.WeekOnly).ThenBy(e => e.Start).ThenBy(e => e.Title).ToArray();
                 if (list.Length == 0 && !meetingsOnly) continue;
                 var heading = new DockPanel { Margin = new Thickness(1, 9, 1, 3) };
-                var count = Ui.Text(list.Length.ToString(), 11, Ui.Faint); DockPanel.SetDock(count, Dock.Right);
-                heading.Children.Add(count); heading.Children.Add(Ui.Text(meetingsOnly ? "다음 주 회의" : i == 0 ? "이번 주 일정" : "다음 주 일정", meetingsOnly ? 15 : 12, Ui.Accent, true));
+                var count = Ui.Text(list.Length.ToString(), 11, Ui.Faint);
+                DockPanel.SetDock(count, Dock.Right);
+                heading.Children.Add(count);
+                heading.Children.Add(Ui.Text(meetingsOnly ? "다음 주 회의" : i == 0 ? "이번 주 일정" : "다음 주 일정", meetingsOnly ? 15 : 12, Ui.Accent, true));
                 Children.Add(heading);
                 if (list.Length == 0) Children.Add(Ui.Text("예정된 회의 없음", 11, Ui.Dim));
                 var limit = meetingsOnly ? 2 : 3;
@@ -63,9 +67,11 @@ namespace CtrlDesk
                     caption.TextTrimming = TextTrimming.CharacterEllipsis;
                     text.Children.Add(caption);
                     var button = Ui.Button("", delegate { select(entry); });
-                    button.Content = text; button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+                    button.Content = text;
+                    button.HorizontalContentAlignment = HorizontalAlignment.Stretch;
                     button.ToolTip = stamp + "  " + entry.Title;
-                    button.Margin = new Thickness(0,1,0,2); button.Padding = new Thickness(6,3,4,3);
+                    button.Margin = new Thickness(0,1,0,2);
+                    button.Padding = new Thickness(6,3,4,3);
                     AutomationProperties.SetName(button, stamp + " " + entry.Title);
                     Children.Add(button);
                 }
@@ -80,7 +86,8 @@ namespace CtrlDesk
                             var other = item;
                             menu.Items.Add(Ui.MenuAction(Stamp(other, other.Start.Date < from ? from : other.Start.Date) + "  " + other.Title, delegate { select(other); }));
                         }
-                        menu.PlacementTarget = more; menu.IsOpen = true;
+                        menu.PlacementTarget = more;
+                        menu.IsOpen = true;
                     };
                     Children.Add(more);
                 }

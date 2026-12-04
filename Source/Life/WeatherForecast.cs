@@ -55,7 +55,8 @@ namespace CtrlDesk
             this.directory=directory;
             client=new HttpClient(handler??new HttpClientHandler {AutomaticDecompression=DecompressionMethods.GZip|DecompressionMethods.Deflate});
             client.DefaultRequestHeaders.UserAgent.ParseAdd("CtrlDesk/1.8 (+https://github.com/oderyn-dev/CtrlDesk)");
-            client.DefaultRequestHeaders.Accept.ParseAdd("application/json");client.Timeout=TimeSpan.FromSeconds(16);
+            client.DefaultRequestHeaders.Accept.ParseAdd("application/json");
+            client.Timeout=TimeSpan.FromSeconds(16);
             client.MaxResponseContentBufferSize=2*1024*1024;
         }
         private string FileFor(WeatherCity city){return Path.Combine(directory,city.Id+".json");}
@@ -69,17 +70,20 @@ namespace CtrlDesk
                 if(value!=null && (value.City!=city.Id || value.Hours==null || value.Hours.Any(h=>h==null)))value=null;
             }
             catch(Exception e){if(!(e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is InvalidOperationException))throw;value=null;}
-            cached[city.Id]=value;return value;
+            cached[city.Id]=value;
+            return value;
         }
         internal Task<CityForecast> Get(WeatherCity city,DateTimeOffset now)
         {
-            var old=Cached(city);long next;
+            var old=Cached(city);
+            long next;
             if(old!=null && old.NextCheck>now.ToUnixTimeSeconds())return Task.FromResult(old);
             if(retry.TryGetValue(city.Id,out next)&&next>now.ToUnixTimeSeconds())
                 return old!=null?Task.FromResult(old):Task.FromException<CityForecast>(new IOException("날씨 조회 재시도 대기"));
             Task<CityForecast> active;
             if(pending.TryGetValue(city.Id,out active))return active;
-            active=Fetch(city,old,now,life.Token);pending[city.Id]=active;
+            active=Fetch(city,old,now,life.Token);
+            pending[city.Id]=active;
             return Finish(city.Id,active);
         }
         private async Task<CityForecast> Finish(string id,Task<CityForecast> request)
@@ -98,12 +102,14 @@ namespace CtrlDesk
                         CityForecast result=old;
                         if(response.StatusCode!=HttpStatusCode.NotModified || old==null)
                         {
-                            response.EnsureSuccessStatusCode(); result=Parse(city.Id,await response.Content.ReadAsStringAsync());
+                            response.EnsureSuccessStatusCode();
+                            result=Parse(city.Id,await response.Content.ReadAsStringAsync());
                             result.Modified=response.Content.Headers.LastModified.HasValue?response.Content.Headers.LastModified.Value.ToString("R"):null;
                         }
                         var expiry = response.Content == null ? now : response.Content.Headers.Expires ?? now;
                         result.NextCheck=Math.Max(now.AddHours(3).ToUnixTimeSeconds(),expiry.ToUnixTimeSeconds());
-                        cached[city.Id]=result;retry.Remove(city.Id);
+                        cached[city.Id]=result;
+                        retry.Remove(city.Id);
                         try{LocalFile.Write(FileFor(city),result);}catch(IOException){}catch(UnauthorizedAccessException){}
                         return result;
                     }
@@ -113,7 +119,8 @@ namespace CtrlDesk
         }
         internal static CityForecast Parse(string city,string json)
         {
-            var response=CloudJson.Read<ForecastResponse>(json);var data=response==null?null:response.properties;
+            var response=CloudJson.Read<ForecastResponse>(json);
+            var data=response==null?null:response.properties;
             DateTimeOffset issued;
             if(data==null || data.meta==null || !TryTime(data.meta.updated_at,out issued) || data.timeseries==null)throw new IOException("예보 자료를 읽을 수 없습니다.");
             var hours=new List<WeatherHour>();
