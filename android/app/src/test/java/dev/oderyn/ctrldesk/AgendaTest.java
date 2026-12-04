@@ -88,4 +88,16 @@ public class AgendaTest {
         assertFalse(a.events.isEmpty());
         assertTrue(a.events.stream().allMatch(e -> e.id.startsWith("demo-")));
     }
+
+    @Test
+    public void pcZoneIsReadAndNamedOnlyWhenTheClockDiffers() throws Exception {
+        assertEquals("", Agenda.read(payload(), from, to).zone);
+        assertEquals("Asia/Seoul", Agenda.read(payload().put("zone", "Asia/Seoul"), from, to).zone);
+        java.time.Instant now = java.time.Instant.parse("2026-12-04T01:00:00Z");
+        java.time.ZoneId bacNinh = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+        assertEquals("시각은 PC 기준 (UTC+09:00)", Agenda.zoneNotice("Asia/Seoul", bacNinh, now));
+        assertEquals("", Agenda.zoneNotice("Asia/Bangkok", bacNinh, now));
+        assertEquals("", Agenda.zoneNotice("", bacNinh, now));
+        assertEquals("", Agenda.zoneNotice("Not/AZone", bacNinh, now));
+    }
 }

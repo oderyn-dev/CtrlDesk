@@ -153,6 +153,16 @@ struct Agenda: Codable, Equatable {
     let from, to: String
     var events: [DeskEvent]
     var tasks: [DeskTask]
+    /// IANA zone of the PC's wall clock for event times; absent from PCs before 1.8.21.
+    var zone: String? = nil
+    /// A notice when the PC's clock is offset from this device's, since times are shown as the PC sent them.
+    static func zoneNotice(_ pcZone: String?, local: TimeZone = .current, at now: Date = Date()) -> String? {
+        guard let name = pcZone, !name.isEmpty, let pc = TimeZone(identifier: name) else { return nil }
+        let seconds = pc.secondsFromGMT(for: now)
+        guard seconds != local.secondsFromGMT(for: now) else { return nil }
+        let sign = seconds < 0 ? "-" : "+", minutes = abs(seconds) / 60
+        return "시각은 PC 기준 (UTC" + sign + String(format: "%02d:%02d", minutes / 60, minutes % 60) + ")"
+    }
     func validate(from first: String, to last: String) throws {
         guard version == 1, from == first, to == last,
               events.allSatisfy({ !$0.id.isEmpty && Days.date($0.day) != nil }),

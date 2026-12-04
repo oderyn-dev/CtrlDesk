@@ -4,8 +4,12 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -78,6 +82,25 @@ final class Agenda {
     long updated;
     int waiting, problems;
     String status = "";
+    /** IANA zone whose wall clock the PC used for event times; "" when the PC did not say. */
+    String zone = "";
+
+    /**
+     * A notice when the PC's clock is offset from this device's, since event times are shown as the PC
+     * sent them. Empty when the offsets match now or the PC's zone is unknown.
+     */
+    static String zoneNotice(String pcZone, ZoneId local, Instant now) {
+        if (pcZone == null || pcZone.isEmpty()) return "";
+        ZoneOffset pc;
+        try {
+            pc = ZoneId.of(pcZone).getRules().getOffset(now);
+        } catch (DateTimeException e) {
+            return "";
+        }
+        if (pc.equals(local.getRules().getOffset(now))) return "";
+        String offset = pc.getId().equals("Z") ? "UTC" : "UTC" + pc.getId();
+        return "시각은 PC 기준 (" + offset + ")";
+    }
 
     List<Entry> on(LocalDate day) {
         List<Entry> result = new ArrayList<>();
@@ -102,6 +125,7 @@ final class Agenda {
                 || !to.toString().equals(data.getString("to")))
             throw new JSONException("Unexpected calendar range");
         Agenda result = new Agenda();
+        result.zone = optional(data, "zone");
         JSONArray rows = data.getJSONArray("events");
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < rows.length(); i++) {

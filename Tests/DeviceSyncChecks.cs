@@ -407,6 +407,9 @@ internal static class DeviceSyncChecks
         var agenda=Call("GET",range,null,a);
         Check(agenda.Status==200 && !agenda.Text.Contains("SECRET") && !agenda.Text.Contains("synthetic-"),"redacted snapshot");
         var meeting=agenda.Rows("events").Single(); var task=agenda.Rows("tasks").Single();
+        Check((string)agenda.Json["zone"]==DeviceSyncData.ZoneName(TimeZoneInfo.Local) &&
+            DeviceSyncData.ZoneName(TimeZoneInfo.FindSystemTimeZoneById("Korea Standard Time"))=="Asia/Seoul" &&
+            DeviceSyncData.ZoneName(TimeZoneInfo.FindSystemTimeZoneById("SE Asia Standard Time"))=="Asia/Bangkok","agenda names the PC zone");
         Check((string)meeting["kind"]=="meeting" && (string)meeting["day"]=="2026-12-02" && (string)meeting["endDay"]==day && (string)meeting["end"]=="10:00","carry-in meeting");
         var taskUrl="/v1/tasks/"+(string)task["id"]; var stamp=(string)task["stamp"];
         Ui(delegate { planner.RenameTask("synthetic-task","새 도면 검토"); });

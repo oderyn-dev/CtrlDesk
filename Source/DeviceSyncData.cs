@@ -86,7 +86,16 @@ namespace WorkCalendar
                 id = Opaque("task", t.Id), title = t.Title, done = t.Completed,
                 due = t.Due.HasValue ? PlannerStore.DayKey(t.Due.Value) : "", stamp = TaskStamp(t)
             }).ToArray();
-            return new { version = 1, from = first, to = last, events = events, tasks = tasks };
+            return new { version = 1, from = first, to = last, zone = ZoneName(planner.DisplayZone), events = events, tasks = tasks };
+        }
+
+        // Event times are wall-clock times in the PC's display zone. The IANA name lets a device in another
+        // zone say so; "" when the Windows zone has no IANA equivalent.
+        internal static string ZoneName(TimeZoneInfo zone)
+        {
+            string name;
+            return zone != null && NodaTime.TimeZones.TzdbDateTimeZoneSource.Default.WindowsMapping.PrimaryMapping
+                .TryGetValue(zone.Id, out name) ? name : "";
         }
 
         internal void SetTask(string id, bool done, string stamp)
