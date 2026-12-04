@@ -11,7 +11,7 @@ import java.util.regex.Pattern;
 
 /** Selects complete source sentences without rewriting any speech. */
 final class MeetingHighlights {
-    private static final Pattern SENTENCE = Pattern.compile("(?<=[.!?。！？])\\s+|\\n+");
+    private static final String STOPS = ".!?。！？";
     private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+");
     private static final Pattern PARTICLE = Pattern.compile("(에서는|으로는|에서|으로|은|는|을|를|의|와|과|에)$");
     private static final Pattern FILLER =
@@ -40,7 +40,7 @@ final class MeetingHighlights {
     static String extract(String transcript) {
         List<Quote> candidates = new ArrayList<>();
         Set<String> seen = new HashSet<>();
-        for (String phrase : SENTENCE.split(transcript)) {
+        for (String phrase : sentences(transcript)) {
             String s = phrase.trim();
             if (s.isEmpty()
                     || GREETING.matcher(s).matches()
@@ -92,6 +92,78 @@ final class MeetingHighlights {
         String out = "";
         for (Quote q : selected) out = MeetingFiles.append(out, q.original);
         return out;
+    }
+
+    /**
+     * Splits speech into sentences the same way as the Apple app's MeetingSummary.sentences, so both
+     * platforms quote the same source text: a period inside a number (24.5) or an equipment code
+     * (E-PLC.03, R3.A) does not end a sentence, and runs of stops (?!) stay together.
+     */
+    static List<String> sentences(String words) {
+        List<String> parts = new ArrayList<>();
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < words.length(); i++) {
+            char c = words.charAt(i);
+            if (c == '\n' || c == '\r' || c == '\u2028' || c == '\u2029') {
+                flush(text, parts);
+                continue;
+            }
+            text.append(c);
+            if (STOPS.indexOf(c) < 0) continue;
+            if (c == '.' && internalPeriod(words, i, text)) continue;
+            if (i + 1 == words.length() || STOPS.indexOf(words.charAt(i + 1)) < 0) flush(text, parts);
+        }
+        flush(text, parts);
+        return parts;
+    }
+
+    private static void flush(StringBuilder text, List<String> parts) {
+        String clean = text.toString().trim();
+        if (!clean.isEmpty()) parts.add(clean);
+        text.setLength(0);
+    }
+
+    private static boolean internalPeriod(String words, int dot, CharSequence prefix) {
+        int next = dot + 1;
+        if (dot == 0 || next >= words.length()) return false;
+        char before = words.charAt(dot - 1), after = words.charAt(next);
+        if (number(before) && number(after)) return true;
+        if (!identifier(before) || !identifier(after)) return false;
+        StringBuilder left = new StringBuilder();
+        for (int i = prefix.length() - 2; i >= 0; i--) {
+            char c = prefix.charAt(i);
+            if (!identifier(c) && c != '.') break;
+            left.append(c);
+        }
+        StringBuilder right = new StringBuilder();
+        for (int i = next; i < words.length() && identifier(words.charAt(i)); i++) right.append(words.charAt(i));
+        if (!any(left, Character::isLetter)) return false;
+        boolean equipmentPrefix =
+                any(left, c -> number(c) || c == '-' || c == '_')
+                        || (number(after) && !any(left, c -> Character.isLetter(c) && !Character.isUpperCase(c)));
+        boolean equipmentSuffix =
+                number(after)
+                        || any(right, MeetingHighlights::number)
+                        || !any(right, c -> Character.isLetter(c) && !Character.isUpperCase(c));
+        return equipmentPrefix && equipmentSuffix;
+    }
+
+    private interface CharTest {
+        boolean test(char c);
+    }
+
+    private static boolean any(CharSequence s, CharTest test) {
+        for (int i = 0; i < s.length(); i++) if (test.test(s.charAt(i))) return true;
+        return false;
+    }
+
+    private static boolean number(char c) {
+        int type = Character.getType(c);
+        return type == Character.DECIMAL_DIGIT_NUMBER || type == Character.LETTER_NUMBER || type == Character.OTHER_NUMBER;
+    }
+
+    private static boolean identifier(char c) {
+        return c < 128 && (Character.isLetterOrDigit(c) || c == '-' || c == '_');
     }
 
     private MeetingHighlights() {}
