@@ -24,7 +24,7 @@ $referencePaths = @(
 )
 $referenceArguments = $referencePaths | ForEach-Object { '/reference:' + $_ }
 $referenceArguments = @($referenceArguments) + @(& (Join-Path $PSScriptRoot 'CalendarDependencies.ps1') -Framework $framework)
-$sourceFiles = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Source') -File -Filter '*.cs' |
+$sourceFiles = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Source') -File -Filter '*.cs' -Recurse |
     Sort-Object Name | Select-Object -ExpandProperty FullName
 # Stamp the clone, branch and commit so the app can later check this same clone for newer commits.
 $stamp = Join-Path $PSScriptRoot 'obj\BuildStamp.cs'

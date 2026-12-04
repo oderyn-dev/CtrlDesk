@@ -18,7 +18,7 @@ $frameworkAssemblies = @(
 )
 $references = $frameworkAssemblies | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 $references = @($references) + @(& (Join-Path $project 'CalendarDependencies.ps1') -Framework $framework)
-$sources = Get-ChildItem -File -LiteralPath (Join-Path $project 'Source') -Filter '*.cs' |
+$sources = Get-ChildItem -File -LiteralPath (Join-Path $project 'Source') -Filter '*.cs' -Recurse |
     Sort-Object Name | Select-Object -ExpandProperty FullName
 $references += '/resource:' + (Join-Path $project 'Source\MeetingMinutes.xlsx') + ',WorkCalendar.MeetingMinutes.xlsx'
 $windowProbe = Join-Path $PSScriptRoot 'WindowProbe.cs'
