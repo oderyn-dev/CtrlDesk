@@ -88,4 +88,56 @@ public class AgendaTest {
         assertFalse(a.events.isEmpty());
         assertTrue(a.events.stream().allMatch(e -> e.id.startsWith("demo-")));
     }
+
+    @Test
+    public void pcZoneIsReadAndNamedOnlyWhenTheClockDiffers() throws Exception {
+        assertEquals("", Agenda.read(payload(), from, to).zone);
+        assertEquals("Asia/Seoul", Agenda.read(payload().put("zone", "Asia/Seoul"), from, to).zone);
+        java.time.Instant now = java.time.Instant.parse("2026-12-04T01:00:00Z");
+        java.time.ZoneId bacNinh = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+        assertEquals("이 기기 시간대로 바꿔 표시 (PC UTC+09:00)", Agenda.zoneNotice("Asia/Seoul", bacNinh, now));
+        assertEquals("", Agenda.zoneNotice("Asia/Bangkok", bacNinh, now));
+        assertEquals("", Agenda.zoneNotice("", bacNinh, now));
+        assertEquals("", Agenda.zoneNotice("Not/AZone", bacNinh, now));
+    }
+
+    @Test
+    public void seoulTimesAreShownOnTheBacNinhClock() throws Exception {
+        java.time.ZoneId bacNinh = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
+        JSONObject p = payload().put("zone", "Asia/Seoul");
+        p.getJSONArray("events")
+                .put(new JSONObject().put("id", "a").put("title", "아침 회의").put("day", "2026-12-03")
+                        .put("endDay", "2026-12-03").put("start", "08:30").put("end", "09:30").put("allDay", false))
+                .put(new JSONObject().put("id", "b").put("title", "자정 넘김").put("day", "2026-12-03")
+                        .put("endDay", "2026-12-03").put("start", "01:00").put("end", "00:00").put("allDay", false))
+                .put(new JSONObject().put("id", "c").put("title", "종일").put("day", "2026-12-03")
+                        .put("endDay", "2026-12-03").put("start", "").put("end", "").put("allDay", true));
+        Agenda a = Agenda.read(p, from, to, bacNinh);
+        Agenda.Entry morning = a.events.get(0), late = a.events.get(1), allDay = a.events.get(2);
+        assertEquals("06:30", morning.time);
+        assertEquals("07:30", morning.end);
+        assertEquals(LocalDate.parse("2026-12-03"), morning.day);
+        assertEquals(LocalDate.parse("2026-12-02"), late.day);
+        assertEquals("23:00", late.time);
+        assertEquals("22:00", late.end);
+        assertEquals(LocalDate.parse("2026-12-03"), late.last);
+        assertEquals("", allDay.time);
+        assertEquals(LocalDate.parse("2026-12-03"), allDay.day);
+        assertEquals("08:30", Agenda.read(p, from, to, java.time.ZoneId.of("Asia/Seoul")).events.get(0).time);
+    }
+
+    @Test
+    public void sharedExampleResponseReadsTheSameOnEveryPlatform() throws Exception {
+        // docs/design/device-sync-agenda.example.json is the reference body for PC, Android and Apple.
+        java.nio.file.Path file = java.nio.file.Paths.get("../../docs/design/device-sync-agenda.example.json");
+        if (!java.nio.file.Files.exists(file)) file = java.nio.file.Paths.get("docs/design/device-sync-agenda.example.json");
+        JSONObject p = new JSONObject(new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8));
+        Agenda a = Agenda.read(p, LocalDate.parse("2026-11-30"), LocalDate.parse("2027-01-10"),
+                java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        assertEquals("Asia/Seoul", a.zone);
+        assertEquals(LocalDate.parse("2026-12-03"), a.events.get(0).day);
+        assertEquals("23:30", a.events.get(0).time);
+        assertEquals(LocalDate.parse("2026-12-09"), a.events.get(1).last);
+        assertEquals(2, a.tasks.size());
+    }
 }

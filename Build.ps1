@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([string] $OutputDirectory = (Join-Path $PSScriptRoot 'dist'), [switch] $Distribution)
+param([string] $OutputDirectory, [switch] $Distribution)
+
+# Some Windows PowerShell 5.1 builds leave $PSScriptRoot empty inside param() defaults, so resolve it here.
+if (!$OutputDirectory) { $OutputDirectory = Join-Path $PSScriptRoot 'dist' }
 
 $ErrorActionPreference = 'Stop'
 $framework = Join-Path $env:windir 'Microsoft.NET\Framework64\v4.0.30319'
@@ -24,7 +27,7 @@ $referencePaths = @(
 )
 $referenceArguments = $referencePaths | ForEach-Object { '/reference:' + $_ }
 $referenceArguments = @($referenceArguments) + @(& (Join-Path $PSScriptRoot 'CalendarDependencies.ps1') -Framework $framework)
-$sourceFiles = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Source') -File -Filter '*.cs' |
+$sourceFiles = Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'Source') -File -Filter '*.cs' -Recurse |
     Sort-Object Name | Select-Object -ExpandProperty FullName
 # Stamp the clone, branch and commit so the app can later check this same clone for newer commits.
 $stamp = Join-Path $PSScriptRoot 'obj\BuildStamp.cs'

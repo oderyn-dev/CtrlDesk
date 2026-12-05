@@ -7,7 +7,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class MeetingOptionsChecks
 {
@@ -50,14 +50,20 @@ internal static class MeetingOptionsChecks
         var task = new CalendarEntry {IsTask=true,Start=Day,End=Day.AddDays(1)};
         var week = new CalendarEntry {WeekOnly=true,Start=Day,End=Day.AddDays(7)};
         Check(Find(settings,all,note,task,week).SequenceEqual(empty), "free or declined appointments, notes, to-dos and unspecified weekdays do not block proposals");
-        var off=new WorkPattern().Copy(); off.Dates[PlannerStore.DayKey(Day)]=false;
-        var partner=new WorkPattern().Copy(); partner.LunchStart="14:00";partner.LunchEnd="15:00";partner.End="16:00";
+        var off=new WorkPattern().Copy();
+        off.Dates[PlannerStore.DayKey(Day)]=false;
+        var partner=new WorkPattern().Copy();
+        partner.LunchStart="14:00";
+        partner.LunchEnd="15:00";
+        partner.End="16:00";
         var custom=new DesktopSize {HomeCity="1591449",HomeHours=off,TravelCity="1835848",TravelHours=partner,WeatherMode="trip"};
         Check(Find(custom).First()==V(8.5).AddDays(1) && !Find(custom).Contains(V(14).AddDays(1)) && Find(custom).Contains(V(10).AddDays(1)),
             "Vietnam day off and Seoul custom lunch and closing apply independently of travel mode");
-        var sat=PlannerStore.DayKey(Day.AddDays(5)); off.Dates[sat]=true;
+        var sat=PlannerStore.DayKey(Day.AddDays(5));
+        off.Dates[sat]=true;
         Check(!Find(custom).Contains(V(8.5).AddDays(5)),"one office working on Saturday is insufficient");
-        partner.Dates[sat]=true;Check(Find(custom).Contains(V(8.5).AddDays(5)), "both Saturday working overrides enable overlap");
+        partner.Dates[sat]=true;
+        Check(Find(custom).Contains(V(8.5).AddDays(5)), "both Saturday working overrides enable overlap");
         var reverse=new DesktopSize{HomeCity="1835848",HomeHours=partner,TravelCity="1591449",TravelHours=off};
         Check(Find(custom).SequenceEqual(Find(reverse)), "home and trip can represent either country");
         var christmas=new DateTime(2026,12,25);
@@ -90,17 +96,26 @@ internal static class MeetingOptionsChecks
 
     private static void UI(string root)
     {
-        var settings=new DesktopSize();var entries=Empty;var now=new DateTimeOffset(V(0));string fault=null;
+        var settings=new DesktopSize();
+        var entries=Empty;
+        var now=new DateTimeOffset(V(0));
+        string fault=null;
         Func<DateTime[]> read=()=>MeetingOptions.Find(Day,now,settings,VN,entries);
-        var window=new MeetingOptionsWindow(Day,read,()=>fault);WindowProbe.Isolate(window);window.Show();WindowProbe.Idle();
-        int writes=0;string clipboard="previous value";window.CopyText=text=>{writes++;clipboard=text;};
+        var window=new MeetingOptionsWindow(Day,read,()=>fault);
+        WindowProbe.Isolate(window);
+        window.Show();
+        WindowProbe.Idle();
+        int writes=0;
+        string clipboard="previous value";
+        window.CopyText=text=>{writes++;clipboard=text;};
         Func<CheckBox[]> rows=()=>WindowProbe.All<CheckBox>(window).ToArray();
         Func<string,bool> says=text=>WindowProbe.All<TextBlock>(window).Any(t=>t.Text.Contains(text));
         Func<Button> copy=()=>WindowProbe.All<Button>(window).Single(b=>Equals(b.Content,"후보 복사"));
         Check(rows().Length==15 && !copy().IsEnabled,"compact view offers early, middle and late times across five days");
         WindowProbe.Click(window,"모든 시간 보기");
         Check(rows().Length==50 && !copy().IsEnabled,"all other viable times are one action away");
-        rows().First(c=>Equals(c.Tag,V(8.5))).IsChecked=true;rows().First(c=>Equals(c.Tag,V(9))).IsChecked=true;
+        rows().First(c=>Equals(c.Tag,V(8.5))).IsChecked=true;
+        rows().First(c=>Equals(c.Tag,V(9))).IsChecked=true;
         rows().First(c=>Equals(c.Tag,V(8.5).AddDays(1))).IsChecked=true;
         WindowProbe.Click(window,"후보 복사");
         Check(writes==1 && clipboard==MeetingOptions.Share(new[]{V(8.5),V(9),V(8.5).AddDays(1)}) && says("3개 후보를 복사"),
@@ -114,17 +129,23 @@ internal static class MeetingOptionsChecks
         ApplicationCommands.Copy.Execute(null,window);
         Check(writes==2 && !clipboard.Contains("가상") && !clipboard.Contains("08:30–09:00  /  서울 2026.12.07") && !says("가상"),
             "keyboard Copy command emits remaining chosen times without private titles, locations or customers");
-        window.Width=320;window.Height=310;WindowProbe.Idle();
+        window.Width=320;
+        window.Height=310;
+        WindowProbe.Idle();
         Check(WindowProbe.InClientArea(window,copy()) && WindowProbe.All<TextBlock>(rows()[0]).All(t=>t.ActualWidth+1>=t.DesiredSize.Width),
             "narrow Windows picker keeps both clocks readable and its copy action in view");
-        window.CopyText=delegate{throw new ExternalException();};WindowProbe.Click(window,"후보 복사");
+        window.CopyText=delegate{throw new ExternalException();};
+        WindowProbe.Click(window,"후보 복사");
         Check(says("클립보드가 사용 중") && copy().IsEnabled && rows().Count(c=>c.IsChecked==true)==2,"clipboard contention keeps selections available to retry");
-        now=new DateTimeOffset(V(0).AddDays(7));window.Refresh();
+        now=new DateTimeOffset(V(0).AddDays(7));
+        window.Refresh();
         Check(rows().Length==0 && !copy().IsEnabled && says("비는 30분이 없습니다"), "expired week has an explicit empty state and cannot copy old times");
-        fault="구독 일정을 다시 읽어 주세요.";window.Refresh();
+        fault="구독 일정을 다시 읽어 주세요.";
+        window.Refresh();
         Check(says(fault) && !says("비는 30분이 없습니다"), "unavailable calendar data has its own state");
         var e=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(window),Environment.TickCount,Key.Escape){RoutedEvent=Keyboard.PreviewKeyDownEvent};
-        window.RaiseEvent(e);WindowProbe.Idle();
+        window.RaiseEvent(e);
+        WindowProbe.Idle();
         Check(!window.IsVisible && writes==2,"Escape closes without changing clipboard contents");
     }
 
@@ -133,7 +154,10 @@ internal static class MeetingOptionsChecks
         try
         {
             var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
-            Model(args[0]);UI(args[0]);app.Shutdown();return 0;
+            Model(args[0]);
+            UI(args[0]);
+            app.Shutdown();
+            return 0;
         }
         catch(Exception e){Console.Error.WriteLine(e);return 1;}
     }

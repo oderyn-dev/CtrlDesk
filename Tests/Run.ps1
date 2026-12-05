@@ -18,7 +18,7 @@ $frameworkAssemblies = @(
 )
 $references = $frameworkAssemblies | ForEach-Object { '/reference:' + (Join-Path $framework $_) }
 $references = @($references) + @(& (Join-Path $project 'CalendarDependencies.ps1') -Framework $framework)
-$sources = Get-ChildItem -File -LiteralPath (Join-Path $project 'Source') -Filter '*.cs' |
+$sources = Get-ChildItem -File -LiteralPath (Join-Path $project 'Source') -Filter '*.cs' -Recurse |
     Sort-Object Name | Select-Object -ExpandProperty FullName
 $references += '/resource:' + (Join-Path $project 'Source\MeetingMinutes.xlsx') + ',WorkCalendar.MeetingMinutes.xlsx'
 $windowProbe = Join-Path $PSScriptRoot 'WindowProbe.cs'
@@ -34,11 +34,11 @@ foreach ($suiteName in $Suite) {
     if ($suiteName -eq 'EquipmentChecks') {
         foreach ($mode in 'model', 'ui', 'native') {
             & $executable $mode (Join-Path $runDirectory $mode)
-            if ($LASTEXITCODE -ne 0) { throw "$suiteName ($mode) failed." }
+            if ($LASTEXITCODE -ne 0) { throw ("{0} ({1}) failed with exit code 0x{2:X8}." -f $suiteName, $mode, $LASTEXITCODE) }
         }
     } else {
         & $executable $runDirectory
-        if ($LASTEXITCODE -ne 0) { throw "$suiteName failed." }
+        if ($LASTEXITCODE -ne 0) { throw ("{0} failed with exit code 0x{1:X8}." -f $suiteName, $LASTEXITCODE) }
     }
 }
 Write-Output "All checks passed. Test output: $runDirectory"

@@ -12,7 +12,7 @@ CtrlDesk는 장비 전장 설계자를 위한 Windows x64 바탕화면 달력입
 
 **[CtrlDesk-Setup.exe 다운로드](https://github.com/oderyn-dev/CtrlDesk/releases/latest/download/CtrlDesk-Setup.exe)** · Windows 10/11 64비트, .NET Framework 4.8 이상
 
-1. 위 링크에서 설치 파일을 받습니다. **Code → Download ZIP**으로 받은 경우에는 압축을 풀고 첫 폴더의 **CtrlDesk-Setup.exe**를 더블클릭하세요.
+1. 위 링크에서 설치 파일을 받아 더블클릭합니다. 설치 파일은 [GitHub 릴리스](https://github.com/oderyn-dev/CtrlDesk/releases/latest)에만 올리며 저장소 ZIP에는 들어 있지 않습니다.
 2. 설치 화면에서 **바탕화면 바로가기**와 **Windows 로그인 시 자동 실행**을 선택한 뒤 **설치**를 누릅니다. 현재 Windows 계정에 설치되며 관리자 권한이나 Git이 필요하지 않습니다.
 3. 마지막 화면에서 **CtrlDesk 달력 열기**를 선택하고 **마침**을 누릅니다. 기존 설치본은 같은 파일로 업데이트할 수 있습니다.
 
@@ -20,9 +20,9 @@ CtrlDesk는 장비 전장 설계자를 위한 Windows x64 바탕화면 달력입
 
 ## 휴대폰·태블릿·Mac과 연결하기
 
-**[Android 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-Android.apk)** · **[Mac 프리뷰](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-macOS-preview.zip)** · [iPhone·iPad 및 Mac 위젯 안내](apple/README.md) · [Android 달력·위젯 화면](android/README.md)
+**[Android 설치 파일](https://github.com/oderyn-dev/CtrlDesk/releases/latest/download/CtrlDesk-Android.apk)** · **[Mac 프리뷰](https://github.com/oderyn-dev/CtrlDesk/releases/download/v1.8.20/CtrlDesk-macOS-preview.zip)** · [iPhone·iPad 및 Mac 위젯 안내](apple/README.md) · [Android 달력·위젯 화면](android/README.md)
 
-**Code → Download ZIP**으로 받았다면 압축의 첫 폴더에 있는 **CtrlDesk-Android.apk**를 Android 기기에서 여세요.
+Android 기기에서 위 링크로 받은 **CtrlDesk-Android.apk**를 여세요.
 
 휴대폰에서 회의 일정을 열면 녹음과 필기를 시작할 수 있습니다. 기기 내 음성 인식이 지원되면 확정된 발화에서 주요 논의와 후속 작업을 추려 보여줍니다. **명함첩**에서는 촬영하거나 고른 사진의 이름·회사·연락처를 확인하고 저장할 수 있습니다. [Android 회의·명함 사용법](android/README.md) · [iPhone·iPad 사용법](apple/README.md)
 
@@ -142,6 +142,6 @@ Windows PowerShell에서 이 폴더의 Build.ps1을 실행합니다. Windows .NE
 .\Tests\Installer.ps1
 ```
 
-설치 파일 빌드는 버전과 해시를 고정한 NSIS 컴파일러를 받아 `dist\CtrlDesk-Setup.exe`를 만듭니다. 설치에 필요한 파일은 그 안에 포함됩니다. 배포할 때 검증한 동일한 파일을 저장소 첫 폴더와 GitHub 릴리스에 올립니다.
+설치 파일 빌드는 버전과 해시를 고정한 NSIS 컴파일러를 받아 `dist\CtrlDesk-Setup.exe`를 만듭니다. 설치에 필요한 파일은 그 안에 포함됩니다. 배포할 때 검증한 파일을 GitHub 릴리스에만 올립니다. 저장소에는 설치 파일을 커밋하지 않습니다.
 
 검증 스크립트는 Windows 데스크톱 세션에서 회로 계산, 전압강하, 달력과 계산기 화면을 검사합니다. 실행별 결과는 `obj\checks`에 저장됩니다. 바탕화면 부착 진단은 `Tests\Desktop`에 있습니다.

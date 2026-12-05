@@ -124,4 +124,19 @@ public final class MeetingFilesTest {
         }
         assertEquals(1, reopened.clips().length);
     }
+
+    @Test
+    public void sentencesKeepDesignCodesAndDecimalsLikeTheAppleApp() {
+        // Same cases as apple/Tests/MeetingTests.swift testDesignCodesDecimalsAndSentenceStopsStayInTheQuotedSource.
+        java.util.List<String> codes =
+                Arrays.asList("E-PLC.03 도면 간격은 12 mm입니다.", "X10.2 기준 전압은 24.5 V입니다.", "R3.A 현장 시험은 내일입니다.");
+        assertEquals(codes, MeetingHighlights.sentences(String.join(" ", codes)));
+        assertEquals(
+                Arrays.asList("Linked R3.A.", "Next meeting begins at noon!"),
+                MeetingHighlights.sentences("Linked R3.A.Next meeting begins at noon!"));
+        assertEquals(
+                Arrays.asList("도면 PLC.03은 2차 변경입니다.", "현장 기준은 12.75 mm입니다."),
+                MeetingHighlights.sentences("도면 PLC.03은 2차 변경입니다. 현장 기준은 12.75 mm입니다."));
+        assertEquals(Arrays.asList("정말요?!", "네."), MeetingHighlights.sentences("정말요?! 네."));
+    }
 }

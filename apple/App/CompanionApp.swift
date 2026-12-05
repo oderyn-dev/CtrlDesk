@@ -216,6 +216,9 @@ struct DeskView: View {
                 if let stamp = model.cache.pageDate(for:model.selected) {
                     Text("최근 동기화 \(stamp.formatted(date:.abbreviated,time:.shortened))").font(.caption).foregroundStyle(.secondary)
                 }
+                if let notice = Agenda.zoneNotice(model.agenda?.zone) {
+                    Text(notice).font(.caption).foregroundStyle(.secondary)
+                }
             }
             if !model.message.isEmpty { Text(model.message).font(.caption).foregroundStyle(.secondary) }
         }.frame(maxWidth:.infinity,alignment:.leading)

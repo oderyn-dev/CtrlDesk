@@ -10,7 +10,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using Forms = System.Windows.Forms;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class ReminderFlowChecks
 {
@@ -50,7 +50,9 @@ internal static class ReminderFlowChecks
         internal ReceivedReminder Find(string title) { return Rows.Single(r => r.Entry.Title == title); }
         internal void Audience(CalendarAudience audience)
         {
-            var size = View.Size.Copy(); size.Audience = audience; View.Apply(size);
+            var size = View.Size.Copy();
+            size.Audience = audience;
+            View.Apply(size);
         }
 
         internal void Seed()
@@ -67,14 +69,19 @@ internal static class ReminderFlowChecks
                 menu.DropDownItems.OfType<Forms.ToolStripMenuItem>().Single(i => i.Text == "받은 알림 열기").PerformClick();
             WindowProbe.Idle();
             var win = Application.Current.Windows.OfType<ReminderInboxWindow>().Single();
-            WindowProbe.Isolate(win); win.Width = 320; win.Height = 324; WindowProbe.Idle();
+            WindowProbe.Isolate(win);
+            win.Width = 320;
+            win.Height = 324;
+            WindowProbe.Idle();
             return win;
         }
 
         public void Dispose()
         {
             View.Changed -= Clock.SourceChanged;
-            Clock.Dispose(); Tray.Dispose(); Cloud.Dispose();
+            Clock.Dispose();
+            Tray.Dispose();
+            Cloud.Dispose();
         }
     }
 
@@ -82,7 +89,8 @@ internal static class ReminderFlowChecks
     {
         var src = PresentationSource.FromVisual(control);
         var args = new KeyEventArgs(Keyboard.PrimaryDevice,src,Environment.TickCount,key) { RoutedEvent=Keyboard.PreviewKeyDownEvent };
-        control.RaiseEvent(args); WindowProbe.Idle();
+        control.RaiseEvent(args);
+        WindowProbe.Idle();
     }
 
     private static void Individual(string root)
@@ -101,10 +109,16 @@ internal static class ReminderFlowChecks
             var callback=typeof(Forms.NotifyIcon).GetMethod("OnBalloonTipClicked",BindingFlags.Instance|BindingFlags.NonPublic);
             Action click = delegate { callback.Invoke(r.Tray,callback.GetParameters().Length == 0 ? null : new object[]{EventArgs.Empty}); WindowProbe.Idle(); };
             click();
-            var win=Application.Current.Windows.OfType<ReminderInboxWindow>().Single(); WindowProbe.Isolate(win);
-            win.Width=320;win.Height=324;WindowProbe.Idle();
+            var win=Application.Current.Windows.OfType<ReminderInboxWindow>().Single();
+            WindowProbe.Isolate(win);
+            win.Width=320;
+            win.Height=324;
+            WindowProbe.Idle();
             Check(win.IsVisible && calendarClicks==0 && updateClicks==0, "actual WinForms balloon-click callback opens the reminder picker");
-            r.Tray.BalloonTipTitle="CtrlDesk 새 버전"; click(); r.Tray.BalloonTipTitle=""; click();
+            r.Tray.BalloonTipTitle="CtrlDesk 새 버전";
+            click();
+            r.Tray.BalloonTipTitle="";
+            click();
             Check(updateClicks==1 && calendarClicks==1, "update and briefing notifications keep their respective destinations");
             var list = WindowProbe.Named<ListBox>(win,"받은 알림 목록");
             var snooze = WindowProbe.All<Button>(win).Single(b=>Equals(b.Content,"10분 미루기"));
@@ -114,7 +128,8 @@ internal static class ReminderFlowChecks
                 WindowProbe.Click(win,"10분 미루기");
             Check(snooze.IsEnabled && r.Find(Meeting).SnoozeUntilUtc==0 && WindowProbe.All<TextBlock>(win).Any(x=>x.Text.Contains("다시 시도")),
                 "locked storage leaves the same reminder selected for retry");
-            list.Focus(); KeyAt(list,Key.Enter);
+            list.Focus();
+            KeyAt(list,Key.Enter);
             Check(r.Find(Meeting).SnoozeUntilUtc == Morning.AddMinutes(10).UtcDateTime.Ticks && !snooze.IsEnabled,
                 "Enter snoozes only the selected occurrence until 09:30");
             Check(!r.Clock.ChangeReminder(token,true,Morning.AddSeconds(30)), "a second click cannot extend an already snoozed reminder");
@@ -157,13 +172,22 @@ internal static class ReminderFlowChecks
         var folder=Path.Combine(root,"changes");
         using (var r=new Rig(folder))
         {
-            r.Seed(); r.Poll(Morning); var row=r.Find(Meeting); r.Clock.ChangeReminder(row.Key,true,r.Now);
+            r.Seed();
+            r.Poll(Morning);
+            var row=r.Find(Meeting);
+            r.Clock.ChangeReminder(row.Key,true,r.Now);
             var original=r.Planner.Appointment(row.Entry.Id).Copy();
-            original.Day=PlannerStore.DayKey(Morning.Date); original.StartsAt="10:10"; original.EndsAt="10:40";
+            original.Day=PlannerStore.DayKey(Morning.Date);
+            original.StartsAt="10:10";
+            original.EndsAt="10:40";
             r.Planner.EditOccurrence(row.Entry.Id,Morning.Date,original,RepeatScope.One);
-            r.Poll(Morning.AddMinutes(2)); var other=r.Find(Other); r.Clock.ChangeReminder(other.Key,true,r.Now);
+            r.Poll(Morning.AddMinutes(2));
+            var other=r.Find(Other);
+            r.Clock.ChangeReminder(other.Key,true,r.Now);
             r.Planner.DeleteAppointment(other.Entry.Id);
-            r.Poll(Morning.AddMinutes(6)); var deadline=r.Find(Deadline+" 마감"); r.Clock.ChangeReminder(deadline.Key,true,r.Now);
+            r.Poll(Morning.AddMinutes(6));
+            var deadline=r.Find(Deadline+" 마감");
+            r.Clock.ChangeReminder(deadline.Key,true,r.Now);
             r.Planner.SetDone("deliver-qa",true);
             Check(r.Rows.Length==0 && !r.Clock.ChangeReminder(row.Key,true,r.Now), "moved, canceled and completed items disappear and a stale action cannot revive them");
             var win=r.Open();
@@ -193,16 +217,19 @@ internal static class ReminderFlowChecks
                 !r.Notices[0].Contains("오래된") && !r.Notices[0].Contains(" · 지금"),
                 "one wake-up notification groups missed meetings and a task, omitting stale events");
             Check(!r.Poll(wake.AddSeconds(30)), "the next timer tick is quiet after catch-up");
-            var key=r.Find(Meeting).Key; r.Clock.ChangeReminder(key,true,wake);
+            var key=r.Find(Meeting).Key;
+            r.Clock.ChangeReminder(key,true,wake);
             Check(r.Poll(wake.AddMinutes(11)) && r.Notices.Count==2 && r.Notices.Last().Contains(Meeting) &&
                 !r.Notices.Last().Contains(Deadline), "an overdue snooze after sleep returns once");
         }
         using (var r=new Rig(dir)) Check(!r.Poll(Morning.AddHours(1).AddMinutes(12)), "wake-up acknowledgements survive a second restart");
         var damaged=Directory.CreateDirectory(Path.Combine(root,"damaged")).FullName;
-        var state=Path.Combine(damaged,"reminders.json"); File.WriteAllText(state,"{broken");
+        var state=Path.Combine(damaged,"reminders.json");
+        File.WriteAllText(state,"{broken");
         using (var r=new Rig(damaged))
         {
-            r.Seed(); Check(!r.Poll(Morning) && File.ReadAllText(state)=="{broken", "an unreadable legacy file is not replaced with empty acknowledgements");
+            r.Seed();
+            Check(!r.Poll(Morning) && File.ReadAllText(state)=="{broken", "an unreadable legacy file is not replaced with empty acknowledgements");
             var win=r.Open();
             Check(WindowProbe.All<TextBlock>(win).Any(x=>x.IsVisible&&x.Text.Contains("읽을 수 없습니다")), "a storage load error is distinguished from an empty inbox");
             File.WriteAllText(state,"{\"Lead\":5,\"Briefing\":false}");
@@ -217,13 +244,17 @@ internal static class ReminderFlowChecks
             var secret = new CalendarEntry { Id="private-id-qa", Title="가상 비공개 상담 Q7", Location="가상 상담실 B", Start=Morning.DateTime.AddMinutes(10),
                 End=Morning.DateTime.AddMinutes(45), SourcePrivate=true, SubscriptionKey="sample-calendar", SubscriptionView=SubscriptionView.Life };
             typeof(CloudLibrary).GetProperty("Events",BindingFlags.Instance|BindingFlags.NonPublic).SetValue(r.Cloud,new[] {secret},null);
-            r.Audience(CalendarAudience.Work); Check(r.Poll(Morning) && r.Notices.Single().Contains("바쁨") && !r.Notices.Single().Contains("상담"),
+            r.Audience(CalendarAudience.Work);
+            Check(r.Poll(Morning) && r.Notices.Single().Contains("바쁨") && !r.Notices.Single().Contains("상담"),
                 "work notifications show only a busy time for private subscriptions");
-            var win=r.Open(); var key=r.Rows.Single().Key;
-            r.Audience(CalendarAudience.Life); WindowProbe.Idle();
+            var win=r.Open();
+            var key=r.Rows.Single().Key;
+            r.Audience(CalendarAudience.Life);
+            WindowProbe.Idle();
             Check(WindowProbe.All<TextBlock>(win).Any(x=>x.Text==secret.Title), "the life view may show its own appointment");
             r.Clock.ChangeReminder(key,true,r.Now);
-            r.Audience(CalendarAudience.Work); WindowProbe.Idle();
+            r.Audience(CalendarAudience.Work);
+            WindowProbe.Idle();
             Check(!WindowProbe.All<TextBlock>(win).Any(x=>x.Text.Contains("상담")) && !File.ReadAllText(r.Pathname).Contains("private-id-qa"),
                 "changing back to work removes private text from the open window and shared balloon state");
             var abroad=Morning.AddMinutes(10).ToOffset(TimeSpan.FromHours(9));
@@ -260,7 +291,8 @@ internal static class ReminderFlowChecks
         {
             var before = new DateTimeOffset(2027,1,11,23,56,0,TimeSpan.FromHours(7));
             r.Planner.Save(new PlannerAppointment {Id="night",Title="가상 야간 회의",Day="2027-01-12",StartsAt="00:05"});
-            r.Poll(before);r.Clock.ChangeReminder(r.Rows.Single().Key,true,before);
+            r.Poll(before);
+            r.Clock.ChangeReminder(r.Rows.Single().Key,true,before);
             Check(!r.Poll(before.AddMinutes(9)) && r.Poll(before.AddMinutes(10)) && r.Notices.Last().StartsWith("다시 알림"),
                 "a 23:56 snooze returns once at 00:06 on the next day");
         }
@@ -273,8 +305,13 @@ internal static class ReminderFlowChecks
             var root=Directory.CreateDirectory(Path.Combine(args[0],"reminder-flow")).FullName;
             var app=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
-            Individual(root); Changes(root); Waking(root); PrivacyAndClock(root); LateCloudAndMidnight(root);
-            app.Shutdown(); return 0;
+            Individual(root);
+            Changes(root);
+            Waking(root);
+            PrivacyAndClock(root);
+            LateCloudAndMidnight(root);
+            app.Shutdown();
+            return 0;
         }
         catch(Exception ex) { Console.Error.WriteLine(ex); return 1; }
     }

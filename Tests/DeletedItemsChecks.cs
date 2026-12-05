@@ -12,7 +12,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class DeletedItemsChecks
 {
@@ -97,14 +97,18 @@ internal static class DeletedItemsChecks
         editor.Task(task.Id);
         DeleteInEditor(app.Windows.OfType<Window>().Single(x => x.Title == "할 일 수정"), true);
         editor.Appointment(Day.AddDays(1), second.Id);
-        form = app.Windows.OfType<Window>().Single(x => x.Title == "일정 수정"); WindowProbe.Isolate(form);
-        WindowProbe.Named<TextBox>(form, "제목").Text = "도면 수정 · R04 완료"; WindowProbe.Click(form, "저장");
+        form = app.Windows.OfType<Window>().Single(x => x.Title == "일정 수정");
+        WindowProbe.Isolate(form);
+        WindowProbe.Named<TextBox>(form, "제목").Text = "도면 수정 · R04 완료";
+        WindowProbe.Click(form, "저장");
         Check(db.Meetings.Length == 0 && db.WorkMeetings.Length == 0 && db.Task(task.Id) == null, "deleted records leave active meetings and tasks together");
         Check(Blocked(() => db.SaveMinutes(before, note, "뒤늦은 창", "", "")) &&
             Blocked(() => db.AddMeetingAction(note, "뒤늦은 작업", null)), "stale editors cannot recreate deleted meeting details");
-        db.EditOccurrence(before.Id, Day, null, RepeatScope.One); db.DeleteTask(task.Id);
+        db.EditOccurrence(before.Id, Day, null, RepeatScope.One);
+        db.DeleteTask(task.Id);
         Check(db.RecentlyDeleted(All).Length == 2, "double deletion of an occurrence and task creates no duplicates");
-        var backup = Path.Combine(root, "backup.json"); db.Backup(backup);
+        var backup = Path.Combine(root, "backup.json");
+        db.Backup(backup);
         Check(db.TransferSnapshot().DeletedItems == null && !File.ReadAllText(backup).Contains("가상 광센서 검토") &&
             db.TransferSnapshot().Meetings.Length == 0, "portable records and legacy JSON omit deleted minutes and recovery payloads");
         db = new PlannerStore(path);
@@ -116,12 +120,17 @@ internal static class DeletedItemsChecks
         using (var board = new DashboardView(cloud, db, prefs, new PlannerEditor(db,prefs), archive, fx, delegate {}, delegate {}, delegate {}))
         {
             var main = new Window { Content = board, Width = 1010, Height = 650, Background = Ui.Surface };
-            WindowProbe.Isolate(main); main.Show(); WindowProbe.Idle();
+            WindowProbe.Isolate(main);
+            main.Show();
+            WindowProbe.Idle();
             var arrow = WindowProbe.Named<Button>(main, "되돌리기");
             Check(arrow.IsEnabled, "the existing calendar undo button is available after restart");
             WindowProbe.Click(main, "되돌리기");
-            var list = app.Windows.OfType<DeletedItemsWindow>().Single(); WindowProbe.Isolate(list);
-            list.Width = 320; list.Height = 320; WindowProbe.Idle();
+            var list = app.Windows.OfType<DeletedItemsWindow>().Single();
+            WindowProbe.Isolate(list);
+            list.Width = 320;
+            list.Height = 320;
+            WindowProbe.Idle();
             var restore = WindowProbe.Named<Button>(list, Subject + " 복구");
             Check(WindowProbe.InClientArea(list, restore) && WindowProbe.InClientArea(list, WindowProbe.Named<Button>(list, ActionTitle+" 복구")),
                 "both recoveries remain visible at 320 pixels");
@@ -130,7 +139,9 @@ internal static class DeletedItemsChecks
                 WindowProbe.Click(list, Subject + " 복구");
             Check(db.RecentlyDeleted(All).Length == 2 && WindowProbe.All<TextBlock>(list).Any(t => t.Text.Contains("다시 복구")),
                 "a write failure leaves the row and a visible retry message");
-            restore = WindowProbe.Named<Button>(list, Subject + " 복구"); restore.Focus(); KeyAt(restore, Key.Enter);
+            restore = WindowProbe.Named<Button>(list, Subject + " 복구");
+            restore.Focus();
+            KeyAt(restore, Key.Enter);
             Check(db.RecentlyDeleted(All).Length == 1, "Enter restores the focused meeting after retry");
             WindowProbe.Click(list, ActionTitle + " 복구");
             Check(WindowProbe.All<TextBlock>(list).Any(t => t.Text.Contains("삭제한 항목이 없습니다")), "restoring the last row shows an empty state");
@@ -143,9 +154,12 @@ internal static class DeletedItemsChecks
                 "the existing arrow offers both immediate undo and individual recovery after a later change");
             choices.Items.OfType<MenuItem>().Single(x => Equals(x.Header, "최근 삭제한 항목"))
                 .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            choices.IsOpen = false; WindowProbe.Idle();
-            var again = app.Windows.OfType<DeletedItemsWindow>().Single(); WindowProbe.Isolate(again);
-            WindowProbe.Click(again, ActionTitle + " 복구"); again.Close();
+            choices.IsOpen = false;
+            WindowProbe.Idle();
+            var again = app.Windows.OfType<DeletedItemsWindow>().Single();
+            WindowProbe.Isolate(again);
+            WindowProbe.Click(again, ActionTitle + " 복구");
+            again.Close();
             main.Close();
         }
         db = new PlannerStore(path);
@@ -163,7 +177,8 @@ internal static class DeletedItemsChecks
     private static void Scopes(string root)
     {
         var path = Path.Combine(root,"scopes.json");
-        var db = new PlannerStore(path); db.Save(Series());
+        var db = new PlannerStore(path);
+        db.Save(Series());
         var firstDate = PlannerStore.ParseDay(db.Appointment("series").Day);
         db.EditOccurrence("series", firstDate, null, RepeatScope.One);
         Check(!db.EventsBetween(firstDate, firstDate).Any() && Entry(db, Day).Start.Date == Day,
@@ -171,7 +186,8 @@ internal static class DeletedItemsChecks
         db.RestoreDeleted(db.RecentlyDeleted(All).Single().Token, All);
         Check(Entry(db, firstDate).Start.Date == firstDate && Entry(db, Day).Start.Date == Day,
             "recovering the first occurrence preserves the recurring series anchor");
-        var later = Day.AddDays(7); var following = Day.AddDays(14);
+        var later = Day.AddDays(7);
+        var following = Day.AddDays(14);
         db.EditOccurrence("series", later, null, RepeatScope.One);
         db.EditOccurrence("series", following, null, RepeatScope.Following);
         db.EditOccurrence("series", Day, null, RepeatScope.One);
@@ -188,19 +204,28 @@ internal static class DeletedItemsChecks
         db.RestoreDeleted(single.Token, All);
         Check(Entry(db,Day).Start.Date == Day && !db.EventsBetween(later,later).Any(), "whole series recovery and then one occurrence keep other exclusions");
         var remaining = db.RecentlyDeleted(All).Single();
-        var changed = db.Appointment("series").Copy(); changed.StartsAt = "12:15"; changed.EndsAt = "13:00"; db.Save(changed);
+        var changed = db.Appointment("series").Copy();
+        changed.StartsAt = "12:15";
+        changed.EndsAt = "13:00";
+        db.Save(changed);
         Check(Blocked(() => db.RestoreDeleted(remaining.Token, All)) && db.Appointment("series").StartsAt == "12:15" &&
             db.RecentlyDeleted(All).Length == 1, "a changed series time is never silently replaced");
         var t = new PlannerTask { Id="collision", Title="처음 할 일", Done=true, PlannedDay="2027-01-20" };
-        db.Save(t); db.DeleteTask(t.Id);
+        db.Save(t);
+        db.DeleteTask(t.Id);
         var old = Row(db,t.Title);
         db.Save(new PlannerTask {Id=t.Id, Title="같은 ID의 새 작업"});
         Check(Blocked(() => db.RestoreDeleted(old.Token, All)) && db.Task(t.Id).Title == "같은 ID의 새 작업", "an existing task identity is preserved");
         var shortEvent = new PlannerAppointment { Id="one", Day="2027-01-20", Title="단일 일정" };
-        db.Save(shortEvent); db.DeleteAppointment(shortEvent.Id); db.Undo(); db = new PlannerStore(path);
+        db.Save(shortEvent);
+        db.DeleteAppointment(shortEvent.Id);
+        db.Undo();
+        db = new PlannerStore(path);
         Check(db.Appointment(shortEvent.Id)!=null && !db.RecentlyDeleted(All).Any(r=>r.Title==shortEvent.Title), "immediate Undo also rolls back the deletion record");
         db.DeleteAppointment(shortEvent.Id);
-        var oneToken = Row(db,shortEvent.Title).Token; db.RestoreDeleted(oneToken,All); db.Undo();
+        var oneToken = Row(db,shortEvent.Title).Token;
+        db.RestoreDeleted(oneToken,All);
+        db.Undo();
         Check(db.Appointment(shortEvent.Id)==null && db.RestoreDeleted(oneToken, All), "undoing a recovery returns the same recoverable item");
     }
 
@@ -211,23 +236,35 @@ internal static class DeletedItemsChecks
         db.Save(new PlannerAppointment { Id="home", Title="가상 비공개 약속", Day="2027-01-11", SourcePrivate=true });
         db.Save(new PlannerTask { Id="family", Title="가상 가족 약속", Activity=DesignActivity.Family });
         db.Save(new PlannerTask { Id="office", Title="가상 회신 확인", Activity=DesignActivity.Drawing });
-        db.DeleteTask("family"); db.DeleteTask("office"); db.DeleteAppointment("home");
+        db.DeleteTask("family");
+        db.DeleteTask("office");
+        db.DeleteAppointment("home");
         var prefs = new DesktopPreferences(Path.Combine(root,"scope-view.json"));
-        var view = prefs.Size.Copy(); view.Audience=CalendarAudience.Work; prefs.Apply(view);
-        var list = new DeletedItemsWindow(db,prefs); WindowProbe.Isolate(list); list.Show(); WindowProbe.Idle();
+        var view = prefs.Size.Copy();
+        view.Audience=CalendarAudience.Work;
+        prefs.Apply(view);
+        var list = new DeletedItemsWindow(db,prefs);
+        WindowProbe.Isolate(list);
+        list.Show();
+        WindowProbe.Idle();
         var personal = Row(db, "가상 비공개 약속");
         Check(db.RecentlyDeleted(CalendarAudience.Work).Length==1 && !db.RestoreDeleted(personal.Token, CalendarAudience.Work) &&
             !WindowProbe.All<TextBlock>(list).Any(x=>x.Text.Contains("가상 비공개") || x.Text.Contains("가상 가족")),
             "a work view neither reveals nor restores private or family records from a stale token");
-        view=prefs.Size.Copy(); view.Audience=CalendarAudience.Life; prefs.Apply(view); WindowProbe.Idle();
+        view=prefs.Size.Copy();
+        view.Audience=CalendarAudience.Life;
+        prefs.Apply(view);
+        WindowProbe.Idle();
         Check(db.RecentlyDeleted(CalendarAudience.Life).Length==2 && !WindowProbe.All<TextBlock>(list).Any(x=>x.Text.Contains("가상 회신")),
             "the open list switches audience without leaving old titles on screen");
         list.Close();
         var raw=CloudJson.Read<PlannerDocument>(File.ReadAllText(path));
         raw.DeletedItems.Single(r=>r.Token==personal.Token).RemovedUtcTicks = DateTime.UtcNow.AddDays(-31).Ticks;
-        LocalFile.Write(path,raw); db=new PlannerStore(path);
+        LocalFile.Write(path,raw);
+        db=new PlannerStore(path);
         Check(db.RecentlyDeleted(All).Length==2 && !db.RestoreDeleted(personal.Token,All), "expired items stay unavailable after restart");
-        db.AddQuickTask("가상 작업"); raw=CloudJson.Read<PlannerDocument>(File.ReadAllText(path));
+        db.AddQuickTask("가상 작업");
+        raw=CloudJson.Read<PlannerDocument>(File.ReadAllText(path));
         Check(raw.DeletedItems.Length==2 && !File.ReadAllText(path).Contains("가상 비공개 약속"), "the next successful save discards expired payloads");
     }
 
@@ -238,7 +275,10 @@ internal static class DeletedItemsChecks
             var root = Directory.CreateDirectory(Path.Combine(args[0], "deleted-items")).FullName;
             var app = new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
-            Workflow(root,app); Scopes(root); PrivacyAndAge(root); app.Shutdown();
+            Workflow(root,app);
+            Scopes(root);
+            PrivacyAndAge(root);
+            app.Shutdown();
             return 0;
         }
         catch(Exception error) { Console.Error.WriteLine(error); return 1; }

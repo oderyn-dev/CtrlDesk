@@ -5,7 +5,7 @@ using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class RepeatScopeChecks
 {
@@ -37,25 +37,35 @@ internal static class RepeatScopeChecks
         Check(excluded.Dates.Contains("남은 회차가 없습니다"),"excluded occurrence is never offered");
         a.RepeatUntil=null;
         Check(RepeatScopePreview.For(a,Dec18,RepeatScope.Following,Hanoi).Detail.Contains("종료일 없음"),"open-ended weekly summary");
-        a.Day="2027-01-31"; a.Repeat=RecurringPlan.MonthlyDate; a.ExcludedDays=null;
+        a.Day="2027-01-31";
+        a.Repeat=RecurringPlan.MonthlyDate;
+        a.ExcludedDays=null;
         var month=RepeatScopePreview.For(a,PlannerStore.ParseDay(a.Day),RepeatScope.All,Hanoi);
         Check(month.Dates.Contains("1.31") && month.Dates.Contains("3.31") && month.Dates.Contains("5.31") &&
             !month.Dates.Contains("2.28") && !month.Dates.Contains("4.30"),"31st only skips short months");
-        a.Day="2028-01-31"; a.Repeat=RecurringPlan.MonthEnd;
+        a.Day="2028-01-31";
+        a.Repeat=RecurringPlan.MonthEnd;
         var leap=RepeatScopePreview.For(a,PlannerStore.ParseDay(a.Day),RepeatScope.All,Hanoi);
         Check(leap.Dates.Contains("1.31") && leap.Dates.Contains("2.29") && leap.Dates.Contains("3.31"),"leap-year month end");
         a.Repeat=RecurringPlan.Monthly;
         Check(RepeatScopePreview.For(a,PlannerStore.ParseDay(a.Day),RepeatScope.All,Hanoi).Dates.Contains("2.29"),
             "legacy monthly policy retains February 29");
-        a=Weekly(); a.Repeat=RecurringPlan.Weekdays; a.ExcludedDays=null;
+        a=Weekly();
+        a.Repeat=RecurringPlan.Weekdays;
+        a.ExcludedDays=null;
         var working=RepeatScopePreview.For(a,Dec4,RepeatScope.All,Hanoi);
         Check(working.Dates.Contains("12.4") && working.Dates.Contains("12.7") && working.Dates.Contains("12.8") &&
             !working.Dates.Contains("12.5") && !working.Dates.Contains("12.6"),"weekday dates skip the weekend");
-        a=Weekly(); a.TimeZoneId=AppointmentTime.Seoul; a.StartsAt="00:30"; a.EndsAt="01:00";
+        a=Weekly();
+        a.TimeZoneId=AppointmentTime.Seoul;
+        a.StartsAt="00:30";
+        a.EndsAt="01:00";
         var korea=RepeatScopePreview.For(a,Jan1,RepeatScope.One,Hanoi);
         Check(korea.Dates.Contains("2027.1.1") && korea.Detail.Contains("서울 기준") && korea.Detail.Contains("2026.12.31"),
             "Seoul January 1 maps to previous date and year on the Bac Ninh desktop");
-        a.TimeZoneId=AppointmentTime.BacNinh; a.StartsAt="23:30"; a.EndsAt="23:45";
+        a.TimeZoneId=AppointmentTime.BacNinh;
+        a.StartsAt="23:30";
+        a.EndsAt="23:45";
         var vietnam=RepeatScopePreview.For(a,Dec18,RepeatScope.One,TimeZoneInfo.FindSystemTimeZoneById(AppointmentTime.Seoul));
         Check(vietnam.Detail.Contains("박닌 기준") && vietnam.Detail.Contains("12.19"),"Bac Ninh evening appears next day in Seoul");
     }
@@ -72,7 +82,9 @@ internal static class RepeatScopeChecks
             Directory.CreateDirectory(folder);
             PathName=Path.Combine(folder,"planner.json");
             Preferences=new DesktopPreferences(Path.Combine(folder,"settings.json"));
-            Reopen(); Db.Save(Weekly()); Db.SetColor(Series,"purple");
+            Reopen();
+            Db.Save(Weekly());
+            Db.SetColor(Series,"purple");
             FirstAction=Minutes(Dec11,folder,"이동 회의록");
             LaterAction=Minutes(Dec18,folder,"범위 회의록");
         }
@@ -83,14 +95,16 @@ internal static class RepeatScopeChecks
         {
             var entry=At(day);
             var item=Db.SaveMinutes(entry,Db.Meeting(entry),label,"도면 R02 승인",label+" 후속");
-            var file=Path.Combine(folder,Key(day)+".txt"); File.WriteAllText(file,"더미 도면 R02");
+            var file=Path.Combine(folder,Key(day)+".txt");
+            File.WriteAllText(file,"더미 도면 R02");
             item.Files=new[]{new MeetingEvidence {FileName=Path.GetFileName(file),ArchivedPath=file,Revision="R02"}};
             Db.SaveMeeting(item);
             return Db.AddMeetingAction(item,label+" 후속",day.AddDays(2)).Id;
         }
         internal void CheckMinutes(DateTime day,string action,string name)
         {
-            var entry=At(day); var minute=Db.Meeting(entry);
+            var entry=At(day);
+            var minute=Db.Meeting(entry);
             Check(minute.EventId==entry.Id && minute.Day==Key(day) && minute.Agenda==name &&
                 minute.Decisions=="도면 R02 승인" && minute.NextActions==name+" 후속",
                 "meeting minutes follow the live occurrence "+name);
@@ -104,7 +118,11 @@ internal static class RepeatScopeChecks
             var before=Application.Current.Windows.Cast<Window>().ToArray();
             Check(Editor.Appointment(day,id??At(day).Id),"editor opens live row");
             var window=Application.Current.Windows.Cast<Window>().Except(before).Single();
-            WindowProbe.Isolate(window);window.Width=350;window.Height=365;WindowProbe.Idle();return window;
+            WindowProbe.Isolate(window);
+            window.Width=350;
+            window.Height=365;
+            WindowProbe.Idle();
+            return window;
         }
 
         internal void MoveOne(bool testStale)
@@ -114,7 +132,8 @@ internal static class RepeatScopeChecks
             var scope=WindowProbe.Named<ComboBox>(form,"수정·삭제 적용 범위");
             Check(scope.SelectedIndex==(int)RepeatScope.One && Preview(form).Contains("2026.12.11") && !Preview(form).Contains("12.18"),"default to selected Friday");
             var date=WindowProbe.Named<DatePicker>(form,"날짜");
-            date.BringIntoView();WindowProbe.Idle();
+            date.BringIntoView();
+            WindowProbe.Idle();
             Check(WindowProbe.InClientArea(form,date),"date field reachable in 350×365 window");
             date.SelectedDate=Dec10;
             WindowProbe.Click(form,"저장");
@@ -148,7 +167,8 @@ internal static class RepeatScopeChecks
     private static string SetScope(Window form,RepeatScope scope)
     {
         var picker=WindowProbe.Named<ComboBox>(form,"수정·삭제 적용 범위");
-        picker.SelectedIndex=(int)scope; WindowProbe.Idle();
+        picker.SelectedIndex=(int)scope;
+        WindowProbe.Idle();
         var dates=WindowProbe.Named<TextBlock>(form,"적용할 회차");
         Check(WindowProbe.InClientArea(form,picker) && WindowProbe.InClientArea(form,dates) && WindowProbe.InClientArea(form,Button(form,"저장")) &&
             WindowProbe.InClientArea(form,Button(form,"삭제")) && (int)form.ActualWidth==350 && (int)form.ActualHeight==365,
@@ -176,7 +196,9 @@ internal static class RepeatScopeChecks
 
     private static void SaveScopes(string root)
     {
-        var fx=new Fixture(Path.Combine(root,"save"));fx.MoveOne(true); ReadScopes(fx);
+        var fx=new Fixture(Path.Combine(root,"save"));
+        fx.MoveOne(true);
+        ReadScopes(fx);
         var form=fx.Open(Dec18);
         SetScope(form,RepeatScope.Following);
         WindowProbe.Named<TextBox>(form,"제목").Text="시운전 회의";
@@ -188,16 +210,20 @@ internal static class RepeatScopeChecks
         form=fx.Open(Jan1);
         SetScope(form,RepeatScope.All);
         WindowProbe.Named<TextBox>(form,"제목").Text="고객사 시운전 회의";
-        WindowProbe.Click(form,"저장");fx.Reopen();
+        WindowProbe.Click(form,"저장");
+        fx.Reopen();
         Check(fx.At(Dec18).Id==later && fx.At(Dec18).Title=="고객사 시운전 회의" && fx.At(Jan8).Title==fx.At(Dec18).Title &&
             fx.At(Dec4).Title=="가상 설계 회의" && fx.At(Dec10).Id==fx.Detached && fx.Empty(Dec25),
             "editing entire split series, then restarting, preserves detached and prior history");
-        fx.CheckMinutes(Dec18,fx.LaterAction,"범위 회의록");fx.CheckMinutes(Dec10,fx.FirstAction,"이동 회의록");
+        fx.CheckMinutes(Dec18,fx.LaterAction,"범위 회의록");
+        fx.CheckMinutes(Dec10,fx.FirstAction,"이동 회의록");
     }
     private static void DeleteScope(string root,RepeatScope scope)
     {
-        var fx=new Fixture(Path.Combine(root,scope.ToString()));fx.MoveOne(false);
-        var form=fx.Open(Dec18);var dates=SetScope(form,scope);
+        var fx=new Fixture(Path.Combine(root,scope.ToString()));
+        fx.MoveOne(false);
+        var form=fx.Open(Dec18);
+        var dates=SetScope(form,scope);
         bool defaultNo;
         string question=WindowProbe.ClickDelete(form,false,out defaultNo);
         Check(defaultNo && question.Contains(dates) && question.Contains(scope==RepeatScope.All?"전체":scope==RepeatScope.Following?"이후":"이 회차") &&
@@ -209,13 +235,15 @@ internal static class RepeatScopeChecks
             fx.Empty(Dec25) && fx.Empty(Dec4)==(scope==RepeatScope.All) && fx.Empty(Jan1)==(scope!=RepeatScope.One),
             "confirmed delete affects exactly the selected scope");
         fx.CheckMinutes(Dec10,fx.FirstAction,"이동 회의록");
-        fx.Reopen();var deleted=fx.Db.RecentlyDeleted(CalendarAudience.All).Single();
+        fx.Reopen();
+        var deleted=fx.Db.RecentlyDeleted(CalendarAudience.All).Single();
         Check(deleted.Scope==scope && fx.Db.RestoreDeleted(deleted.Token,CalendarAudience.All),"reopen and restore selected scope");
         fx.Reopen();
         Check(fx.At(Dec4).Id==Id(Dec4) && fx.At(Dec18).Id==Id(Dec18) && fx.At(Jan8).Id==Id(Jan8) && fx.Empty(Dec11) &&
             fx.Empty(Dec25) && fx.At(Dec10).Id==fx.Detached && !fx.Db.RestoreDeleted(deleted.Token,CalendarAudience.All),
             "restore preserves independent exceptions and does not duplicate an occurrence");
-        fx.CheckMinutes(Dec18,fx.LaterAction,"범위 회의록");fx.CheckMinutes(Dec10,fx.FirstAction,"이동 회의록");
+        fx.CheckMinutes(Dec18,fx.LaterAction,"범위 회의록");
+        fx.CheckMinutes(Dec10,fx.FirstAction,"이동 회의록");
     }
     [STAThread] private static int Main(string[] args)
     {
@@ -225,7 +253,8 @@ internal static class RepeatScopeChecks
             snapshots=root;
             var app=new Application {ShutdownMode=ShutdownMode.OnExplicitShutdown};
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
-            CalendarEdges();SaveScopes(root);
+            CalendarEdges();
+            SaveScopes(root);
             foreach (var scope in new[]{RepeatScope.One,RepeatScope.Following,RepeatScope.All}) DeleteScope(root,scope);
             app.Shutdown();
             Console.WriteLine(assertions+" recurring scope assertions passed, including native confirmation, recovery and 350x365 layout.");

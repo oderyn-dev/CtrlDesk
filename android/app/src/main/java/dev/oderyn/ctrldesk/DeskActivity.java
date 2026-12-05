@@ -622,6 +622,8 @@ public final class DeskActivity extends Activity {
                                 : "이 달의 일정 수신 대기")
                         : a.status;
         if (a.waiting > 0) s += " · 전송 대기 " + a.waiting + "건";
+        String zone = Agenda.zoneNotice(a.zone, java.time.ZoneId.systemDefault(), java.time.Instant.now());
+        if (!zone.isEmpty()) s += " · " + zone;
         if (a.problems > 0) {
             TextView problem =
                     action("전송 확인 필요 " + a.problems + "건", "동기화 문제 확인", RED, this::issues);

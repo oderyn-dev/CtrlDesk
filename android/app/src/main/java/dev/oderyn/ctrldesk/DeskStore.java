@@ -305,7 +305,9 @@ final class DeskStore extends SQLiteOpenHelper {
                         .put("day", day.toString())
                         .put("title", title)
                         .put("kind", task ? "task" : "event")
-                        .put("start", task ? "" : start));
+                        .put("start", task ? "" : start)
+                        // The PC stores the time as the same instant on its own clock.
+                        .put("zone", java.time.ZoneId.systemDefault().getId()));
     }
 
     synchronized void toggle(Agenda.Task task) throws Exception {

@@ -14,7 +14,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
-using WorkCalendar;
+using CtrlDesk;
 
 internal static class CalendarKeysChecks
 {
@@ -26,7 +26,8 @@ internal static class CalendarKeysChecks
     private static void KeyAt(UIElement target, Key key)
     {
         var e = new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(target), Environment.TickCount, key);
-        e.RoutedEvent = Keyboard.PreviewKeyDownEvent; target.RaiseEvent(e);
+        e.RoutedEvent = Keyboard.PreviewKeyDownEvent;
+        target.RaiseEvent(e);
         if (!e.Handled) { e.RoutedEvent = Keyboard.KeyDownEvent; target.RaiseEvent(e); }
         WindowProbe.Idle();
     }
@@ -68,7 +69,10 @@ internal static class CalendarKeysChecks
             Planner.AddQuickTask("가상 설계 검토");
             Settings = new DesktopPreferences(Path.Combine(folder,"layout.json"));
             var cfg = Settings.Size.Copy();
-            cfg.WeekView=rolling; cfg.WeeksBefore=cfg.WeeksAfter=2; cfg.ShowLunar=false; Settings.Apply(cfg);
+            cfg.WeekView=rolling;
+            cfg.WeeksBefore=cfg.WeeksAfter=2;
+            cfg.ShowLunar=false;
+            Settings.Apply(cfg);
             Calendar = new CalendarView(delegate{},delegate{},(date,text)=>{Planner.AddQuickAppointment(date,text);Saved++;},
                 delegate{},delegate{},delegate{},delegate{},Settings,new FolderArchive(Path.Combine(folder,"archive")));
             Calendar.DaySelected = day=>DayOpens++;
@@ -77,11 +81,14 @@ internal static class CalendarKeysChecks
             Window = new Window { Width=790,Height=610,Background=Ui.Surface,Title="가상 키보드 달력 검증" };
             WindowProbe.Isolate(Window);
             var panel = new DockPanel();
-            var after = new Button{Content="다음", Height=25}; DockPanel.SetDock(after,Dock.Bottom); panel.Children.Add(after);
+            var after = new Button{Content="다음", Height=25};
+            DockPanel.SetDock(after,Dock.Bottom);
+            panel.Children.Add(after);
             panel.Children.Add(Calendar);
             if (native)
             {
-                Window.Show(); Window.Activate();
+                Window.Show();
+                Window.Activate();
                 var parent = explorer ? NativeMethods.FindDesktopIconView(NativeMethods.GetShellWindow()) : new WindowInteropHelper(Window).Handle;
                 if (parent == IntPtr.Zero) throw new InvalidOperationException("Explorer desktop view unavailable");
                 var opts = new HwndSourceParameters("CtrlDesk 가상 바탕화면",746,545) {
@@ -89,11 +96,17 @@ internal static class CalendarKeysChecks
                     WindowStyle=NativeMethods.ChildWindow | NativeMethods.ClipChildren | NativeMethods.ClipSiblings | 0x10000000,
                     ExtendedWindowStyle=NativeMethods.NoActivate | NativeMethods.NoParentNotify,
                     TreatAsInputRoot=true,UsesPerPixelTransparency=true };
-                Native = new HwndSource(opts); Native.CompositionTarget.RenderMode=RenderMode.SoftwareOnly; Native.RootVisual=panel;
+                Native = new HwndSource(opts);
+                Native.CompositionTarget.RenderMode=RenderMode.SoftwareOnly;
+                Native.RootVisual=panel;
                 if (explorer) Check(NativeMethods.GetParent(Native.Handle)==parent,"isolated synthetic calendar is attached directly to the Explorer desktop icon view");
             }
             else {Window.Content=panel; Window.Show();Window.Activate();}
-            WindowProbe.Idle(); Calendar.SetDate(Last,true); WindowProbe.Idle(); Calendar.FocusSelectedDay();WindowProbe.Idle();
+            WindowProbe.Idle();
+            Calendar.SetDate(Last,true);
+            WindowProbe.Idle();
+            Calendar.FocusSelectedDay();
+            WindowProbe.Idle();
         }
 
         internal Border Cell(DateTime day)
@@ -112,7 +125,8 @@ internal static class CalendarKeysChecks
         public void Dispose()
         {
             if(Native!=null){Native.RootVisual=null;Native.Dispose();}
-            Window.Close();WindowProbe.Idle();
+            Window.Close();
+            WindowProbe.Idle();
         }
     }
 
@@ -124,18 +138,23 @@ internal static class CalendarKeysChecks
 
     private static void Tab(GridTest rig)
     {
-        var day=rig.Calendar.SelectedDay; var c=rig.Cell(day);
+        var day=rig.Calendar.SelectedDay;
+        var c=rig.Cell(day);
         Check(WindowProbe.All<Border>(rig.Calendar).Count(b=>b.Tag is DateTime && KeyboardNavigation.GetIsTabStop(b))==1,
             "one date in the calendar grid is a Tab stop");
-        c.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));WindowProbe.Idle();
+        c.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
+        WindowProbe.Idle();
         var before=Keyboard.FocusedElement as UIElement;
         Check(before!=null && !ReferenceEquals(before,c) && !(before is Border && ((Border)before).Tag is DateTime),"Shift+Tab leaves the grid");
-        before.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));WindowProbe.Idle();
+        before.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        WindowProbe.Idle();
         Check(rig.At(day),"Tab from the previous control enters the selected day");
-        c.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));WindowProbe.Idle();
+        c.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        WindowProbe.Idle();
         var after=Keyboard.FocusedElement as UIElement;
         Check(after!=null && !ReferenceEquals(after,c) && !c.IsAncestorOf(after),"Tab passes the grid in one step");
-        after.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));WindowProbe.Idle();
+        after.MoveFocus(new TraversalRequest(FocusNavigationDirection.Previous));
+        WindowProbe.Idle();
         Check(rig.At(day),"reverse Tab enters the same date");
     }
 
@@ -153,21 +172,27 @@ internal static class CalendarKeysChecks
         KeyAt(rig.Cell(First),Key.F2);
         var field=rig.Input(First);
         Check(field.IsKeyboardFocused && (native==(Window.GetWindow(rig.Calendar)==null)), "F2 focuses the editor on its actual hosting surface");
-        field.Text="09:30 ";field.CaretIndex=field.Text.Length;
+        field.Text="09:30 ";
+        field.CaretIndex=field.Text.Length;
         var hangul=new Hangul(field);
         TextCompositionManager.StartComposition(hangul);
         hangul.Update("회");
-        KeyAt(field,Key.Enter);KeyAt(field,Key.Escape);
+        KeyAt(field,Key.Enter);
+        KeyAt(field,Key.Escape);
         Check(ReferenceEquals(field,rig.Input(First)) && field.IsKeyboardFocused && rig.Saved==0 && rig.Calendar.SelectedDay==First,
             "Enter and Escape during Korean composition stay with the IME");
-        hangul.Commit("회의");WindowProbe.Idle();
+        hangul.Commit("회의");
+        WindowProbe.Idle();
         Check(field.Text.Contains("회의") && rig.Saved==0,"committing a Korean syllable does not commit the calendar entry");
-        field.Text="09:30 고객 회의";field.CaretIndex=field.Text.Length;
+        field.Text="09:30 고객 회의";
+        field.CaretIndex=field.Text.Length;
         KeyAt(field,Key.Left);
         Check(rig.Calendar.SelectedDay==First && field.IsKeyboardFocused && field.CaretIndex==field.Text.Length-1,
             "Left moves the text caret without changing the calendar date");
         var caret=field.CaretIndex;
-        rig.Calendar.RefreshEvents();rig.Calendar.RefreshFolders();WindowProbe.Idle();
+        rig.Calendar.RefreshEvents();
+        rig.Calendar.RefreshFolders();
+        WindowProbe.Idle();
         Check(ReferenceEquals(field,rig.Input(First)) && field.CaretIndex==caret && field.Text=="09:30 고객 회의",
             "an agenda or archive refresh preserves the draft, caret and input window");
         using (var locked=new FileStream(rig.Pathname,FileMode.Open,FileAccess.Read,FileShare.None))
@@ -188,18 +213,25 @@ internal static class CalendarKeysChecks
         var saved=new PlannerStore(rig.Pathname).EventsBetween(First,First);
         Check(saved.Length==1 && saved[0].Start==First.AddHours(9.5) && saved[0].Title=="고객 회의" && saved[0].Category==WorkCategory.Meeting,
             "restarting reads precisely one 09:30 Korean meeting");
-        rig.Calendar.RefreshEvents();WindowProbe.Idle();
+        rig.Calendar.RefreshEvents();
+        WindowProbe.Idle();
         Check(rig.At(First),"an idle refresh restores focus to the replacement date cell");
         if (!native)
         {
             Check(rig.At(First) && WindowProbe.InClientArea(rig.Window,rig.Cell(First)), "narrow window keeps the focused New Year date visible");
 
         }
-        KeyAt(rig.Cell(First),Key.F2);field=rig.Input(First);field.Text="취소할 초안";field.CaretIndex=field.Text.Length;
-        var cancel=new Hangul(field); TextCompositionManager.StartComposition(cancel);cancel.Update("회");
+        KeyAt(rig.Cell(First),Key.F2);
+        field=rig.Input(First);
+        field.Text="취소할 초안";
+        field.CaretIndex=field.Text.Length;
+        var cancel=new Hangul(field);
+        TextCompositionManager.StartComposition(cancel);
+        cancel.Update("회");
         KeyAt(field,Key.Escape);
         Check(field.IsKeyboardFocused && rig.Saved==1,"Escape during uncommitted composition leaves the draft open");
-        cancel.Commit("");KeyAt(field,Key.Escape);
+        cancel.Commit("");
+        KeyAt(field,Key.Escape);
         Check(rig.At(First) && rig.Saved==1 && !WindowProbe.All<InlineEntry>(rig.Cell(First)).Any(),"Escape cancels the draft and returns to the same date");
         if (native)
         {
@@ -222,15 +254,22 @@ internal static class CalendarKeysChecks
         Check(rig.DayOpens==0,"navigation never opens or assigns an appointment by itself");
         KeyAt(rig.Cell(rig.Calendar.SelectedDay),Key.Enter);
         Check(rig.DayOpens==1,"Enter on a date invokes the existing day-details action");
-        rig.Calendar.SetDate(new DateTime(2028,1,31),true);rig.Calendar.FocusSelectedDay();WindowProbe.Idle();
-        Move(rig,Key.PageDown,new DateTime(2028,2,29)); Move(rig,Key.PageUp,new DateTime(2028,1,29));
+        rig.Calendar.SetDate(new DateTime(2028,1,31),true);
+        rig.Calendar.FocusSelectedDay();
+        WindowProbe.Idle();
+        Move(rig,Key.PageDown,new DateTime(2028,2,29));
+        Move(rig,Key.PageUp,new DateTime(2028,1,29));
         var other=WindowProbe.All<Button>(rig.Calendar).First(b=>b.IsVisible && b.Focusable);
-        other.Focus();rig.Calendar.RefreshEvents();WindowProbe.Idle();
+        other.Focus();
+        rig.Calendar.RefreshEvents();
+        WindowProbe.Idle();
         Check(other.IsKeyboardFocused,"a background refresh never takes focus from the header");
         if (rolling)
         {
             var boundary=rig.Calendar.VisibleLast;
-            rig.Calendar.SetDate(boundary);rig.Calendar.FocusSelectedDay();Move(rig,Key.Right,boundary.AddDays(1));
+            rig.Calendar.SetDate(boundary);
+            rig.Calendar.FocusSelectedDay();
+            Move(rig,Key.Right,boundary.AddDays(1));
         }
     }
 
@@ -242,18 +281,33 @@ internal static class CalendarKeysChecks
 
     private static void Dashboard(string root)
     {
-        var dir=Path.Combine(root,"dashboard");Directory.CreateDirectory(dir);
-        var planner=new PlannerStore(Path.Combine(dir,"planner.json"));var prefs=new DesktopPreferences(Path.Combine(dir,"layout.json"));
-        var cfg=prefs.Size.Copy();cfg.ShowLunar=false;cfg.WeekView=false;prefs.Apply(cfg);
-        planner.AddQuickAppointment(Last.AddDays(-1),"14:00 도면 R03 검토");planner.AddQuickTask("업체 회신 확인");
+        var dir=Path.Combine(root,"dashboard");
+        Directory.CreateDirectory(dir);
+        var planner=new PlannerStore(Path.Combine(dir,"planner.json"));
+        var prefs=new DesktopPreferences(Path.Combine(dir,"layout.json"));
+        var cfg=prefs.Size.Copy();
+        cfg.ShowLunar=false;
+        cfg.WeekView=false;
+        prefs.Apply(cfg);
+        planner.AddQuickAppointment(Last.AddDays(-1),"14:00 도면 R03 검토");
+        planner.AddQuickTask("업체 회신 확인");
         using(var cloud=new CloudLibrary(Dispatcher.CurrentDispatcher,dir))
         using(var fx=new ExchangeRateFeed(Path.Combine(dir,"fx.json"),new Offline()))
         using(var desk=new DashboardView(cloud,planner,prefs,new PlannerEditor(planner,prefs),new FolderArchive(Path.Combine(dir,"archive")),fx,delegate{},delegate{},delegate{}))
         {
-            var win=new Window{Content=desk,Width=1190,Height=700,Background=Ui.Surface};WindowProbe.Isolate(win);win.Show();win.Activate();
-            var grid=WindowProbe.All<CalendarView>(desk).Single();grid.SetDate(Last,true);desk.FocusCalendar();WindowProbe.Idle();
-            KeyAt((Border)Keyboard.FocusedElement,Key.Right);KeyAt((Border)Keyboard.FocusedElement,Key.F2);
-            var field=WindowProbe.Named<TextBox>(grid,"2027-01-01 일정 입력");field.Text="09:30 고객 회의";KeyAt(field,Key.Enter);
+            var win=new Window{Content=desk,Width=1190,Height=700,Background=Ui.Surface};
+            WindowProbe.Isolate(win);
+            win.Show();
+            win.Activate();
+            var grid=WindowProbe.All<CalendarView>(desk).Single();
+            grid.SetDate(Last,true);
+            desk.FocusCalendar();
+            WindowProbe.Idle();
+            KeyAt((Border)Keyboard.FocusedElement,Key.Right);
+            KeyAt((Border)Keyboard.FocusedElement,Key.F2);
+            var field=WindowProbe.Named<TextBox>(grid,"2027-01-01 일정 입력");
+            field.Text="09:30 고객 회의";
+            KeyAt(field,Key.Enter);
             Check(grid.SelectedDay==First && Keyboard.FocusedElement is Border && Equals(((Border)Keyboard.FocusedElement).Tag,First) &&
                 grid.EntriesOn(First).Any(e=>e.Title=="고객 회의"), "complete dashboard and sidebar refresh keep the meeting and keyboard cursor on January 1");
             WindowProbe.Snap(win,root,"calendar-keyboard");
@@ -266,10 +320,12 @@ internal static class CalendarKeysChecks
         var origin = new DateTime(2026,12,8);
         var expected = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2026,12,7,15,30,0,DateTimeKind.Utc), TimeZoneInfo.Local);
         rig.Calendar.SetDate(origin,true);
-        rig.Calendar.FocusSelectedDay(); WindowProbe.Idle();
+        rig.Calendar.FocusSelectedDay();
+        WindowProbe.Idle();
         NativeKey(rig.Native.Handle, 0x71); // F2
         var input = rig.Input(origin);
-        input.Text = "[서울] 00:30 가상 출장 회의"; WindowProbe.Idle();
+        input.Text = "[서울] 00:30 가상 출장 회의";
+        WindowProbe.Idle();
         Check(WindowProbe.All<TextBlock>(rig.Calendar).Any(t => t.Text.Contains("서울 12/8") && t.Text.Contains("박닌 12/7")),
             "Explorer desktop shows both dates while the native text-input window owns the keyboard");
         NativeKey(((HwndSource)PresentationSource.FromVisual(input)).Handle, 0x0d);
@@ -298,7 +354,8 @@ internal static class CalendarKeysChecks
                 using(var rig=new GridTest(Path.Combine(root,test),test!="month",test=="desktop"))
                     Editing(rig,test!="month",test=="desktop");
             }
-            Dashboard(root);return 0;
+            Dashboard(root);
+            return 0;
         }
         catch(Exception e){Console.Error.WriteLine(e);return 1;}
     }
